@@ -14,6 +14,7 @@ import sys
 import time
 
 import finite_program as P
+import model_work
 import shift_check as S
 from finite_evidence import card, read_bytes, read_json, sha
 from zal_notation.core import canonical, digest, keys, loads, name, need
@@ -179,6 +180,8 @@ def measure_job(job):
                 need(canonical(output) == job['outputs'][key] and canonical(baseline) == job['baseline_outputs'][key], 'measurement output differs from checked program')
                 rows.append({'input': x, 'composition_ns': elapsed, 'incumbent_ns': baseline_ns})
             if repeat >= metric['warmup']: samples.append({'construction_ns': build_ns, 'rows': rows})
+    except model_work.Exhausted:
+        raise
     except P.BudgetStop:
         return {'status': 'Unknown', 'reason': 'measurement-budget-exhausted', 'work': work.used}
     except P.Fault as error:
@@ -255,6 +258,8 @@ def evaluate(document, *, base, budget_work, ledger):
                 failures.append({'stage': stage, 'input': x, 'output': y, 'reason': 'composition-answer-invalid'})
             rows.append({'input': x, **components, 'total': whole_cost(components), 'incumbent': incumbent_steps})
             outputs[x_text], baseline_outputs[x_text] = canonical(y), canonical(baseline)
+    except model_work.Exhausted:
+        raise
     except P.BudgetStop:
         return result_card(document, checked, 'Refuted' if failures else 'Unknown', unresolved=['value-verification-budget'], failures=failures, work_used=work.used)
     except P.Fault as error:

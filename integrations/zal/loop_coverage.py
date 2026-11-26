@@ -12,6 +12,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import model_work
+from behavior import Refusal
+from finite_resources import parser_policy
 
 SCHEMA = "zeno-fcis/coverage-loop/1"
 DIMENSIONS = ("value", "authority", "state", "input", "order", "privacy", "liveness",
@@ -36,12 +40,18 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def read_text(path):
-    with Path(path).open(encoding="utf-8", newline="") as stream:
-        text = stream.read(MAX_FILE + 1)
-    if len(text.encode()) > MAX_FILE:
-        raise ValueError(f"input exceeds {MAX_FILE} bytes: {path}")
-    return text
+class ModelRefusal(Refusal):
+    """A refusal admitting coverage's ZAL model."""
+
+
+def read_text(path, maximum=MAX_FILE, *, overflow=None):
+    with Path(path).open("rb") as stream:
+        raw = stream.read(maximum + 1)
+    if len(raw) > maximum:
+        if overflow is not None:
+            raise overflow
+        raise ValueError(f"input exceeds {maximum} bytes: {path}")
+    return raw.decode("utf-8")
 
 
 @dataclass(frozen=True)
@@ -281,28 +291,49 @@ def synthesize(packet, policy, before, allocate):
     return candidates
 
 
+def _admit_model(path, project):
+    if path is None:
+        return None
+    import behavior2
+    from factory import machine_fields
+    source_limit = parser_policy(None).source_bytes
+    try:
+        model = behavior2.parse(read_text(path, source_limit,
+                                         overflow=Refusal(f"Source exceeds {source_limit} source bytes")))
+    except UnicodeDecodeError:
+        raise ModelRefusal(f"invalid UTF-8: {path}") from None
+    except Refusal as error:
+        raise ModelRefusal(str(error)) from error
+    # Bind the numeric lowering vocabulary before any proposal is judged.
+    facts, inputs, variables = machine_fields(model)
+    expected = {(110, 100, "control")}
+    expected.update((field, 100, "var_" + name) for name, field in variables.items())
+    expected.update((field, 102, "observed_" + name) for name, field in facts.items())
+    expected.update((field, 102, "input_" + name) for name, field in inputs.items())
+    fields = {(int(i), int(root), name) for i, root, name in
+              re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
+    if not expected <= fields:
+        raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
+    variants = {(int(i), int(t), name) for i, t, name in
+                re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
+    expected_variants = {(150 + i, 105, "state_" + n) for i, n in enumerate(model.states)}
+    expected_variants |= {(120 + i, 101, "event_" + n) for i, n in enumerate(model.events)}
+    if not expected_variants <= variants:
+        raise ValueError("ZAL model and contract do not share the profile-2 lowering variants")
+    return model
+
+
 def proposals(path, zal_path, project, allocate, *, idioms=False):
+    """Admit the model and load one proposal file."""
+    if path is None:
+        return []
+    return _proposals(path, _admit_model(zal_path, project), allocate, idioms=idioms)
+
+
+def _proposals(path, model, allocate, *, idioms=False):
     """One law or profile-2 statement per line, with optional # targets: TAG,..."""
     if path is None:
         return []
-    model = None
-    if zal_path:
-        import behavior2
-        model = behavior2.parse(read_text(zal_path))
-        # Bind the numeric lowering vocabulary before any proposal is judged.
-        expected = [(110, 100, "control"), *[(170 + i, 100, "var_" + v.name) for i, v in enumerate(model.variables)],
-                    *[(160 + i, 102, "observed_" + n) for i, n in enumerate(model.facts)],
-                    *[(164 + i, 102, "input_" + v.name) for i, v in enumerate(model.inputs)]]
-        fields = {(int(i), int(root), name) for i, root, name in
-                  re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
-        if not set(expected) <= fields:
-            raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
-        variants = {(int(i), int(t), name) for i, t, name in
-                    re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
-        expected_variants = {(150 + i, 105, "state_" + n) for i, n in enumerate(model.states)}
-        expected_variants |= {(120 + i, 101, "event_" + n) for i, n in enumerate(model.events)}
-        if not expected_variants <= variants:
-            raise ValueError("ZAL model and contract do not share the profile-2 lowering variants")
     if idioms:
         instances = json.loads(read_text(path), **json_numbers.hooks(json_numbers.raising(ValueError, "idioms: ")))
         if not isinstance(instances, list) or len(instances) > MAX_PROPOSALS:
@@ -415,25 +446,16 @@ def binary_path():
     return Path(executable).resolve()
 
 
-def run(options):
-    binary = binary_path()
-    out, contract = options.out.resolve(), options.directory.resolve()
-    if out == contract or contract in out.parents:
-        raise ValueError("--out must be outside the contract directory")
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        raise ValueError("--out must be an empty directory")
-    # Each invocation reads the same owned bytes, even if the caller edits DIR.
-    subject = out / "subject"
+def _snapshot_subject(contract, subject):
     for name in ("project.zeno", "v2/policy.json", "tests/decision-examples.txt"):
         original = contract / name
         if original.exists():
             destination = subject / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(original.read_bytes())
-    project = read_text(subject / "project.zeno")
-    policy = json.loads(read_text(subject / "v2/policy.json"),
-                        **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
+
+
+def _law_id_allocator(project):
     used = {int(x) for x in re.findall(r"\b(?:law|claim)\s+(\d+)", project)}
     next_id = 9000
     def allocate():
@@ -446,8 +468,33 @@ def run(options):
         result = next_id
         next_id += 1
         return result
-    supplied = proposals(options.proposals, options.zal, project, allocate)
-    supplied += proposals(getattr(options, "idioms", None), options.zal, project, allocate, idioms=True)
+    return allocate
+
+
+def run(options):
+    binary = binary_path()
+    out, contract = options.out.resolve(), options.directory.resolve()
+    if out == contract or contract in out.parents:
+        raise ValueError("--out must be outside the contract directory")
+    if out.exists() and any(out.iterdir()):
+        raise ValueError("--out must be an empty directory")
+    subject = out / "subject"
+    # Admit proposals against the same owned bytes the native judge will read.
+    with tempfile.TemporaryDirectory(prefix="zal-coverage-") as scratch:
+        snapshot_dir = Path(scratch) / "subject"
+        _snapshot_subject(contract, snapshot_dir)
+        project = read_text(snapshot_dir / "project.zeno")
+        policy = json.loads(read_text(snapshot_dir / "v2/policy.json"),
+                            **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "),
+                                                       json_numbers.I128))
+        model = _admit_model(options.zal, project)
+        allocate = _law_id_allocator(project)
+        supplied = _proposals(options.proposals, model, allocate)
+        supplied += _proposals(getattr(options, "idioms", None), model, allocate, idioms=True)
+        out.mkdir(parents=True, exist_ok=True)
+        if any(out.iterdir()):
+            raise ValueError("--out must be an empty directory")
+        shutil.copytree(snapshot_dir, subject)
     report = {"schema": SCHEMA, "authority": "none", "status": "ran", "exit_code": 0, "rounds": [],
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "sources": {"project_sha256": hashlib.sha256(project.encode()).hexdigest(),
@@ -530,6 +577,7 @@ def add_command(subparsers):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 33), metavar="N")
     parser.add_argument("--max-work", type=int, help="forward the gap judge's law-check budget")
+    model_work.add_argument(parser, dest="command_model_budget_work")
 
 
 def main(options):
@@ -537,4 +585,6 @@ def main(options):
         return run(options)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+        if isinstance(error, ModelRefusal):
+            return 2
         return 3 if isinstance(error, OSError) else 65

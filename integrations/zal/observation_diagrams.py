@@ -341,6 +341,7 @@ def relational_artifacts(source, profile_path):
 
 
 def main(argv=None):
+    import model_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--profile", required=True, type=Path)
@@ -348,7 +349,12 @@ def main(argv=None):
     parser.add_argument("--name", default="delivery")
     parser.add_argument("--mode", choices=("game", "relational"), default="game")
     parser.add_argument("--check", action="store_true", help="Refuse stale or missing generated files")
+    model_work.add_argument(parser)
     args = parser.parse_args(argv)
+    return model_work.command(lambda: _main(args), args.budget_work)
+
+
+def _main(args):
     try:
         _need(args.name.isascii() and args.name and all(c.isalnum() or c in "_-" for c in args.name),
               "diagram output name")

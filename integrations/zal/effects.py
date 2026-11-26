@@ -17,11 +17,11 @@ import adt
 from adt import TYPE_NAME, Decl, Tokens, Ty, Types, card_data, parse_members, parse_ty, render_members
 from behavior import NAME, Refusal, canonical
 from constructs import Construct, human_text
+from finite_resources import LEGACY_PARSER, parser_policy
 
 
 PROFILE = "zal/effects/1"
 SCHEMA = "zeno-fcis/shell-effects/1"
-MAX_SOURCE = 64 * 1024
 MAX_STATEMENTS = 160
 LAW_NAME = r"[a-z][a-z0-9-]{0,31}"
 CALL = r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*"
@@ -390,7 +390,10 @@ def _v2(text, english, port):
 
 
 def parse(text: str, syntax="symbolic") -> Signatures:
-    if not isinstance(text, str) or len(text.encode()) > MAX_SOURCE or not text.isascii():
+    source_limit = parser_policy(None).source_bytes
+    if not isinstance(text, str) or len(text.encode()) > source_limit or not text.isascii():
+        if source_limit != LEGACY_PARSER.source_bytes:
+            raise Refusal(f"Source must be ASCII text at most {source_limit} source bytes")
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if syntax not in {"symbolic", "english"}:
         raise Refusal("Choose symbolic or english syntax")
@@ -568,7 +571,10 @@ def validate(model: Signatures):
                 or kind == "external" and (len(footprint.v2) != 2 or not re.fullmatch(CALL, footprint.v2[1]))
                 or kind == "opt_in" and footprint.v2 != ("opt_in",) or kind not in {"calls", "external", "opt_in"}):
             raise Refusal(f"{owner}: invalid law list or V2 mapping")
-    if any(len(model.render(english).encode()) > MAX_SOURCE for english in [False, True]):
+    source_limit = parser_policy(None).source_bytes
+    if any(len(model.render(english).encode()) > source_limit for english in [False, True]):
+        if source_limit != LEGACY_PARSER.source_bytes:
+            raise Refusal(f"Canonical model exceeds {source_limit} source bytes")
         raise Refusal("Canonical symbolic or English source exceeds 64 KiB")
 
 

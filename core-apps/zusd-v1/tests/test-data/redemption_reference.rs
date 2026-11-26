@@ -1,5 +1,5 @@
 // Independently generated complete native record witnesses.
-fn redemption_cases() -> Vec<(
+type RedemptionReferenceCase = (
     l::Book,
     r::Command,
     u128,
@@ -8,7 +8,8 @@ fn redemption_cases() -> Vec<(
     Option<u64>,
     bool,
     Result<r::Outcome, Failure>,
-)> {
+);
+fn redemption_cases() -> Vec<RedemptionReferenceCase> {
     vec![
         (
             l::Book {

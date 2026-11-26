@@ -392,7 +392,7 @@ def function_groups(decoders, keys_of):
 
 def declared_rows(model):
     """The declared input tuples of a finite state machine instance: one decision row each (behavior2 admission,
-    the same product the parser bounds by MAX_TUPLES)."""
+    the same product used by the machine enumerator)."""
     configurations = len(model.states)
     for item in getattr(model, 'variables', ()):
         configurations *= item.high - item.low + 1

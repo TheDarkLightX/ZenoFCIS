@@ -1,5 +1,6 @@
 """Explicit app bindings retain the finite model's complete original decisions."""
 import copy
+from dataclasses import replace
 import hashlib
 import itertools
 import json
@@ -14,6 +15,7 @@ from unittest.mock import patch
 import app_profile
 import behavior2
 import factory
+from finite_resources import LEGACY_PARSER, parser_caps
 
 SOURCE = """zal 2;
 machine repair_request;
@@ -86,6 +88,21 @@ class AppProfileTests(unittest.TestCase):
     def setUp(self):
         self.model = behavior2.parse(SOURCE)
         self.binding = binding_for(self.model)
+
+    def test_app_binding_caps_raw_source_before_utf8_decode(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-binding-source-")))
+        source = work / "request.zal"
+        binding = work / "binding.json"
+        binding.write_text(encode(self.binding), encoding="ascii")
+        raw = SOURCE.encode("ascii")
+        limit = max(len(raw) + len(b"#\n"), len(self.model.render(False)), len(self.model.render(True)))
+        exact = raw + b"#" + b" " * (limit - len(raw) - len(b"#\n")) + b"\n"
+        source.write_bytes(exact)
+        with parser_caps(replace(LEGACY_PARSER, source_bytes=limit)):
+            self.assertEqual(app_profile.lower_files(source, binding)["zal-original.zal"].encode(), exact)
+            source.write_bytes(exact + b"\xff")
+            with self.assertRaisesRegex(behavior2.Refusal, "input file exceeds its byte limit"):
+                app_profile.lower_files(source, binding)
 
     def test_binding_size_refuses_before_encoding_and_keeps_byte_boundary(self):
         calls = []

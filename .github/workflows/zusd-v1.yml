@@ -1,0 +1,44 @@
+name: zusd-v1
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "agent/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_NET_OFFLINE: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.97.1 --profile minimal --component clippy --component rustfmt
+      - name: Fetch locked crates
+        uses: ./.github/actions/fetch-locked-crates
+        env:
+          CARGO_NET_OFFLINE: "false"
+      # The suite is defined once, as ATDD scenario zusd-native-suite: the
+      # seven generated-source and reference drift checks (each producer's
+      # --check fails when its committed output has drifted; three format with
+      # rustfmt), the no_std build, the native tests with the std feature and
+      # strict Clippy on every target.
+      - name: Run the native zUSD suite
+        run: python3 tools/atdd.py run --scenario zusd-native-suite

@@ -179,8 +179,8 @@ python3 -B "$zal/run.py" shift-check "$instance/card.json" \
 ```
 
 The example’s 1,649,162 verification units come from the pause-class entry in the [admissible registration](../../integrations/zal/examples/shift-families/admissible/registration.json). The
-declared 720(C + 1) rows give 15,840 at C=21 and 16,560 at C=22. The parser
-ceiling of 16,384 therefore bounds this withdrawal template at C=21. The
+declared 720(C + 1) rows give 15,840 at C=21 and 16,560 at C=22. The former parser
+ceiling of 16,384 bounded the registered withdrawal template at C=21. The
 registration derives per-card work allowances from declared rows, the
 endpoint work and the largest expression. The admissible rows actually
 judged can be fewer than the declared rows allowed.

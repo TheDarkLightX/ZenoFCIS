@@ -10,7 +10,9 @@ from pathlib import Path
 import re
 
 import behavior2 as B
+import model_work
 from behavior import Refusal, canonical, source_lines
+from finite_resources import parser_policy
 
 PROFILE='zal/finite-fsm-template/2'
 # A distinct constant namespace avoids confusing an unbound parameter with an
@@ -106,11 +108,15 @@ def has_parameters(text):
     return any(line.startswith(('param ','Parameter ')) for _,_,line in source_lines(text))
 
 
+@model_work.bounded
 def parse(text,syntax='symbolic'):
-    need(type(text) is str and text.isascii() and len(text.encode('ascii'))<=B.MAX_SOURCE,'ASCII source exceeds profile byte bound')
+    source_limit = parser_policy(None).source_bytes
+    overflow = ('ASCII source exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+                else f'ASCII source exceeds {source_limit} source bytes')
+    need(type(text) is str and text.isascii() and len(text.encode('ascii'))<=source_limit, overflow)
     need(syntax in {'symbolic','english'},'choose symbolic or english')
     english=syntax=='english';lines=source_lines(text)
-    need(len(lines)<=B.MAX_STATEMENTS,'statement count exceeds concrete profile')
+    B.check_statement_count(lines)
     pp=rf'Parameter ({PARAM}) is an integer at least ({B.INTEGER})\.' if english else rf'param ({PARAM}) in ({B.INTEGER})\.\.;'
     parameters=[];body=[]
     for _,_,line in lines:
@@ -167,7 +173,9 @@ def parse(text,syntax='symbolic'):
     # This is an admission check at the declared lower endpoint only. It grants
     # no claim for larger bindings; all instances are parsed again on request.
     template.instantiate(dict(parameters))
-    need(all(len(template.render(e).encode('ascii'))<=B.MAX_SOURCE for e in (False,True)),'canonical template exceeds profile byte bound')
+    need(all(len(template.render(e).encode('ascii'))<=source_limit for e in (False,True)),
+         'canonical template exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+         else f'canonical template exceeds {source_limit} source bytes')
     return template
 
 
@@ -176,13 +184,16 @@ def add_command(sub):
     p.add_argument('source',type=Path);p.add_argument('--syntax',choices=['symbolic','english'],default='symbolic')
     p.add_argument('--param',action='append',required=True,help='NAME=INTEGER, once for each declared parameter')
     p.add_argument('--out',type=Path,required=True);p.add_argument('--to',choices=['symbolic','english'],default='symbolic')
+    model_work.add_argument(p, dest="command_model_budget_work")
 
 
 def main(options):
     try:
         need(not any(p.is_symlink() for p in (options.source,*options.source.absolute().parents)),'source path contains symbolic link')
-        with options.source.open('rb') as stream:raw=stream.read(B.MAX_SOURCE+1)
-        need(len(raw)<=B.MAX_SOURCE,'source exceeds profile byte bound')
+        source_limit = parser_policy(None).source_bytes
+        with options.source.open('rb') as stream:raw=stream.read(source_limit+1)
+        need(len(raw)<=source_limit, 'source exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+             else f'ASCII source exceeds {source_limit} source bytes')
         text=raw.decode('ascii')
         template=parse(text,options.syntax);bindings={}
         for raw in options.param:

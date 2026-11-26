@@ -1,5 +1,6 @@
 """Command-level exit regressions, using finite models rather than stub verdicts."""
 import json
+import importlib.util
 from pathlib import Path
 import subprocess
 import sys
@@ -63,7 +64,9 @@ class VerdictExits(unittest.TestCase):
         completed, report = self.call('qualify', HERE / 'examples/order.zal', '--cli', '/bin/false')
         self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
         self.assertEqual(report['status'], 'unfinished')
-        from run import verdict_exit
+        spec=importlib.util.spec_from_file_location('zal_exit_cli',HERE/'run.py')
+        cli=importlib.util.module_from_spec(spec);spec.loader.exec_module(cli)
+        verdict_exit=cli.verdict_exit
         # Qualification may stop at an external build; it has no positive verdict then.
         self.assertEqual(verdict_exit({'status': 'unfinished'}), 2)
         self.assertEqual(verdict_exit({'status': 'fail'}), 1)

@@ -45,16 +45,23 @@ def decisions(model, site, where):
 
 # --------------------------------------------------------------------------------------------- judge test 1
 class LegacyBytesTests(unittest.TestCase):
-    """J1: legacy bytes and identity unchanged; an undeclared overlap is still refused; the tag is in the key."""
+    """J1: preserve legacy check bytes through the source-bound version change."""
 
-    def test_checker_identity_and_legacy_check_bytes_are_unchanged(self):
+    def test_legacy_check_bytes_match_after_recomputing_the_checker_identity(self):
         import workflow
-        self.assertEqual(workflow._disk_checker_identity(), BASELINE["checker_identity"])
+        checker = workflow.checker_identity()
+        self.assertEqual(checker, workflow._disk_checker_identity())
+        self.assertNotEqual(checker, BASELINE["checker_identity"])
+        actual = f'  "checker": "{checker}",\n'.encode()
+        original = f'  "checker": "{BASELINE["checker_identity"]}",\n'.encode()
         for name, expected in BASELINE["fixtures"].items():
             run = subprocess.run([sys.executable, "-B", str(HERE / "run.py"), "check", str(HERE / "examples" / name)],
                                  capture_output=True, cwd=HERE)
             self.assertEqual(run.returncode, expected["exit"], name)
-            self.assertEqual(hashlib.sha256(run.stdout).hexdigest(), expected["stdout_sha256"], name)
+            self.assertEqual(json.loads(run.stdout)["checker"], checker, name)
+            self.assertEqual(run.stdout.count(actual), 1, name)
+            self.assertEqual(hashlib.sha256(run.stdout.replace(actual, original, 1)).hexdigest(),
+                             expected["stdout_sha256"], name)
             self.assertEqual(hashlib.sha256(run.stderr).hexdigest(), expected["stderr_sha256"], name)
 
     def test_legacy_parsers_refuse_the_choice_header(self):

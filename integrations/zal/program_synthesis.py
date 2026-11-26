@@ -15,6 +15,8 @@ from pathlib import Path
 import adt
 import behavior
 import behavior2
+import model_work
+import finite_program
 import constructs
 import diagnostics
 import effects
@@ -192,6 +194,7 @@ def _reference_problem(problem, reference):
     return {**problem, "sketch": {"nodes": nodes, "roots": list(reference["roots"])}}
 
 
+@model_work.bounded
 def prepare(source, binding, event):
     """Return owned JSON artifacts; a completed CLI check is still required."""
     _need(type(source) is bytes and len(source) <= MAX_BYTES, "source byte limit")
@@ -234,7 +237,8 @@ def prepare(source, binding, event):
                "contract": _contract(rows), "sketch": sketch}
     reference = _reference(rows, state_bounds, variable_bounds)
     source_hashes = {module.__name__: _sha(Path(module.__file__).read_bytes())
-                     for module in (adt, behavior, behavior2, constructs, diagnostics, effects, symmetry2, typed2)}
+                     for module in (adt, behavior, behavior2, constructs, diagnostics, effects, symmetry2, typed2,
+                                    model_work, finite_program)}
     mapping = {"format": FORMAT, "authority": "none", "model_revision": model.revision,
                "source_sha256": _sha(source), "binding_sha256": _sha(binding),
                "adapter_sha256": _sha(Path(__file__).read_bytes()), "interpreter_sources": source_hashes,
@@ -279,12 +283,18 @@ def _read_bounded(path):
 
 
 def main(argv=None):
+    import model_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--binding", required=True, type=Path)
     parser.add_argument("--event", required=True)
     parser.add_argument("--out", required=True, type=Path)
+    model_work.add_argument(parser)
     args = parser.parse_args(argv)
+    return model_work.command(lambda: _main(args), args.budget_work)
+
+
+def _main(args):
     try:
         artifacts = prepare(_read_bounded(args.source), _read_bounded(args.binding), args.event)
         hashes = write_new(artifacts, args.out)

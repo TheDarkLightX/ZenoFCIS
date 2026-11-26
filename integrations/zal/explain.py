@@ -8,7 +8,7 @@ re-derived from the model before it is returned.
 
 from __future__ import annotations
 
-from behavior import PROFILE, Refusal, canonical, explain as decision, replay
+from behavior import MAX_EXPLANATION_BYTES, PROFILE, Refusal, canonical, explain as decision, replay
 
 
 WHY_NOT = "zal/why-not/1"
@@ -456,7 +456,7 @@ def narrate_trace(model, inputs, checker_identity="unbound"):
 
 
 def bounded(result):
-    if len(canonical(result).encode()) > 512 * 1024:
+    if len(canonical(result).encode()) > MAX_EXPLANATION_BYTES:
         raise Refusal("Explanation exceeds the 512 KiB output bound")
     return result
 

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import behavior2
 import shift_check as judge
 from zal_notation.reasoning import MAX_CASES
 from finite_evidence import read_json, sha
@@ -171,7 +172,12 @@ class FamilyCheckTests(unittest.TestCase):
             text=text.replace('initial ready;', ''.join('var copy_'+str(i)+' in 0..=C initially 0;\n' for i in range(3))+'initial ready;')
             target=root/'target-template.zal';target.write_text(text)
             document['target'].update(path=target.name,sha256=sha(target.read_bytes()));write(card,document)
-            with patch.object(judge,'check_path',wraps=judge.check_path) as spy, self.assertRaisesRegex(ValueError,'C.*configurations'):
+            former_configuration_cap = 4096
+            with (
+                behavior2.domain_caps(configurations=former_configuration_cap),
+                patch.object(judge, '_interpret_card', wraps=judge._interpret_card) as spy,
+                self.assertRaisesRegex(ValueError, r'parameter binding {"C":5}: .*configurations'),
+            ):
                 self.check(root,card,dev,held)
             self.assertEqual(spy.call_count,0)
             self.assertFalse((root/'checked').exists())

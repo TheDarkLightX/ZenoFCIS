@@ -39,12 +39,21 @@ PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1'
                'seats-single-sold': {k: ('encoder', 5) for k in '012'}}
 GOLDEN = HERE / 'test-data/shift-adoption-r9-feedback-bytes.json'
 PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-feedback-bytes.json'
+PREVIOUS_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-5-feedback-bytes.json'
+ROUND_SIX_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-6-feedback-bytes.json'
+ROUND_SEVEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-7-feedback-bytes.json'
+ROUND_EIGHT_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-8-feedback-bytes.json'
+ROUND_NINE_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-9-feedback-bytes.json'
+ROUND_TEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-10-feedback-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-11-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
        'semantic_bound': {'steps': 1, 'reason': 'One constant term.'}}
 # Machine rows at the parser maximum: first-k with this K lists every failing input (SHIFT_WITNESSES.md).
-COMPLETE_K = judge.MAX_FINITE_STATE_MACHINE_ROWS
+from test_domain_caps import OLD_TUPLES
+
+COMPLETE_K = OLD_TUPLES
 # The pair fixture's correct pieces per (case, slot), from its semantics: event left adds one to a below C and
 # leaves b; event right leaves a and adds one to b below C. The target is the source and the encoder the identity,
 # so the target's own value (za, zb) is correct everywhere; x's value is correct where the event leaves the slot.
@@ -527,9 +536,18 @@ class IdentityMappingTests(unittest.TestCase):
     """Current first, cases and repair receipts are pinned independently of the archived receipts."""
 
     def test_shipped_cards_match_current_feedback_golden(self):
-        golden = read_json(GOLDEN)
+        historical = read_json(GOLDEN)
+        golden = read_json(BUDGET_GOLDEN)
         self.assertEqual(judge.identity(witness_mode='cases'), judge.identity(witness_mode='repair'))
-        self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
+        self.assertEqual(historical['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_golden_sha256'], sha(GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_default_golden_sha256'], sha(PREVIOUS_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_six_golden_sha256'], sha(ROUND_SIX_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_seven_golden_sha256'], sha(ROUND_SEVEN_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_eight_golden_sha256'], sha(ROUND_EIGHT_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_nine_golden_sha256'], sha(ROUND_NINE_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_ten_golden_sha256'], sha(ROUND_TEN_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['cases'].keys(), historical['cases'].keys())
         with tempfile.TemporaryDirectory() as tmp:
             split = Path(tmp) / 'one.json'
             split.write_text(json.dumps(ONE))
@@ -548,7 +566,11 @@ class IdentityMappingTests(unittest.TestCase):
             self.assertEqual(seen, len(golden['cases']))
 
     def test_first_mode_family_matches_current_golden_where_the_result_fits(self):
-        golden = read_json(GOLDEN)['family_first']
+        golden = read_json(BUDGET_GOLDEN)['family_first']
+        historical = read_json(GOLDEN)['family_first']
+        for key in ('development', 'held_out', 'exit'):
+            self.assertEqual(golden[key], historical[key])
+        self.assertEqual(golden['files'].keys(), historical['files'].keys())
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             out = tmp / 'out'

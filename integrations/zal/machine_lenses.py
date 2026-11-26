@@ -13,6 +13,7 @@ import behavior
 import behavior2
 import finite_machine as M
 import finite_program as P
+import model_work
 import symmetry2
 from finite_evidence import card,list_card,read_bytes,read_json,sha
 from zal_notation import builtin,sharing
@@ -159,6 +160,7 @@ def execution_view(source,table,params,work):
             'scope':'all input prefixes through depth D; frontier continuation rows retained for restoration'}
 
 
+@model_work.bounded
 def apply(source,lens_id,params=None,*,budget_work,_work=None):
     params=parameters(lens_id,{} if params is None else params)
     machine=source_of(source);work=P.Work(budget_work) if _work is None else _work
@@ -276,6 +278,7 @@ def restore_tree(table,view,work):
     return [cells[key] for key in sorted(cells)]
 
 
+@model_work.bounded
 def check(source,application,*,budget_work,_work=None):
     work=P.Work(budget_work) if _work is None else _work
     machine=source_of(source);status='Unknown';failures=[];completed=False;restored=[];unresolved=[]
@@ -298,6 +301,8 @@ def check(source,application,*,budget_work,_work=None):
         if application['lens_id']=='automorphism-group':
             need(len(restored)==len(table.configurations)*len(table.letters),'symmetry restoration omits a source row')
         completed=True;status='Found'
+    except model_work.Exhausted:
+        raise
     except P.BudgetStop as error:unresolved=[str(error)]
     except (ValueError,KeyError,TypeError,IndexError) as error:
         status='Refuted';failures=[{'obligation':'lens','reason':str(error)}]
@@ -326,6 +331,7 @@ def verify(source,application,receipt):
     except (ValueError,KeyError,TypeError):return False
 
 
+@model_work.bounded
 def run_model(action,path,lens_id=None,params=None,application=None,*,budget_work):
     source=make_source(path);work=P.Work(budget_work)
     if action=='apply':return apply(source,lens_id,params,budget_work=budget_work,_work=work)
@@ -334,6 +340,7 @@ def run_model(action,path,lens_id=None,params=None,application=None,*,budget_wor
     return check(source,application,budget_work=budget_work,_work=work)
 
 
+@model_work.bounded
 def candidates(source,path,*,budget_work):
     machine=source_of(source);raw=read_bytes(path);manifest=read_json(path)
     keys(manifest,{'schema','candidates'},{'id'},'machine lens candidate scope')
@@ -353,6 +360,8 @@ def candidates(source,path,*,budget_work):
             if application is None:application=apply(source,entry['lens_id'],entry['parameters'],budget_work=allowance,_work=child)
             result=check(source,application,budget_work=allowance,_work=child)
             result['status']={'checked':'Found','refuted':'Refuted','incomplete':'Unknown'}[result['status']]
+        except model_work.Exhausted:
+            raise
         except (ValueError,KeyError,TypeError,IndexError,P.BudgetStop) as error:
             evidence=card(problem=machine.problem(identity()),candidate=entry,answer='Unknown',unresolved=[str(error)],
                           evidence={'coverage':{'completed':False,'work':child.used,'budget_work':allowance}})

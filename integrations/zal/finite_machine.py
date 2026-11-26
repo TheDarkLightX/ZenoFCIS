@@ -13,7 +13,9 @@ from pathlib import Path
 import behavior
 import behavior2
 import table_export
+import model_work
 from finite_evidence import read_bytes,sha
+from finite_resources import parser_policy
 from zal_notation.core import canonical,digest,need
 
 
@@ -35,14 +37,14 @@ class Source:
 
 def read_source(path,syntax='symbolic'):
     path=Path(path)
-    raw=read_bytes(path,behavior.MAX_SOURCE)
+    raw=read_bytes(path,parser_policy(None).source_bytes)
     model=behavior2.parse_any(raw.decode('ascii'),syntax)
     need(getattr(model,'profile',behavior.PROFILE) in {behavior.PROFILE,behavior2.PROFILE},'machine tools support ZAL profiles 1 and 2 only')
     return Source(str(path.absolute()),raw,model,syntax)
 
 
 def unchanged(source):
-    need(read_bytes(source.path,behavior.MAX_SOURCE)==source.raw,'machine source changed during checking: '+source.path)
+    need(read_bytes(source.path,parser_policy(None).source_bytes)==source.raw,'machine source changed during checking: '+source.path)
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,11 @@ def configuration(value):
 
 
 def table(source,work):
+    with model_work.using():
+        return _table(source,work)
+
+
+def _table(source,work):
     fresh=read_source(source.path,source.syntax)
     need(fresh.raw==source.raw and fresh.model.revision==source.model.revision,
          'prepared machine does not match its pinned source')
@@ -76,14 +83,12 @@ def table(source,work):
     variables=getattr(model,'variables',())
     contexts=list(model.contexts()) if isinstance(model,behavior2.Machine) else [dict(zip(model.facts,v)) for v in itertools.product((False,True),repeat=len(model.facts))]
     count=len(model.states)*math.prod(v.high-v.low+1 for v in variables)
-    need(count<=behavior2.MAX_CONFIGURATIONS,'machine exceeds finite configuration profile')
-    need(count*len(model.events)*len(contexts)<=behavior2.MAX_TUPLES,'machine exceeds finite step-tuple profile')
     configs=list(model.configurations()) if isinstance(model,behavior2.Machine) else [(s,{}) for s in model.states]
     configurations=tuple(configuration({'state':s,'variables':v}) for s,v in configs)
     need(len(configurations)==count and len(set(configurations))==count,'configuration enumeration count mismatch')
     indices={c:i for i,c in enumerate(configurations)}
     letters=tuple(canonical({'event':e,'context':c}) for e in model.events for c in contexts)
-    generated=table_export.decision_rows(model,maximum=behavior2.MAX_TUPLES,work=work)
+    generated=table_export.decision_rows(model,work=work)
     letter_indices={value:i for i,value in enumerate(letters)}
     cells={}
     for given,outcome in generated:

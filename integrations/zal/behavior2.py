@@ -8,34 +8,120 @@ Profile 1 keeps its canonical model; parser source-position helpers are shared.
 from __future__ import annotations
 
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 import hashlib
-import itertools
+import contextlib
 import json
+import math
 import re
 from types import MappingProxyType
 
-from behavior import Model, FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
+from behavior import (Model, FUTURE, NAME, MAX_EXPLANATION_BYTES, OBLIGATION_TEXT, Refusal,
+                      at_source, canonical, grammar_refusal, source_lines)
 from behavior import (DETERMINACY_MEANING, EXISTENCE_MEANING, competing, obligation_record,
                       obligations_record)
 from diagnostics import describe as source_diagnostic
-from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
+from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy, limited_parser_policy
+import model_work
 
 
 PROFILE = "zal/finite-fsm/2"
 PROFILE_3 = "zal/finite-fsm/3"
-# The legacy reader and the profile-2 Limits table in docs/zal/SPECIFICATION.md
-# define these syntax and domain ceilings. Shift uses the same machine language.
+# Shared legacy source reader allowance, overridable via ParserPolicy.
 MAX_SOURCE = LEGACY.max_source_bytes
-MAX_STATEMENTS = 96
 # Symmetric signed 16-bit magnitude, shared by bounds and literal syntax.
-MAX_LITERAL = 32767
-MAX_RANGE = 64
-MAX_CONFIGURATIONS = 4096
-MAX_TUPLES = 16384
-MAX_WITHIN = 64
+MAX_LITERAL = (1 << 15) - 1
+MAX_LITERAL_DIGITS = len(str(MAX_LITERAL))
+
+# The legacy invariant and requirement capacities total 16 law slots. Reserve
+# at most one such share of the reader envelope for a single formula.
+FORMULA_SOURCE_SHARES = 16
+# Charge token slots at the width of `true`, the shortest literal that is
+# itself a formula. This separately bounds scanner storage for punctuation.
+FORMULA_TOKEN_CHARS = 4
+MAX_FORMULA_CHARS = MAX_SOURCE // FORMULA_SOURCE_SHARES
+MAX_FORMULA_TOKENS = MAX_FORMULA_CHARS // FORMULA_TOKEN_CHARS
+# Each raw group uses two depth increments. Retain the 32-pair compatibility
+# boundary exercised by the nested-legacy probe.
+MAX_PARSE_DEPTH = 64
+# Bound canonical recursion. A longest unary chain fits 15 operators plus its
+# leaf and takes 136 truth-tree visits (boundary measurement in GRAMMAR.md).
+MAX_AST_DEPTH = 16
+# At the formula recursion boundary a canonical unary chain can still fit.
+MAX_UNARY_DEPTH = MAX_PARSE_DEPTH + MAX_AST_DEPTH
+# At depth 24, a node contributes to at most 24 subtree evaluations in a truth
+# tree. This is the 24F term in BOUND.md, so changing the ceiling is versioned.
+MAX_IR_DEPTH = 24
+
+# Optional admission caps. Names are shared by the CLI and Python API.
+COLLECTION_CAPS = {"rules": "rule", "invariants": "invariant", "requirements": "require",
+                   "fairness": "fairness", "games": "game", "obligations": "unresolved"}
+DOMAIN_CAPS = ("configurations", "tuples", "variables", "formula_nodes", "inputs",
+               "range_values", "statements", "facts", "properties", "within",
+               "game_goals", "trace_steps", "symmetry_generators", *COLLECTION_CAPS)
+_CAPS = ContextVar("zal_domain_caps", default=MappingProxyType({}))
+
+
+@contextlib.contextmanager
+def domain_caps(configurations=None, tuples=None, variables=None, formula_nodes=None, rules=None, *,
+                inputs=None, range_values=None, statements=None, facts=None, properties=None,
+                invariants=None, requirements=None, fairness=None, games=None, obligations=None,
+                within=None, game_goals=None, trace_steps=None, symmetry_generators=None):
+    """Bind positive caller caps for synchronous admission, including nested routes."""
+    supplied = locals()
+    limits = dict(_CAPS.get())
+    for name in DOMAIN_CAPS:
+        value = supplied[name]
+        if value is None:
+            continue
+        if type(value) is not int or value <= 0:
+            raise Refusal("domain caps must be positive integers")
+        limits[name] = min(value, limits.get(name, value))
+    token = _CAPS.set(MappingProxyType(limits))
+    try:
+        yield _CAPS.get()
+    finally:
+        _CAPS.reset(token)
+
+
+def _check_counts(caps, counts):
+    for name, count in counts:
+        maximum = caps.get(name)
+        if maximum is not None and count > maximum:
+            raise Refusal(f"Bounds: {maximum} {name} allowed by caller")
+
+
+def check_statement_count(lines):
+    maximum = _CAPS.get().get("statements")
+    if maximum is not None and len(lines) > maximum:
+        raise Refusal(f"Source exceeds {maximum} statements")
+
+
+def _formula_size(node, kind, *, depth_limit=MAX_AST_DEPTH):
+    """Check the caller's canonical-node cap and the recursive syntax envelope."""
+    nodes, depth = _measure(node)
+    maximum = _CAPS.get().get("formula_nodes")
+    if maximum is not None and nodes > maximum:
+        raise Refusal(f"{kind} exceeds {maximum} nodes")
+    if depth_limit is not None and depth > depth_limit:
+        raise Refusal(f"{kind} exceeds depth {depth_limit}")
+    if any(len(node.render(e)) > MAX_FORMULA_CHARS for e in (False, True)):
+        raise Refusal(f"{kind} exceeds {MAX_FORMULA_CHARS} characters")
+
+
+# Compatibility depth of the simulation-map and execution-tree v1 formats.
+# Machine trace replay uses the invocation budget and optional trace_steps cap.
 MAX_TRACE = 64
-INTEGER = r"-?[0-9]{1,5}"
+INTEGER = rf"-?[0-9]{{1,{MAX_LITERAL_DIGITS}}}"
+# Native game export emits a const table. The native spec MAX_TABLE_ENTRIES
+# is defined in crates/zeno-fcis-spec/src/tables.rs.
+GAME_TABLE_NODES = 64
+# Frozen default in generated native game projects. The component byte field
+# is independent of the Python work meter and the native table/law checks.
+NATIVE_GAME_COMPONENT_STEPS = 4096
+# The game solver is a two-player zero-sum solver, with opponent 1 - player.
+GAME_PLAYERS = 2
 COMPARISONS = ("==", "!=", "<", "<=", ">", ">=")
 # Words of the English formula phrases are reserved so that a declared name can
 # never be read as part of an operator phrase.
@@ -80,10 +166,6 @@ def profile_version(profile):
     return 3 if profile == PROFILE_3 else 2
 
 
-def max_inputs(profile):
-    return 3 if profile_version(profile) == 3 else 2
-
-
 @dataclass(frozen=True)
 class Expr:
     """One owned typed node: a Boolean formula, an integer term or a temporal operator."""
@@ -107,7 +189,7 @@ class Expr:
         elif op in {"implies", "iff", "until"}:
             ok = len(args) == 2 and all(_boolean(a) for a in args)
         elif op == "within":
-            ok = (len(args) == 2 and type(args[0]) is int and 0 <= args[0] <= MAX_WITHIN
+            ok = (len(args) == 2 and type(args[0]) is int and 0 <= args[0] <= MAX_LITERAL
                   and _boolean(args[1]))
         elif op == "cmp":
             ok = len(args) == 3 and args[0] in COMPARISONS and all(_term(a) for a in args[1:])
@@ -216,6 +298,13 @@ def _game_mix_refusal(name):
     raise Refusal(f"Game property {name} cannot mix objectives")
 
 
+def _within_bound(raw, prefix):
+    limit = min(MAX_LITERAL, _CAPS.get().get("within", MAX_LITERAL))
+    if len(raw) > MAX_LITERAL_DIGITS or not raw.isascii() or not raw.isdigit() or int(raw) > limit:
+        raise Refusal(f"{prefix} from 0 to {limit}")
+    return int(raw)
+
+
 def _parse_game_objective(name, tail, declarations, english):
     """Parse bounded, single-goal, and recurring multi-goal objectives."""
     if english:
@@ -223,10 +312,8 @@ def _parse_game_objective(name, tail, declarations, english):
         formula = parse_formula(raw_formula, declarations, "invariant", english)
         bound = re.fullmatch(r"to happen within (\S+) steps", rest)
         if bound:
-            raw = bound[1]
-            if not raw.isascii() or not raw.isdigit() or len(raw) > 2 or int(raw) > MAX_WITHIN:
-                raise Refusal("Game deadline K must be a literal from 0 to 64")
-            return "within", Expr("within", (int(raw), formula))
+            steps = _within_bound(bound[1], "Game deadline K must be a literal")
+            return "within", Expr("within", (steps, formula))
         suffixes = {"to happen eventually": "eventually", "to hold always": "always",
                     "to happen infinitely often": "infinitely often"}
         if rest in suffixes:
@@ -236,8 +323,7 @@ def _parse_game_objective(name, tail, declarations, english):
             while rest.startswith("and "):
                 next_formula, rest = _read_game_group(rest[4:])
                 formulas.append(parse_formula(next_formula, declarations, "invariant", english))
-                if len(formulas) > 4:
-                    raise Refusal("Game properties support at most four infinitely-often goals")
+                _check_counts(_CAPS.get(), (("game_goals", len(formulas)),))
             if len(formulas) >= 2 and rest == "to each happen infinitely often":
                 return "infinitely often", tuple(formulas)
             _game_mix_refusal(name)
@@ -248,14 +334,13 @@ def _parse_game_objective(name, tail, declarations, english):
     deadline = re.match(r"within (\S+)\s+(.+)", tail)
     if deadline:
         raw, body = deadline.groups()
-        if not raw.isascii() or not raw.isdigit() or len(raw) > 2 or int(raw) > MAX_WITHIN:
-            raise Refusal("Game deadline K must be a literal from 0 to 64")
+        steps = _within_bound(raw, "Game deadline K must be a literal")
         formula, rest = _read_game_group(body)
         if rest:
             if rest.startswith("and ") or " and " in rest:
                 _game_mix_refusal(name)
             raise Refusal("Invalid game property objective")
-        return "within", Expr("within", (int(raw), parse_formula(formula, declarations, "invariant")))
+        return "within", Expr("within", (steps, parse_formula(formula, declarations, "invariant")))
 
     objective = next((item for item in ("infinitely often", "eventually", "always")
                       if tail.startswith(item + " ")), None)
@@ -272,8 +357,7 @@ def _parse_game_objective(name, tail, declarations, english):
         if not repeated.startswith("infinitely often "):
             _game_mix_refusal(name)
         body = repeated[len("infinitely often "):]
-        if len(formulas) >= 4:
-            raise Refusal("Game properties support at most four infinitely-often goals")
+        _check_counts(_CAPS.get(), (("game_goals", len(formulas) + 1),))
     if body:
         if " and " in body or any(word in body for word in ("eventually", "always", "infinitely often")):
             _game_mix_refusal(name)
@@ -285,11 +369,11 @@ class _Parser:
     """Recursive descent over one formula; English words are matched only in their phrases."""
 
     def __init__(self, text, declarations, english):
-        if not isinstance(text, str) or len(text) > 4096:
-            raise Refusal("Formula exceeds 4096 characters")
+        if not isinstance(text, str) or len(text) > MAX_FORMULA_CHARS:
+            raise Refusal(f"Formula exceeds {MAX_FORMULA_CHARS} characters")
         self.tokens = re.findall(r"<=>|=>|==|!=|<=|>=|[!&|()<>,+'-]|[0-9]+|[a-z][a-z0-9_]*|\S", text)
-        if len(self.tokens) > 1024:
-            raise Refusal("Formula exceeds 1024 lexical tokens")
+        if len(self.tokens) > MAX_FORMULA_TOKENS:
+            raise Refusal(f"Formula exceeds {MAX_FORMULA_TOKENS} lexical tokens")
         self.index, self.english, self.decl = 0, english, declarations
 
     def peek(self, offset=0):
@@ -315,8 +399,8 @@ class _Parser:
         return result
 
     def formula(self, depth):
-        if depth > 64:
-            raise Refusal("Formula nesting exceeds 64 levels")
+        if depth > MAX_PARSE_DEPTH:
+            raise Refusal(f"Formula nesting exceeds {MAX_PARSE_DEPTH} levels")
         left = self.implication(depth)
         marker = ("if", "and", "only", "if") if self.english else ("<=>",)
         if self.at(*marker):
@@ -357,6 +441,8 @@ class _Parser:
         return combine("and", terms)
 
     def unary(self, depth):
+        if depth > MAX_UNARY_DEPTH:
+            raise Refusal(f"Formula nesting exceeds {MAX_UNARY_DEPTH} unary levels")
         if self.at("not" if self.english else "!"):
             self.take()
             return Expr("not", (self.unary(depth + 1),))
@@ -433,9 +519,7 @@ class _Parser:
 
     def bound(self):
         token = self.take()
-        if not token.isdigit() or len(token) > 3 or int(token) > MAX_WITHIN:
-            raise Refusal(f"within needs a literal bound from 0 to {MAX_WITHIN}")
-        return int(token)
+        return _within_bound(token, "within needs a literal bound")
 
     def term(self):
         result = self.atom_term()
@@ -454,7 +538,7 @@ class _Parser:
             token = self.peek()
         if token.isdigit():
             self.take()
-            if len(token) > 5 or int(token) > MAX_LITERAL:
+            if len(token) > MAX_LITERAL_DIGITS or int(token) > MAX_LITERAL:
                 raise Refusal(f"Integer literals lie within -{MAX_LITERAL}..={MAX_LITERAL}")
             return Expr("int", (-int(token) if negative else int(token),))
         if token in self.decl["variables"]:
@@ -479,10 +563,12 @@ def _measure(node):
 
 def admit_formula(node, declarations, scope, depth=1):
     """Check scope, references and canonical form of one typed formula; return its node count."""
-    if not isinstance(node, Expr) or depth > 24:
+    if not isinstance(node, Expr) or depth > MAX_IR_DEPTH:
         raise Refusal("IR formula has an invalid type or depth")
     if scope == "property":
         shape = property_shape(node)
+        if shape.get("bound") is not None:
+            _within_bound(str(shape["bound"]), "within needs a literal bound")
         operands = [shape["trigger"], shape["goal"], shape.get("hold")]
         return 1 + sum(admit_formula(x, declarations, "step") for x in operands if x is not None)
     boolean_ops, term_ops = SCOPES[scope]
@@ -502,9 +588,7 @@ def admit_formula(node, declarations, scope, depth=1):
 
 def parse_formula(text, declarations, scope, english=False) -> Expr:
     result = _Parser(text, declarations, english).complete()
-    nodes, depth = _measure(result)
-    if nodes > 128 or depth > 16 or any(len(result.render(e)) > 4096 for e in [False, True]):
-        raise Refusal("Canonical formula exceeds 128 nodes, depth 16 or 4096 characters")
+    _formula_size(result, "Canonical formula")
     admit_formula(result, declarations, scope)
     return result
 
@@ -600,6 +684,7 @@ class _Step:
 
 
 def value_of(term, step):
+    model_work.charge()
     op = term.op
     if op == "int":
         return term.args[0]
@@ -615,6 +700,7 @@ def value_of(term, step):
 
 def holds(node, step) -> bool:
     """Evaluate one non-temporal formula on one step; every operand is total."""
+    model_work.charge()
     op = node.op
     if op in {"true", "false"}:
         return op == "true"
@@ -810,25 +896,29 @@ class FiniteStateMachine:
         return "\n".join(lines) + "\n"
 
     # Finite domains, in canonical order.
-    def value_tuples(self):
-        return itertools.product(*[range(v.low, v.high + 1) for v in self.variables])
+    def value_tuples(self, _work=None):
+        return model_work.items(_product([range(v.low, v.high + 1) for v in self.variables]), _work)
 
-    def configurations(self):
+    def configurations(self, _work=None):
+        meter = model_work.meter() if _work is None else _work
         names = [v.name for v in self.variables]
-        for state, values in itertools.product(self.states, list(self.value_tuples())):
-            yield state, dict(zip(names, values))
+        for state in self.states:
+            for values in self.value_tuples(meter):
+                yield state, dict(zip(names, values))
 
-    def contexts(self):
+    def contexts(self, _work=None):
         names = [*self.facts, *[i.name for i in self.inputs]]
         domains = [(False, True)] * len(self.facts) + [range(i.low, i.high + 1) for i in self.inputs]
-        for values in itertools.product(*domains):
+        for values in model_work.items(_product(domains), _work):
             yield dict(zip(names, values))
 
-    def inputs_domain(self):
-        contexts = list(self.contexts())
-        for (state, values), event in itertools.product(list(self.configurations()), self.events):
-            for context in contexts:
-                yield state, dict(values), event, dict(context)
+    def inputs_domain(self, _work=None):
+        meter = model_work.meter() if _work is None else _work
+        contexts = list(self.contexts(meter))
+        for state, values in self.configurations(meter):
+            for event in self.events:
+                for context in model_work.items(contexts, meter):
+                    yield state, dict(values), event, dict(context)
 
     def initial_values(self):
         return {v.name: v.initial for v in self.variables}
@@ -849,8 +939,10 @@ class FiniteStateMachine:
             if type(context[item.name]) is not int or not item.low <= context[item.name] <= item.high:
                 raise Refusal("Input outside the declared state/variable/event/context domain")
 
+    @model_work.bounded
     def outcome(self, state, values, event, context):
         """('overlap', rules) | ('trap', rule, variable, value) | ('step', step) for a valid input."""
+        model_work.charge()
         step = _Step(state, values, event, context)
         enabled = [r for r in self._index.get((state, event), ()) if holds(r.guard, step)]
         if len(enabled) > 1:
@@ -893,6 +985,17 @@ class FiniteStateMachine:
         return _outcome_data(result[1])
 
 
+def _product(domains):
+    """Enumerate indexable axes in product order without copying range pools."""
+    sizes = tuple(map(len, domains))
+    for ordinal in range(math.prod(sizes)):
+        values = []
+        for domain, size in zip(reversed(domains), reversed(sizes)):
+            ordinal, index = divmod(ordinal, size)
+            values.append(domain[index])
+        yield tuple(reversed(values))
+
+
 def _outcome_data(step):
     return {"class": "Accept" if step.accepted else "Reject", "state": step.post_state,
             "variables": dict(step.post_values), "reason": step.reason, "rule": step.rule}
@@ -914,9 +1017,12 @@ def _post_state_only(formula):
 Machine = FiniteStateMachine
 
 
+@model_work.bounded
 def validate_finite_state_machine(model: FiniteStateMachine):
     """Validate direct IR construction as strictly as surface elaboration."""
-    input_limit = max_inputs(model.profile)
+    model_work.charge()
+    profile_version(model.profile)
+    caps = _CAPS.get()
     def valid_name(value):
         return isinstance(value, str) and re.fullmatch(NAME, value) and value not in RESERVED
     if not valid_name(model.name) or not valid_name(model.default):
@@ -924,19 +1030,27 @@ def validate_finite_state_machine(model: FiniteStateMachine):
     if type(model.parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
     for label, values, maximum, minimum in [("states", model.states, model.parser_policy.states, 1), ("events", model.events, model.parser_policy.events, 1),
-                                            ("facts", model.facts, 4, 0)]:
-        if (not isinstance(values, tuple) or not minimum <= len(values) <= maximum
+                                            ("facts", model.facts, caps.get("facts"), 0)]:
+        if (not isinstance(values, tuple) or len(values) < minimum
+                or maximum is not None and len(values) > maximum
                 or any(not valid_name(x) for x in values) or tuple(sorted(set(values))) != values):
             raise Refusal(f"IR {label} must be bounded, distinct, canonically sorted owned names")
-    for label, values, kind, maximum in [("inputs", model.inputs, Input, input_limit), ("variables", model.variables, Variable, 4)]:
-        if (not isinstance(values, tuple) or len(values) > maximum or any(not isinstance(x, kind) for x in values)
-                or [x.name for x in values] != sorted({x.name for x in values})):
-            raise Refusal(f"IR {label} must be at most {maximum} distinct values sorted by name")
+    for label, values, kind in (("inputs", model.inputs, Input), ("variables", model.variables, Variable)):
+        maximum = caps.get(label)
+        if not isinstance(values, tuple) or any(not isinstance(x, kind) for x in values):
+            raise Refusal(f"IR {label} must be an owned tuple of {kind.__name__} values")
+        if [x.name for x in values] != sorted({x.name for x in values}):
+            raise Refusal(f"IR {label} must be distinct values sorted by name")
+        if maximum is not None and len(values) > maximum:
+            raise Refusal(f"Bounds: {maximum} {label} allowed by caller")
         for item in values:
             bounds = [item.low, item.high] + ([item.initial] if kind is Variable else [])
             if (not valid_name(item.name) or any(type(b) is not int or abs(b) > MAX_LITERAL for b in bounds)
-                    or not item.low <= item.high or item.high - item.low + 1 > MAX_RANGE):
-                raise Refusal(f"Integer {item.name} needs an inclusive range of 1..{MAX_RANGE} values "
+                    or not item.low <= item.high):
+                raise Refusal(f"Integer {item.name} needs an inclusive range within -{MAX_LITERAL}..={MAX_LITERAL}")
+            width = caps.get("range_values")
+            if width is not None and item.high - item.low + 1 > width:
+                raise Refusal(f"Integer {item.name} needs an inclusive range of 1..{width} values "
                               f"within -{MAX_LITERAL}..={MAX_LITERAL}")
             if kind is Variable and not item.low <= item.initial <= item.high:
                 raise Refusal(f"Variable {item.name} starts outside its declared range")
@@ -944,7 +1058,7 @@ def validate_finite_state_machine(model: FiniteStateMachine):
     if len(set(value_names)) != len(value_names):
         raise Refusal("Context facts, inputs and variables share one namespace and must be distinct")
     player_error = "Players need distinct names and disjoint declared states; at most two players"
-    if not isinstance(model.players, tuple) or len(model.players) > 2:
+    if not isinstance(model.players, tuple) or len(model.players) > GAME_PLAYERS:
         raise Refusal(player_error)
     player_names, owned_states = [], set()
     for player in model.players:
@@ -970,22 +1084,28 @@ def validate_finite_state_machine(model: FiniteStateMachine):
     tuples = configurations * len(model.events) * 2 ** len(model.facts)
     for item in model.inputs:
         tuples *= item.high - item.low + 1
-    if configurations > MAX_CONFIGURATIONS or tuples > MAX_TUPLES:
-        detail = (f"Declared finite domain has {configurations} configurations and {tuples} input tuples; "
-                  f"this profile refuses more than {MAX_CONFIGURATIONS} and {MAX_TUPLES}")
+    config_cap, tuple_cap = caps.get("configurations"), caps.get("tuples")
+    if ((config_cap is not None and configurations > config_cap)
+            or (tuple_cap is not None and tuples > tuple_cap)):
+        detail = f"Declared finite domain has {configurations} configurations and {tuples} input tuples; "
+        if config_cap is not None and tuple_cap is not None:
+            detail += f"this profile refuses more than {config_cap} and {tuple_cap}"
+        elif config_cap is not None:
+            detail += f"caller allows at most {config_cap} configurations"
+        else:
+            detail += f"caller allows at most {tuple_cap} input tuples"
         if model.symmetries:
             from symmetry2 import refuse
             item = model.symmetries[0]
             name = item[0] if type(item) is tuple and item and type(item[0]) is str else "declarations"
             refuse(name, "finiteness", detail)
         raise Refusal(detail)
-    for values, maximum in [(model.rules, 32), (model.invariants, 8), (model.requirements, 8),
-                            (model.fairness, 4), (model.properties, 8), (model.obligations, 8),
-                            (model.games, 4)]:
-        if not isinstance(values, tuple) or len(values) > maximum:
-            raise Refusal("IR collection is mutable or exceeds the profile bound")
-    if len(model.properties) + len(model.games) > 8:
-        raise Refusal("Bounds: at most 8 temporal and game properties")
+    collections = {name: getattr(model, name) for name in (*COLLECTION_CAPS, "properties")}
+    if any(not isinstance(values, tuple) for values in collections.values()):
+        raise Refusal("IR formula and rule collections must be owned tuples")
+    counts = {name: len(values) for name, values in collections.items()}
+    counts["properties"] += counts["games"]
+    _check_counts(caps, counts.items())
     declarations = model.declarations
     identifiers = []
     for rule in model.rules:
@@ -995,8 +1115,8 @@ def validate_finite_state_machine(model: FiniteStateMachine):
         if ((rule.target is None) == (rule.reason is None) or rule.target is not None and rule.target not in model.states
                 or rule.reason is not None and not valid_name(rule.reason)):
             raise Refusal("IR transition needs exactly one valid target or rejection reason")
-        if admit_formula(rule.guard, declarations, "guard") > 128 or any(len(rule.guard.render(e)) > 4096 for e in [False, True]):
-            raise Refusal("IR guard exceeds canonical bounds")
+        admit_formula(rule.guard, declarations, "guard")
+        _formula_size(rule.guard, "IR guard", depth_limit=None)
         updates = rule.updates
         if (not isinstance(updates, tuple) or rule.target is None and updates
                 or any(not isinstance(u, Update) for u in updates)
@@ -1010,9 +1130,7 @@ def validate_finite_state_machine(model: FiniteStateMachine):
                               + ("a bounded pre-state integer term" if model.profile == PROFILE_3 else "a literal, variable or input"))
             admit_formula(update.term, declarations, "guard")
             if model.profile == PROFILE_3:
-                nodes, depth = _measure(update.term)
-                if nodes > 128 or depth > 16 or any(len(update.term.render(e)) > 4096 for e in [False, True]):
-                    raise Refusal("IR update term exceeds 128 nodes, depth 16 or 4096 characters")
+                _formula_size(update.term, "IR update term")
         identifiers.append(rule.id)
     if [r.id for r in model.rules] != sorted(r.id for r in model.rules):
         raise Refusal("IR transition IDs must be canonically sorted")
@@ -1022,10 +1140,10 @@ def validate_finite_state_machine(model: FiniteStateMachine):
     for collection, scope in [(model.invariants, "invariant"), (model.requirements, "step"),
                               (model.fairness, "step"), (model.properties, "property")]:
         for item in collection:
-            if (not isinstance(item, tuple) or len(item) != 2 or not valid_name(item[0])
-                    or admit_formula(item[1], declarations, scope) > 128
-                    or any(len(item[1].render(e)) > 4096 for e in [False, True])):
+            if not isinstance(item, tuple) or len(item) != 2 or not valid_name(item[0]):
                 raise Refusal("Invalid IR invariant, requirement, fairness or property")
+            admit_formula(item[1], declarations, scope)
+            _formula_size(item[1], "IR invariant, requirement, fairness or property", depth_limit=None)
             identifiers.append(item[0])
         if [n for n, _ in collection] != sorted(n for n, _ in collection):
             raise Refusal("IR object IDs must be canonically sorted")
@@ -1039,11 +1157,13 @@ def validate_finite_state_machine(model: FiniteStateMachine):
         if objective == "within":
             if not isinstance(payload, Expr) or payload.op != "within":
                 raise Refusal("Invalid IR game property")
+            _within_bound(str(payload.args[0]), "Game deadline K must be a literal")
             formulas = (payload.args[1],)
         elif isinstance(payload, tuple):
-            if (objective != "infinitely often" or not 2 <= len(payload) <= 4
+            if (objective != "infinitely often" or len(payload) < 2
                     or any(not isinstance(formula, Expr) for formula in payload)):
                 raise Refusal("Invalid IR game property")
+            _check_counts(caps, (("game_goals", len(payload)),))
             formulas = payload
         elif isinstance(payload, Expr):
             formulas = (payload,)
@@ -1051,18 +1171,16 @@ def validate_finite_state_machine(model: FiniteStateMachine):
             raise Refusal("Invalid IR game property")
         try:
             for formula in formulas:
-                if admit_formula(formula, declarations, "invariant") > 128:
-                    raise Refusal("Invalid IR game property")
+                admit_formula(formula, declarations, "invariant")
+                _formula_size(formula, "IR game property", depth_limit=None)
         except Refusal as error:
             if str(error) == "Invalid IR game property":
                 raise
             raise Refusal("Invalid IR game property") from error
-        if any(len(formula.render(english)) > 4096 for formula in formulas for english in [False, True]):
-            raise Refusal("Invalid IR game property")
         identifiers.append(name)
     if [name for name, _, _, _ in model.games] != sorted(name for name, _, _, _ in model.games):
         raise Refusal("IR game property IDs must be canonically sorted")
-    if model.games and (len(model.players) != 2 or owned_states != set(model.states)):
+    if model.games and (len(model.players) != GAME_PLAYERS or owned_states != set(model.states)):
         raise Refusal("Game properties need two players whose states cover every state exactly once")
     all_declared_names = occupied_names | set(identifiers)
     if set(player_names) & all_declared_names:
@@ -1077,13 +1195,15 @@ def validate_finite_state_machine(model: FiniteStateMachine):
             raise Refusal(f"Property {name}: liveness needs a fairness declaration")
     for item in model.obligations:
         if (not isinstance(item, tuple) or len(item) != 2 or item[0] not in FUTURE or not isinstance(item[1], str)
-                or not re.fullmatch(r"[a-zA-Z0-9_ ,!?()/-]{1,200}", item[1])):
+                or not re.fullmatch(OBLIGATION_TEXT, item[1])):
             raise Refusal("Invalid unresolved obligation")
     if tuple(sorted(model.obligations)) != model.obligations:
         raise Refusal("Unresolved obligations must be canonically sorted")
     from symmetry2 import validate_declarations
-    validate_declarations(model)
+    validate_declarations(model, max_generators=caps.get("symmetry_generators"))
     if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
+        if model.parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Canonical model exceeds {model.parser_policy.source_bytes} source bytes")
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
@@ -1122,7 +1242,7 @@ def statement_patterns(english=False):
             "symmetry": rf"Symmetry ({NAME}): swapping (.+) changes nothing\.",
             "game": rf"Property ({NAME}): ({NAME}) can force (.+)\.",
             "property": rf"Property ({NAME}): (.+)\.",
-            "unresolved": rf"Unresolved ({NAME}): ([a-zA-Z0-9_ ,!?()/-]{{1,200}})\.",
+            "unresolved": rf"Unresolved ({NAME}): ({OBLIGATION_TEXT})\.",
         }
     return {
         "input": rf"input ({NAME}) in ({INTEGER})\.\.=({INTEGER});",
@@ -1135,7 +1255,7 @@ def statement_patterns(english=False):
         "symmetry": rf"symmetry ({NAME}): swap (.+);",
         "game": rf"property ({NAME}): ({NAME}) can force (.+);",
         "property": rf"property ({NAME}): (.+);",
-        "unresolved": rf"unresolved ({NAME}): ([a-zA-Z0-9_ ,!?()/-]{{1,200}});",
+        "unresolved": rf"unresolved ({NAME}): ({OBLIGATION_TEXT});",
     }
 
 
@@ -1171,9 +1291,7 @@ def _outcome_parts(rid, text, english, declarations, states, profile=PROFILE):
                 raise Refusal(f"Rule {rid}: unexpected update term token {parser.peek()}")
             # Admission stops deep untrusted terms before recursive measurement.
             admit_formula(term, declarations, "guard")
-            nodes, depth = _measure(term)
-            if nodes > 128 or depth > 16 or any(len(term.render(e)) > 4096 for e in [False, True]):
-                raise Refusal("Canonical update term exceeds 128 nodes, depth 16 or 4096 characters")
+            _formula_size(term, "Canonical update term")
         else:
             term = _Parser(match[3], declarations, english).atom_term() if not re.fullmatch(INTEGER, match[3]) else Expr("int", (int(match[3]),))
         updates.append(Update(match[1], op, term))
@@ -1182,10 +1300,15 @@ def _outcome_parts(rid, text, english, declarations, states, profile=PROFILE):
     return accepted[1], None, tuple(sorted(updates, key=lambda u: u.variable))
 
 
+@model_work.bounded
 def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> FiniteStateMachine:
+    model_work.charge()
     if type(parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
+    parser_policy = limited_parser_policy(parser_policy)
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
+        if parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Source must be ASCII text at most {parser_policy.source_bytes} source bytes")
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if any(line.startswith(('param ', 'Parameter ')) for _, _, line in source_lines(text)):
         raise Refusal("Unbound profile-2 parameters: use parse_template or run.py instantiate; no unlisted-instance claim")
@@ -1193,14 +1316,13 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Finit
         raise Refusal("Choose symbolic or english syntax")
     english = syntax == "english"
     lines = source_lines(text)
-    if len(lines) > MAX_STATEMENTS:
-        raise Refusal(f"Source exceeds {MAX_STATEMENTS} statements")
+    check_statement_count(lines)
     header3 = "ZAL version 3." if english else "zal 3;"
     profile = PROFILE_3 if any(line == header3 for _, _, line in lines) else PROFILE
-    input_limit = max_inputs(profile)
+    caps = _CAPS.get()
     singletons, repeated = grammar_patterns(english, profile), statement_patterns(english)
     fields, found, locations = {}, {key: [] for key in repeated}, {}
-    for number, (physical, column, line) in enumerate(lines, 1):
+    for number, (physical, column, line) in enumerate(model_work.items(lines), 1):
         for key, pattern in singletons.items():
             match = re.fullmatch(pattern, line)
             if match:
@@ -1230,12 +1352,14 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Finit
         raw = [] if empty and fields[key] == "none" else [x.strip() for x in fields[key].split(",")]
         if any(len(name) > 32 for name in raw):
             raise Refusal(f"{key}: identifier exceeds 32 characters", location=locations[key])
-        if (not (0 if empty else 1) <= len(raw) <= maximum or len(set(raw)) != len(raw)
-                or any(not re.fullmatch(NAME, x) for x in raw)):
-            raise Refusal(f"{key} needs {'0' if empty else '1'}..{maximum} distinct names", location=locations[key])
+        minimum = 0 if empty else 1
+        if (len(raw) < minimum or maximum is not None and len(raw) > maximum
+                or len(set(raw)) != len(raw) or any(not re.fullmatch(NAME, x) for x in raw)):
+            bound = f"{minimum}..{maximum}" if maximum is not None else f"at least {minimum}"
+            raise Refusal(f"{key} needs {bound} distinct names", location=locations[key])
         return tuple(sorted(raw))
 
-    states, events, facts = names("states", parser_policy.states), names("events", parser_policy.events), names("facts", 4, True)
+    states, events, facts = names("states", parser_policy.states), names("events", parser_policy.events), names("facts", caps.get("facts"), True)
     inputs = tuple(sorted((Input(n, int(lo), int(hi)) for n, lo, hi in found["input"]), key=lambda i: i.name))
     variables = tuple(sorted((Variable(n, int(lo), int(hi), int(v)) for n, lo, hi, v in found["var"]),
                              key=lambda v: v.name))
@@ -1247,19 +1371,16 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Finit
         raise Refusal("A declaration uses a reserved word: " + ", ".join(sorted(RESERVED & set(declared))), location=location)
     if fields["initial"] not in states:
         raise Refusal("Initial state is undeclared or empty", location=locations["initial"])
-    if (len(found["rule"]) > 32 or len(found["invariant"]) > 8 or len(found["require"]) > 8
-            or len(found["fairness"]) > 4 or len(found["property"]) + len(found["game"]) > 8
-            or len(found["game"]) > 4 or len(found["unresolved"]) > 8
-            or len(inputs) > input_limit or len(variables) > 4):
-        raise Refusal(f"Bounds: {input_limit} inputs, 4 variables, 32 rules, 8 invariants, 8 requirements, "
-                      "4 fairness assumptions, 8 total properties, 4 game properties, 8 unresolved obligations")
+    _check_counts(caps, (("inputs", len(inputs)), ("variables", len(variables)),
+                         ("properties", len(found["property"]) + len(found["game"])),
+                         *((name, len(found[key])) for name, key in COLLECTION_CAPS.items())))
     declarations = {"facts": set(facts), "inputs": {i.name for i in inputs},
                     "variables": {v.name for v in variables}, "states": set(states), "events": set(events)}
     players = []
     player_error = "Players need distinct names and disjoint declared states; at most two players"
     for player, raw_states in found["player"]:
         owned = tuple(sorted(item.strip() for item in raw_states.split(",")))
-        if (len(players) >= 2 or not owned or len(set(owned)) != len(owned)
+        if (len(players) >= GAME_PLAYERS or not owned or len(set(owned)) != len(owned)
                 or player in RESERVED
                 or any(not re.fullmatch(NAME, state) or state not in states for state in owned)
                 or any(player == prior or set(owned) & set(prior_states) for prior, prior_states in players)):
@@ -1327,12 +1448,13 @@ class _Graph:
 
     def __init__(self, model):
         self.model = model
+        self.work = model_work.meter()
         names = [v.name for v in model.variables]
-        self.configs = [(state, values) for state, values in
-                        itertools.product(model.states, list(model.value_tuples()))]
+        self.configs = [(state, tuple(values[n] for n in names))
+                        for state, values in model.configurations(self.work)]
         self.index = {config: i for i, config in enumerate(self.configs)}
         self.value_dicts = [dict(zip(names, values)) for _, values in self.configs]
-        self.contexts = list(model.contexts())
+        self.contexts = list(model.contexts(self.work))
         self.names = names
         self.tuples = len(self.configs) * len(model.events) * len(self.contexts)
 
@@ -1340,8 +1462,9 @@ class _Graph:
         """Yield (config index, outcome) over every declared input tuple, in canonical order."""
         for ci, (state, _) in enumerate(self.configs):
             for event in self.model.events:
-                for context in self.contexts:
-                    result = self.model.outcome(state, self.value_dicts[ci], event, context)
+                for context in model_work.items(self.contexts, self.work):
+                    with model_work.using(work=self.work):
+                        result = self.model.outcome(state, self.value_dicts[ci], event, context)
                     if result[0] == "step":
                         step = result[1]
                         step.pre = ci
@@ -1356,7 +1479,7 @@ class _Graph:
         queue = deque([start])
         while queue:
             ci = queue.popleft()
-            for step in steps[ci]:
+            for step in model_work.items(steps[ci], self.work):
                 if step.post not in self.parent:
                     self.parent[step.post] = step
                     self.position[step.post] = len(self.order)
@@ -1367,13 +1490,14 @@ class _Graph:
     def trace_to(self, ci):
         path = []
         while self.parent[ci] is not None:
+            model_work.spend(self.work)
             path.append(self.parent[ci])
             ci = self.parent[ci].pre
         return path[::-1]
 
     def reachable_steps(self):
         for ci in self.order:
-            yield from self.steps[ci]
+            yield from model_work.items(self.steps[ci], self.work)
 
     def config_data(self, ci):
         return {"state": self.configs[ci][0], "variables": dict(self.value_dicts[ci])}
@@ -1403,7 +1527,7 @@ def _game_graph(graph, model, player):
     owners = [0 if state_owner[graph.configs[ci][0]] == player else 1 for ci in graph.order]
     successors = [[] for _ in graph.order]
     has_context = bool(model.facts or model.inputs)
-    for ci in graph.order:
+    for ci in model_work.items(graph.order):
         source = config_index[ci]
         state = graph.configs[ci][0]
         rows = graph.steps[ci]
@@ -1474,15 +1598,16 @@ def _fixed_point_strata(graph):
     goals = graph.goals or (graph.goal,)
 
     def cpre(target):
-        return {node for node, choices in enumerate(graph.successors)
-                if ((graph.owners[node] == 0 and any(child in target for child in choices))
-                    or (graph.owners[node] == 1 and all(child in target for child in choices)))}
+        return {node for node, choices in model_work.items(enumerate(graph.successors))
+                if ((graph.owners[node] == 0 and any(child in target for child in model_work.items(choices)))
+                    or (graph.owners[node] == 1 and all(child in target for child in model_work.items(choices))))}
 
     z = set(universe)
     z_chain = [frozenset(z)]
     levels, middle_chains = {}, {}
     outer = 0
     while True:
+        model_work.charge()
         outer += 1
         cpre_z = cpre(z)
         next_z = set(universe)
@@ -1538,9 +1663,9 @@ def _parity_winners(graph):
     guarantees = len(goals)
     product_size = count * guarantees * assumptions
     owners, priorities, successors = [], [], []
-    for node in range(count):
+    for node in model_work.items(range(count)):
         for guarantee in range(guarantees):
-            for counter in range(assumptions):
+            for counter in model_work.items(range(assumptions)):
                 owners.append(graph.owners[node])
                 priorities.append(2 if goals[guarantee][node] and guarantee == guarantees - 1 else
                                   1 if graph.fairness[counter][node] and counter == assumptions - 1 else 0)
@@ -1549,14 +1674,14 @@ def _parity_winners(graph):
                 next_guarantee = ((guarantee + 1) % guarantees
                                   if goals[guarantee][node] else guarantee)
                 successors.append(tuple((child * guarantees + next_guarantee) * assumptions + next_counter
-                                        for child in graph.successors[node]))
+                                        for child in model_work.items(graph.successors[node])))
 
     def attractor(player, target, subgame):
         reached = set(target)
         while True:
             added = set()
-            for node in subgame - reached:
-                choices = [child for child in successors[node] if child in subgame]
+            for node in model_work.items(subgame - reached):
+                choices = [child for child in model_work.items(successors[node]) if child in subgame]
                 if ((owners[node] == player and any(child in reached for child in choices))
                         or (owners[node] != player and all(child in reached for child in choices))):
                     added.add(node)
@@ -1565,6 +1690,7 @@ def _parity_winners(graph):
             reached.update(added)
 
     def zielonka(subgame):
+        model_work.charge()
         if not subgame:
             return set(), set()
         highest = max(priorities[node] for node in subgame)
@@ -1636,7 +1762,7 @@ def _game_table_project(graph, proposed_strata=None):
         "  reads pre.100;",
         "  writes post.100;",
         "  contexts context.102;",
-        "  budget steps 4096;",
+        f"  budget steps {NATIVE_GAME_COMPONENT_STEPS};",
         "}",
         "merge [400];",
     ]
@@ -1726,16 +1852,16 @@ def _deadline_fixed_winners(graph, goal, bound):
     for _ in range(bound):
         previous = winning
         added = set()
-        for node in configurations:
+        for node in model_work.items(configurations):
             choices = graph.successors[node]
             if graph.owners[node] == 0:
                 if choices and graph.configurations[choices[0]][0] == "context":
-                    can_force = any(all(child in previous for child in graph.successors[event_choice])
-                                    for event_choice in choices)
+                    can_force = any(all(child in previous for child in model_work.items(graph.successors[event_choice]))
+                                    for event_choice in model_work.items(choices))
                 else:
-                    can_force = any(child in previous for child in choices)
+                    can_force = any(child in previous for child in model_work.items(choices))
             else:
-                can_force = all(child in previous for child in choices)
+                can_force = all(child in previous for child in model_work.items(choices))
             if can_force:
                 added.add(node)
         winning = previous | added
@@ -1750,11 +1876,11 @@ def _deadline_parity_winners(graph, goal, bound):
         winning = set(targets)
         while True:
             added = set()
-            for node, choices in enumerate(successors):
+            for node, choices in model_work.items(enumerate(successors)):
                 if node in winning:
                     continue
-                if ((owners[node] == 0 and any(child in winning for child in choices))
-                        or (owners[node] == 1 and choices and all(child in winning for child in choices))):
+                if ((owners[node] == 0 and any(child in winning for child in model_work.items(choices)))
+                        or (owners[node] == 1 and choices and all(child in winning for child in model_work.items(choices)))):
                     added.add(node)
             if not added:
                 return frozenset(winning)
@@ -1767,17 +1893,17 @@ def _deadline_parity_winners(graph, goal, bound):
         owners = list(graph.owners) + list(graph.owners)
         successors = [[] for _ in range(2 * current_count)]
         targets = set()
-        for node in range(current_count):
+        for node in model_work.items(range(current_count)):
             if node in configuration_set and goal[node]:
                 targets.add(node)
                 successors[node].append(node)
             else:
-                for child in graph.successors[node]:
+                for child in model_work.items(graph.successors[node]):
                     if node in configuration_set and child not in configuration_set:
                         successors[node].append(child)
                     else:
                         successors[node].append(current_count + child)
-        for node in range(current_count):
+        for node in model_work.items(range(current_count)):
             boundary_node = current_count + node
             successors[boundary_node].append(boundary_node)
             if previous[node]:
@@ -1844,7 +1970,7 @@ def _deadline_table_project(graph, model, bound):
         "  reads pre.100;",
         "  writes post.100;",
         "  contexts context.102;",
-        "  budget steps 4096;",
+        f"  budget steps {NATIVE_GAME_COMPONENT_STEPS};",
         "}",
         "merge [400];",
     ]
@@ -1870,7 +1996,7 @@ def _deadline_table_project(graph, model, bound):
 
     source.append(f"derived table {first_stratum} r0[s] in table 110 rounds {count} {{")
     source += ["  when true then goal[s] == 1;", "  default false;", "};"]
-    for step_count in range(1, bound + 1):
+    for step_count in model_work.items(range(1, bound + 1)):
         ident = first_stratum + step_count
         predecessor = instantiate_predecessor(step_count - 1)
         source += [f"derived table {ident} r{step_count}[s] in table 110 rounds {count} {{",
@@ -1889,6 +2015,7 @@ def _deadline_table_project(graph, model, bound):
     return "\n".join(source) + "\n"
 
 
+@model_work.bounded
 def export_game_project(model, property_id):
     """Lower one game's reduced reachable graph; table export never changes check authority."""
     selected = next((item for item in model.games if item[0] == property_id), None)
@@ -1908,13 +2035,13 @@ def export_game_project(model, property_id):
         bound, formula = payload.args
         bounded = _deadline_config_graph(graph, model, player, formula)
         count = len(bounded.successors)
-        if count > 64:
-            raise Refusal(f"The table form of this game has {count} nodes; a table holds at most 64")
+        if count > GAME_TABLE_NODES:
+            raise Refusal(f"The table form of this game has {count} nodes; a table holds at most {GAME_TABLE_NODES}")
         return _deadline_table_project(bounded, model, bound), count
     reduced = _reduce_game(_game_graph(graph, model, player), model, objective, payload)
     count = len(reduced.successors)
-    if count > 64:
-        raise Refusal(f"The table form of this game has {count} nodes; a table holds at most 64")
+    if count > GAME_TABLE_NODES:
+        raise Refusal(f"The table form of this game has {count} nodes; a table holds at most {GAME_TABLE_NODES}")
     return _game_table_project(reduced), count
 
 
@@ -1961,6 +2088,7 @@ def _shortest_path(graph, sources, targets, allowed):
     parent = {s: None for s in sources}
     queue = deque(sources)
     while queue:
+        model_work.charge()
         ci = queue.popleft()
         if ci in targets:
             path = []
@@ -1968,7 +2096,7 @@ def _shortest_path(graph, sources, targets, allowed):
                 path.append(parent[ci])
                 ci = parent[ci].pre
             return path[::-1]
-        for step in graph.steps[ci]:
+        for step in model_work.items(graph.steps[ci]):
             if step.post not in parent and allowed(step):
                 parent[step.post] = step
                 queue.append(step.post)
@@ -1978,7 +2106,7 @@ def _shortest_path(graph, sources, targets, allowed):
 def _strongly_connected(nodes, successors):
     """Tarjan's algorithm without recursion; components in reverse topological order."""
     index, low, on_stack, stack, components, counter = {}, {}, set(), [], [], 0
-    for root in nodes:
+    for root in model_work.items(nodes):
         if root in index:
             continue
         work = [(root, iter(successors(root)))]
@@ -1987,9 +2115,10 @@ def _strongly_connected(nodes, successors):
         stack.append(root)
         on_stack.add(root)
         while work:
+            model_work.charge()
             node, children = work[-1]
             advanced = False
-            for child in children:
+            for child in model_work.items(children):
                 if child not in index:
                     index[child] = low[child] = counter
                     counter += 1
@@ -2021,10 +2150,10 @@ def _fair_cycles(graph, allowed, fairness):
     """Configurations of nontrivial allowed-step components that contain a step of every fairness formula."""
     nodes = list(graph.order)
     def successors(ci):
-        return [s.post for s in graph.steps[ci] if allowed(s)]
+        return [s.post for s in model_work.items(graph.steps[ci]) if allowed(s)]
     fair = {}
     for component in _strongly_connected(nodes, successors):
-        inner = [s for ci in sorted(component) for s in graph.steps[ci] if s.post in component and allowed(s)]
+        inner = [s for ci in sorted(component) for s in model_work.items(graph.steps[ci]) if s.post in component and allowed(s)]
         if inner and all(any(holds(formula, s) for s in inner) for _, formula in fairness):
             for ci in component:
                 fair[ci] = component
@@ -2090,10 +2219,10 @@ def _check_property(graph, model, name, formula):
     fair_reach, queue = set(fair_all), deque(fair_all)
     predecessors = {}
     for ci in graph.order:
-        for s in graph.steps[ci]:
+        for s in model_work.items(graph.steps[ci]):
             predecessors.setdefault(s.post, set()).add(ci)
     while queue:
-        for ci in predecessors.get(queue.popleft(), ()):
+        for ci in model_work.items(predecessors.get(queue.popleft(), ())):
             if ci not in fair_reach:
                 fair_reach.add(ci)
                 queue.append(ci)
@@ -2149,6 +2278,7 @@ def configuration_invariant_failure(model, state, variables):
     return None
 
 
+@model_work.bounded
 def check(model: FiniteStateMachine, checker_identity="unbound", *, no_symmetry=False) -> dict:
     if type(no_symmetry) is not bool:
         raise Refusal("Symmetry option: no_symmetry must be Boolean")
@@ -2437,6 +2567,7 @@ def lift_profile1(model):
     return parse("\n".join(replacements.get(line, line) for line in lines) + "\n")
 
 
+@model_work.bounded
 def profile1_comparison(old, new):
     """Independent source decisions check the generated inclusion on all inputs."""
     if old.obligations or new.obligations:
@@ -2466,6 +2597,7 @@ def profile1_comparison(old, new):
     return report
 
 
+@model_work.bounded
 def cross_profile_diff(old, new):
     if type(old) is type(new):
         return semantic_diff(old, new) if isinstance(old, FiniteStateMachine) else __import__('behavior').semantic_diff(old, new)
@@ -2479,6 +2611,7 @@ def cross_profile_diff(old, new):
     return semantic_diff(lifted, candidate) if isinstance(old, Model) else semantic_diff(candidate, lifted)
 
 
+@model_work.bounded
 def semantic_diff(old: FiniteStateMachine, new: FiniteStateMachine) -> dict:
     def domain(m):
         return (m.states, m.events, m.facts, m.inputs, tuple((v.name, v.low, v.high) for v in m.variables))
@@ -2533,8 +2666,9 @@ def assumption_groups(context):
 def _replay_steps(model, inputs):
     if not isinstance(inputs, list):
         raise Refusal("Trace inputs must be an owned array")
-    if len(inputs) > MAX_TRACE:
-        raise Refusal(f"Trace exceeds {MAX_TRACE} steps")
+    maximum = _CAPS.get().get("trace_steps")
+    if maximum is not None and len(inputs) > maximum:
+        raise Refusal(f"Trace exceeds {maximum} steps")
     state, values, trace = model.initial, model.initial_values(), []
     for item in inputs:
         if not isinstance(item, dict) or set(item) != {"event", "context"}:
@@ -2546,6 +2680,7 @@ def _replay_steps(model, inputs):
     return trace
 
 
+@model_work.bounded
 def replay(model: FiniteStateMachine, inputs: list[dict]) -> list[dict]:
     return [{"pre": {"state": s.state, "variables": dict(s.values)}, "event": s.event, "context": dict(s.context),
              "outcome": _outcome_data(s), **assumption_groups(s.context)} for s in _replay_steps(model, inputs)]
@@ -2586,6 +2721,7 @@ def _within_bounds(node):
                                                               for b in _within_bounds(a)]
 
 
+@model_work.bounded
 def trace_properties(model: FiniteStateMachine, inputs: list[dict]) -> dict:
     """Judge every property on one supplied finite trace with the finite-word meaning."""
     word = _replay_steps(model, inputs)
@@ -2616,6 +2752,7 @@ def trace_properties(model: FiniteStateMachine, inputs: list[dict]) -> dict:
             "authority": "none"}
 
 
+@model_work.bounded
 def explain(model: FiniteStateMachine, state: str, variables: dict, event: str, context: dict, checker_identity="unbound") -> dict:
     """Explain one exact decision using only the admitted typed AST."""
     model._validate_input(state, variables, event, context)
@@ -2670,7 +2807,7 @@ def explain(model: FiniteStateMachine, state: str, variables: dict, event: str, 
                                         "before": holds(f, _Step(state, variables, None, {})),
                                         "after": holds(f, _Step(step.post_state, step.post_values, None, {}))}
                                        for n, f in model.invariants])
-    if len(canonical(explanation).encode()) > 512 * 1024:
+    if len(canonical(explanation).encode()) > MAX_EXPLANATION_BYTES:
         raise Refusal("Explanation exceeds the 512 KiB output bound")
     return explanation
 
@@ -2899,8 +3036,8 @@ def help_topic(model: FiniteStateMachine, topic="", renderer_identity="unbound")
         elif resolved in CONSTRUCTS:
             title, meaning = "Language concept: " + resolved, CONSTRUCTS[resolved][2]
             if resolved == "header" and model.profile == PROFILE_3:
-                meaning = ("The language version selects finite-FSM profile 3: up to three bounded integer inputs "
-                           "and pre-state add/sub terms in updates; every other profile-2 limit and step meaning is retained.")
+                meaning = ("The language version selects finite-FSM profile 3: bounded integer inputs "
+                           "and pre-state add/sub terms in updates. Admission uses the shared profile-2/3 limits.")
             entries = [e for e in pairs if e["concept"] == resolved] or [
                 {"symbolic": CONSTRUCTS[resolved][0], "english": CONSTRUCTS[resolved][1]}]
         else:

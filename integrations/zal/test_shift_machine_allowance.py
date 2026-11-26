@@ -9,6 +9,7 @@ import behavior2 as B
 import shift_check as judge
 import shift_family as family
 from finite_evidence import read_json
+from test_domain_caps import OLD_TUPLES
 from test_shift_check import BUDGET, expr, problem
 from test_shift_family import inputs, QA_BUDGET
 from test_withdrawal_total_template import identity, TEMPLATE
@@ -30,10 +31,11 @@ class MachineAllowanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'machine.*row allowance'):
                 self.check_instance(1,720*(1+1)-1,Path(tmp))
 
-    def test_allowance_over_parser_maximum_and_nonpositive_values_are_refused(self):
+    def test_large_allowances_are_admitted_and_nonpositive_values_are_refused(self):
         self.api()
         with tempfile.TemporaryDirectory() as tmp:
-            for allowance in (B.MAX_TUPLES+1,0,-1,True,'4096'):
+            self.assertEqual(self.check_instance(1, OLD_TUPLES + 1, Path(tmp))['status'], 'Found')
+            for allowance in (0, -1, True, '4096'):
                 with self.subTest(allowance=allowance),self.assertRaisesRegex(ValueError,'machine.*row allowance'):
                     self.check_instance(1,allowance,Path(tmp))
 
@@ -67,7 +69,7 @@ class MachineAllowanceTests(unittest.TestCase):
             for side in ('source','target'):
                 card[side]['kind']='problem-card';card[side].pop('accepting_output',None)
             with self.assertRaisesRegex(ValueError,'domain|allowance'):
-                judge.check(card,budget_work=BUDGET,machine_row_allowance=B.MAX_TUPLES)
+                judge.check(card,budget_work=BUDGET,machine_row_allowance=OLD_TUPLES)
 
     def test_explicit_allowance_never_filters_an_admissible_source_fault(self):
         self.api()

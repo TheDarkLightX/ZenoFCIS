@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import behavior2 as B
+from test_domain_caps import OLD_RANGE_VALUES
 import shift_check
 from finite_evidence import sha, read_json
 from test_shift_check import expr, problem
@@ -75,9 +76,9 @@ class FamilyCardTests(unittest.TestCase):
         tool = self.tool()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); document=family(root)
-            cases=({}, 'missing.*C'), ({'C': 2, 'D': 1}, 'extra.*D'), ({'C': True}, 'integer.*C'), ({'C': '2'}, 'integer.*C'), ({'C': 0}, 'range.*C'), ({'C': B.MAX_LITERAL+1}, 'range.*C'), ({'C': B.MAX_RANGE}, 'C.*range')
+            cases=({}, 'missing.*C'), ({'C': 2, 'D': 1}, 'extra.*D'), ({'C': True}, 'integer.*C'), ({'C': '2'}, 'integer.*C'), ({'C': 0}, 'range.*C'), ({'C': B.MAX_LITERAL+1}, 'range.*C'), ({'C': OLD_RANGE_VALUES}, 'C.*range')
             for i,(bindings, reason) in enumerate(cases):
-                with self.subTest(bindings=bindings), self.assertRaisesRegex(ValueError, reason):
+                with self.subTest(bindings=bindings), B.domain_caps(range_values=OLD_RANGE_VALUES), self.assertRaisesRegex(ValueError, reason):
                     tool.instantiate(document, bindings, base=root, out=root/str(i))
                 self.assertFalse((root/str(i)).exists())
 

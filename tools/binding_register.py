@@ -88,6 +88,9 @@ REGISTER: dict[str, tuple[str | None, str]] = {
     "core-apps/zenodex-spot/SOURCE_PINS.json": (
         "python3 core-apps/zenodex-spot/tools/write_manifest.py",
         "frozen input pins of the zenodex-spot application, written by its own manifest tool"),
+    "test-projects/zenodex/pool/SOURCES.json": (
+        "python3 test-projects/zenodex/build.py --out test-projects/zenodex/pool",
+        "keyed Spot pool test fixture: digests of the fixture producer and the Spot contract builder it imports; the producer rewrites this file with project.zeno and v2/policy.json"),
     "experiments/ontology_arithmetic_handoff/selection.obligation.json": (
         None, "research record: an obligation statement with the digests of the sources it was stated over; a change is a new record"),
     "experiments/ontology_arithmetic_handoff/type-mismatch.json": (

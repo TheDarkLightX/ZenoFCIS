@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import behavior2 as B
+from test_domain_caps import OLD_TUPLES
 import shift_check as judge
 from test_shift_check import expr
 from test_withdrawal_template import TEMPLATE as ORIGINAL, limits
@@ -67,10 +68,11 @@ class TotalWithdrawalTests(unittest.TestCase):
     def test_actual_parser_maximum_on_both_sides(self):
         template=self.template();fixed,fresh,_,maximum=limits(template)
         self.assertEqual(maximum,max(HELD_OUT))
-        self.assertEqual(maximum,B.MAX_TUPLES//(fixed*fresh)-1)
+        self.assertEqual(maximum,OLD_TUPLES//(fixed*fresh)-1)
         template.instantiate({'C':maximum})
-        with self.assertRaisesRegex(B.Refusal,'input tuples'):
+        with B.domain_caps(tuples=OLD_TUPLES), self.assertRaisesRegex(B.Refusal,'input tuples'):
             template.instantiate({'C':maximum+1})
+        self.assertIsInstance(template.instantiate({'C':maximum+1}), B.Machine)
 
     def test_original_endpoint_uses_the_admissible_domain(self):
         template=B.parse_template(ORIGINAL.read_text())

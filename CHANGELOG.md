@@ -6,6 +6,13 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- **Parser compatibility:** 2.8 retains the 32-level semantic expansion limit
+  for the extended project grammar. Sources that use constructs such as maps,
+  tables, summaries, `choose` or `u128` receive ZENO-E0207 when they exceed
+  the limit. Eligible core-grammar project sources can use the iterative
+  parser. Write associative Boolean chains flat to reduce source nesting,
+  for example `(a && b && c)`.
+
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
   the requested and executed modes and the stages of unsigned proposal scans.

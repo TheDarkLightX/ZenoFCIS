@@ -13,8 +13,10 @@ import unicodedata
 from pathlib import Path
 
 import behavior2
+import model_work
 import factory
 import json_numbers
+from finite_resources import LEGACY, parser_policy
 
 FORMAT = "zal/app-binding/1"
 PRESENTATION_FORMAT = "zal/app-presentation/1"
@@ -164,6 +166,7 @@ def _metadata(model, binding, entries, mapping):
     return metadata
 
 
+@model_work.bounded
 def lower(source, binding_text, *, resource_policy=None):
     """Lower a ZAL2 source and explicit binding into an owned contract file map.
 
@@ -171,7 +174,6 @@ def lower(source, binding_text, *, resource_policy=None):
     supplied by the host; a role label or this adapter does not authenticate it.
     """
     _need(type(source) is str, "ZAL source must be text")
-    from finite_resources import parser_policy, LEGACY
     allowance = parser_policy(resource_policy)
     _need(len(source) <= allowance.source_bytes,
           "ZAL source exceeds 64 KiB" if resource_policy is None else "ZAL source exceeds caller source allowance")
@@ -209,6 +211,7 @@ def lower(source, binding_text, *, resource_policy=None):
     return files
 
 
+@model_work.bounded
 def lower_files(source_path, binding_path):
     """Read explicit UTF-8 source and JSON files, then invoke the same binding."""
     def read(path, limit):
@@ -219,15 +222,21 @@ def lower_files(source_path, binding_path):
             return data.decode("utf-8")
         except UnicodeError as error:
             raise behavior2.Refusal("app-binding: input is not UTF-8") from error
-    return lower(read(source_path, behavior2.MAX_SOURCE), read(binding_path, MAX_BINDING_BYTES))
+    return lower(read(source_path, parser_policy(None).source_bytes), read(binding_path, MAX_BINDING_BYTES))
 
 
 def main():
+    import model_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--binding", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    model_work.add_argument(parser)
     args = parser.parse_args()
+    return model_work.command(lambda: _main(args), args.budget_work)
+
+
+def _main(args):
     try:
         files = lower_files(args.source, args.binding)
         factory.write_new(files, args.out, exact_utf8=True)

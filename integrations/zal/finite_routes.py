@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import model_work
 
 from finite_evidence import card, read_bytes, read_json, sha, write_json
 from finite_library import prototype as finite
@@ -191,6 +192,7 @@ def add_commands(sub):
         if action in {'check', 'verify', 'restore'}: p.add_argument('--application', type=Path, required=action != 'check')
         if action == 'restore': p.add_argument('--budget-work', type=int)
         if action == 'verify': p.add_argument('--receipt', type=Path, required=True)
+        if action in {'source', 'discover', 'verify'}: model_work.add_argument(p, dest="command_model_budget_work")
     lib = sub.add_parser('finite-library', help='Call the existing finite-library checks and constructions').add_subparsers(dest='action', required=True)
     for action in ('fit', 'distinguish', 'projection', 'meet', 'product'):
         p = lib.add_parser(action)
@@ -242,6 +244,8 @@ def model_lens_route(options):
         if action=='apply':result=application
         elif action=='restore':result=machine.restore(source,application,budget_work=options.budget_work,_work=work)
         else:result=machine.check(source,application,budget_work=options.budget_work,_work=work)
+    except model_work.Exhausted:
+        raise
     except program.BudgetStop as error:
         candidate=application or {'lens_id':options.lens,'parameters':params}
         evidence=card(problem=machine.source_of(source).problem(machine.identity()),candidate=candidate,answer='Unknown',unresolved=[str(error)],

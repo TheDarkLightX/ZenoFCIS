@@ -1,12 +1,13 @@
 // Independent bounded reference rows. Regenerate with tools/position_reference.py.
-fn sp_cases() -> Vec<(
+type SpPositionCase = (
     sp::Book,
     Id,
     sp::Command,
     u128,
     Option<u128>,
     Result<sp::Outcome, Failure>,
-)> {
+);
+fn sp_cases() -> Vec<SpPositionCase> {
     vec![
         (
             sp::Book {

@@ -1,6 +1,7 @@
 """Profile 2 why-not, what-if and narratives: goldens, brute-force oracles and an independent story oracle."""
 
 import itertools
+import importlib.util
 import json
 from contextlib import redirect_stdout
 from io import StringIO
@@ -15,7 +16,9 @@ import behavior2 as B
 from behavior import Refusal
 import explain
 import explain2 as E
-import run as CLI
+_cli_spec = importlib.util.spec_from_file_location('zal_explain_cli', Path(__file__).with_name('run.py'))
+CLI = importlib.util.module_from_spec(_cli_spec)
+_cli_spec.loader.exec_module(CLI)
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE / "oracles"))

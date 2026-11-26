@@ -89,7 +89,7 @@ class Profile3Tests(unittest.TestCase):
         self.assertIn("profile", diff["changed_objects"])
 
     def test_old_two_input_and_atomic_update_refusals_remain(self):
-        with self.assertRaisesRegex(b.Refusal, "Bounds: 2 inputs"):
+        with b.domain_caps(inputs=2), self.assertRaisesRegex(b.Refusal, "Bounds: 2 inputs"):
             b.parse(TARGET.replace("zal 3;", "zal 2;"))
         expression = SMALL.replace("count = 0", "count = count + 0")
         self.assertIsInstance(b.parse(expression), b.Machine)
@@ -98,8 +98,9 @@ class Profile3Tests(unittest.TestCase):
         rule = replace(b.parse(expression).rules[0])
         with self.assertRaisesRegex(b.Refusal, "literal, variable or input"):
             replace(b.parse(SMALL.replace("zal 3;", "zal 2;")), rules=(rule,))
-        with self.assertRaisesRegex(b.Refusal, "at most 2"):
-            replace(b.parse(TARGET), profile=b.PROFILE)
+        target = b.parse(TARGET)
+        with b.domain_caps(inputs=2), self.assertRaisesRegex(b.Refusal, "Bounds: 2 inputs"):
+            replace(target, profile=b.PROFILE)
 
     def test_unknown_profiles_and_typed1_cannot_smuggle_profile3(self):
         model = b.parse(SMALL)
@@ -196,7 +197,11 @@ class Profile3Tests(unittest.TestCase):
         for report in reports:
             self.assertEqual(report["profile"], b.PROFILE_3)
         self.assertEqual(b.legend(model)["entries"][0]["concept"], "header")
-        self.assertIn("three bounded", reports[1]["meaning"])
+        self.assertIn("bounded integer inputs", reports[1]["meaning"])
+        self.assertIn("pre-state add/sub terms", reports[1]["meaning"])
+        self.assertNotIn("up to three", reports[1]["meaning"])
+        widened = b.parse(TARGET + "\ninput extra in 0..=0;\n")
+        self.assertEqual(len(widened.inputs), 4)
         files = factory.lower(model)
         mapping = json.loads(files["zal-source-map.json"])
         self.assertEqual(mapping["profile"], b.PROFILE_3)
@@ -225,31 +230,41 @@ class Profile3RefusalTests(unittest.TestCase):
         with self.assertRaisesRegex(b.Refusal, expected):
             b.parse(source)
 
-    def test_input_limit_and_fixed_domain_limits(self):
-        self.refused(TARGET.replace("input third", "input fourth in 0..=0;\ninput third"), "Bounds: 3 inputs")
+    def test_input_limit_and_work_bounded_domains(self):
+        from test_domain_caps import OLD_RANGE_VALUES
+        fourth = TARGET.replace("input third", "input fourth in 0..=0;\ninput third")
+        with b.domain_caps(inputs=len(b.parse(TARGET).inputs)):
+            self.refused(fourth, "Bounds: 3 inputs")
+        self.assertIsInstance(b.parse(fourth), b.Machine)
         exact = SMALL.replace("var count", "input first in 0..=15;\ninput second in 0..=15;\ninput third in 0..=7;\nvar count")
         model = b.parse(exact)
         self.assertEqual(len(list(model.inputs_domain())), 16384)
-        self.refused(exact.replace("third in 0..=7", "third in 0..=8"), "16384")
+        self.assertEqual(len(list(b.parse(exact.replace("third in 0..=7", "third in 0..=8")).inputs_domain())), 2 * 4 * 16 * 16 * 9)
         configs = SMALL.replace("count in 0..=3", "count in 0..=31").replace("initial idle;", "var other in 0..=63 initially 0;\ninitial idle;")
         self.assertEqual(len(list(b.parse(configs).configurations())), 4096)
-        self.refused(configs.replace("count in 0..=31", "count in 0..=32"), "4096")
+        self.assertEqual(len(list(b.parse(configs.replace("count in 0..=31", "count in 0..=32")).configurations())), 2 * 33 * 64)
         self.assertIsInstance(b.parse(SMALL.replace("count in 0..=3", "count in 0..=63")), b.Machine)
-        self.refused(SMALL.replace("count in 0..=3", "count in 0..=64"), "inclusive range of 1..64")
+        wider = SMALL.replace("count in 0..=3", "count in 0..=64")
+        with b.domain_caps(range_values=OLD_RANGE_VALUES):
+            self.refused(wider, "inclusive range of 1..64")
+        self.assertIsInstance(b.parse(wider), b.Machine)
 
     def test_fixed_source_statement_collection_and_literal_limits(self):
         padded = SMALL + "#" + " " * (65536 - len(SMALL) - 2) + "\n"
         self.assertEqual(len(padded), 65536)
         self.assertIsInstance(b.parse(padded), b.Machine)
         self.refused(padded + " ", "at most 64 KiB")
-        self.refused(SMALL + "input extra in 0..=0;\n" * 96, "96 statements")
+        from test_domain_caps import OLD_RULES, OLD_STATEMENTS, OLD_VARIABLES
+        with b.domain_caps(statements=OLD_STATEMENTS):
+            self.refused(SMALL + "input extra in 0..=0;\n" * OLD_STATEMENTS, "96 statements")
         for kind, count, line in (("variables", 3, "var extra{} in 0..=0 initially 0;"),
                                   ("rules", 31, "rule extra{}: ready + tick [false] -> accept ready;"),
                                   ("invariants", 8, "invariant extra{}: true;"),
                                   ("requirements", 8, "require extra{}: true;")):
             source = SMALL + "\n".join(line.format(i) for i in range(count)) + "\n"
             self.assertIsInstance(b.parse(source), b.Machine, kind)
-            self.refused(source + line.format(count) + "\n", "Bounds:")
+            with b.domain_caps(variables=OLD_VARIABLES, rules=OLD_RULES, invariants=8, requirements=8):
+                self.refused(source + line.format(count) + "\n", "Bounds:")
         self.assertIsInstance(b.parse(SMALL.replace("count = 0", "count = 32767")), b.Machine)
         self.refused(SMALL.replace("count = 0", "count = 32768"), "Integer literals")
 
@@ -262,7 +277,9 @@ class Profile3RefusalTests(unittest.TestCase):
         self.refused(SMALL.replace("count = 0", "count = " + "+".join(["0"] * 513)), "1024 lexical tokens")
         guard = " | ".join("count == " + str(i) for i in range(42))
         self.assertIsInstance(b.parse(SMALL.replace("[true]", "[" + guard + "]")), b.Machine)
-        self.refused(SMALL.replace("[true]", "[" + guard + " | count == 42]"), "128 nodes")
+        from test_domain_caps import OLD_FORMULA_NODES
+        with b.domain_caps(formula_nodes=OLD_FORMULA_NODES):
+            self.refused(SMALL.replace("[true]", "[" + guard + " | count == 42]"), "128 nodes")
         for term in ("count'", "accepted", "true", "count * 1", "(count + 1)", "missing", "count == 0"):
             with self.subTest(term=term), self.assertRaises(b.Refusal):
                 b.parse(SMALL.replace("count = 0", "count = " + term))

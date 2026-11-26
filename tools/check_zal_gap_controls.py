@@ -14,7 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
     ('A2-13', 'raw-machine-limited-by-exchange-cap', 'integrations/zal/finite_machine.py',
-     'maximum=behavior2.MAX_TUPLES,work=work', 'maximum=table_export.MAX_CASES,work=work',
+     'decision_rows(model,work=work)', 'decision_rows(model,maximum=table_export.MAX_CASES,work=work)',
      'test_machine_profile_limits.MachineProfileTests.test_complete_raw_profile_is_not_limited_by_exchange_table_cases'),
     ('A2-03', 'source-schema-header-not-checked', 'integrations/zal/shift_check.py',
      "need(type(document) is dict and document.get('schema') == problem_card.PROFILE,",

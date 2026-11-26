@@ -26,4 +26,6 @@ overflow-checks = true
 
 [profile.test]
 debug = 0
+# An unoptimized run hit a 900 s time limit; opt-level 1 keeps overflow checks on.
+opt-level = 1
 overflow-checks = true

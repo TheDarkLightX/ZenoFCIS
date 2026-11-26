@@ -152,9 +152,10 @@ class ProgramSynthesisTests(unittest.TestCase):
 
     def test_executed_symmetry_dependency_source_is_pinned(self):
         modules = ("adt", "behavior", "behavior2", "constructs", "diagnostics", "effects",
-                   "symmetry2", "typed2", "program_synthesis")
+                   "symmetry2", "typed2", "model_work", "finite_program", "program_synthesis")
         script = """import json, sys
 sys.path.insert(0, sys.argv[1])
+sys.path.insert(1, sys.argv[2])  # Unmodified parser policy and notation dependencies.
 import program_synthesis
 source, binding = json.load(sys.stdin)
 print(json.dumps(program_synthesis.prepare(source.encode(), binding.encode(), "begin")))
@@ -173,7 +174,7 @@ print(json.dumps(program_synthesis.prepare(source.encode(), binding.encode(), "b
 
             def prepare_fresh():
                 process = subprocess.run(
-                    [sys.executable, "-I", "-B", "-c", script, str(directory)],
+                    [sys.executable, "-I", "-B", "-c", script, str(directory), str(Path(synthesis.__file__).parent)],
                     input=json.dumps([SOURCE.decode(), binding().decode()]),
                     capture_output=True, text=True, check=True, timeout=10)
                 return json.loads(process.stdout)

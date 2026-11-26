@@ -248,7 +248,9 @@ class Profile2Tests(unittest.TestCase):
         self.assertEqual(initial["witnesses"][0]["kind"], "initial-configuration")
 
     def test_named_refusals_and_bounds(self):
+        from test_domain_caps import OLD_RANGE_VALUES
         refusals = {
+            "inclusive range of 1..64": COUNTER.replace("0..=2 initially", "0..=64 initially"),
             "reserved word": ORDER.replace("context authorized", "context next"),
             "Unsupported temporal shape": KEEPER + "property nested: eventually(always(state == idle));\n",
             "within needs a literal bound": KEEPER.replace("within(4,", "within(65,"),
@@ -259,20 +261,19 @@ class Profile2Tests(unittest.TestCase):
             "updates one variable more than once": COUNTER.replace("count += 1", "count += 1, count = 0"),
             "explicit outcome": COUNTER.replace("accept off, count = 0", "reject refused unchanged, count = 0"),
             "undeclared variable": COUNTER.replace("count += 1", "total += 1"),
-            "Declared finite domain": LANE.replace("var reserved in 0..=2", "var reserved in 0..=40"),
-            "inclusive range of 1..64": COUNTER.replace("0..=2 initially", "0..=64 initially"),
             "starts outside": COUNTER.replace("initially 0", "initially 3"),
             "not in the controlled grammar": ORDER + "Please also check fairness.\n",
             "Unknown state": ORDER.replace("state' == approved", "state' == shipped"),
         }
         for expected, source in refusals.items():
-            with self.subTest(expected=expected), self.assertRaisesRegex(Refusal, expected):
+            with self.subTest(expected=expected), b.domain_caps(range_values=OLD_RANGE_VALUES, within=64), self.assertRaisesRegex(Refusal, expected):
                 parse(source)
+        self.assertIsInstance(parse(LANE.replace("var reserved in 0..=2", "var reserved in 0..=40")), b.Machine)
         for shape in ["always(state == idle) & always(pause == 0)", "next(next(state == idle))",
                       "always(pause == 0 => always(state == idle))", "within(1, eventually(state == idle))"]:
             with self.subTest(shape=shape), self.assertRaisesRegex(Refusal, "temporal|not allowed"):
                 parse(KEEPER + f"property extra: {shape};\n")
-        with self.assertRaisesRegex(Refusal, "Trace exceeds 64 steps"):
+        with b.domain_caps(trace_steps=b.MAX_TRACE), self.assertRaisesRegex(Refusal, "Trace exceeds 64 steps"):
             trace_properties(parse(KEEPER), [{"event": "tick", "context": {"alarm": False, "request": False}}] * 65)
 
     def test_direct_ir_admission(self):

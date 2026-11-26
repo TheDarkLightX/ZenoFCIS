@@ -6,13 +6,13 @@ from pathlib import Path
 from zal_notation.core import MAX_BYTES, canonical, digest, loads, need
 
 
-def read_bytes(path, maximum=MAX_BYTES):
+def read_bytes(path, maximum=MAX_BYTES, *, overflow=None):
     path = Path(path)
     need(path.is_file() and not any(p.is_symlink() for p in (path, *path.parents)),
          'ordinary source file required: ' + str(path))
     with path.open('rb') as stream:
         data = stream.read(maximum + 1)
-    need(len(data) <= maximum, 'source exceeds exchange byte allowance: ' + str(path))
+    need(len(data) <= maximum, overflow or 'source exceeds exchange byte allowance: ' + str(path))
     return data
 
 

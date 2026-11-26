@@ -370,6 +370,7 @@ docs/tutorials/LANGUAGE.md
 docs/tutorials/MINI_DETERMINATOR.md
 docs/tutorials/TEMPORAL.md
 docs/zal/APPLICATION_BRIDGE.md
+docs/zal/BOUND.md
 docs/zal/COVERAGE_CARD.md
 docs/zal/EFFECTS.md
 docs/zal/GRAMMAR.md
@@ -387,6 +388,7 @@ docs/zal/ladder/README.md
 docs/zal/ladder/REVIEW.md
 docs/zal/ladder/TEMPORAL.md
 docs/zal/ladder/VALIDATION.md
+docs/zal/work_bound.py
 docs/zal/ladder/WITHDRAWAL_PILOT.md
 examples/apps/escrow-deal/README.md
 examples/apps/library-loans/README.md

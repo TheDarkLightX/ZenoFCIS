@@ -25,10 +25,11 @@ DATA = Path(__file__).resolve().parent / "test_data" / "release"
 RC1_CRATES = {"zeno-fcis-codec": "547606dd6a544b18e54f28cb2e37527bd636c67afb4b870392124d21b17eb398",
               "zeno-fcis-value": "f57efbe410726a168f94164ff5cd2038c6b06cee0861d72bec0bf35cb2a75f30"}
 # Lockfiles that repository tools read, so each must be committed: build.py copies the certificate
-# checker's, the fetch-locked-crates action reads the verification and resolved-purity ones, and the
-# site, demo, benchmark and consumer projects build from theirs. The root Cargo.lock has been tracked
-# from the start, so the generic ignore rule does not drop it.
+# checker's, the fetch-locked-crates action reads the verification, resolved-purity and native zUSD
+# ones, and the site, demo, benchmark and consumer projects build from theirs. The root Cargo.lock has
+# been tracked from the start, so the generic ignore rule does not drop it.
 COMMITTED_LOCKFILES = (
+    "core-apps/zusd-v1/Cargo.lock",
     "demos/mini-determinator-qemu/Cargo.lock", "docs/benchmarks/withdrawal-queue/Cargo.lock", "site/Cargo.lock",
     "test-projects/external-consumer/Cargo.lock", "tools/resolved-purity/Cargo.lock",
     "tools/symbolic_certificate_checker/Cargo.lock", "verification/Cargo.lock",

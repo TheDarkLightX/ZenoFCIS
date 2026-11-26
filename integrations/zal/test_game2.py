@@ -31,7 +31,7 @@ POST_STATE_FAIRNESS = "Game fairness reads only the state after a step (state' a
 DEADLINE_ERROR = "Game deadline K must be a literal from 0 to 64"
 MIXED_OBJECTIVE_ERROR = "Game property quick_withdrawal cannot mix objectives"
 MIXED_GOALS_ERROR = "Game property both_goals cannot mix objectives"
-TOO_MANY_GOALS_ERROR = "Game properties support at most four infinitely-often goals"
+TOO_MANY_GOALS_ERROR = "Bounds: 4 game_goals allowed by caller"
 
 GAME_SOURCE = """zal 2;
 machine mini_game;
@@ -338,7 +338,7 @@ class GameGrammarTests(unittest.TestCase):
 
     def test_within_deadline_and_mixed_objective_refusals_are_exact(self):
         for bound in ("-1", "65", "1+1", "999999999999999999999999999999"):
-            with self.subTest(bound=bound), self.assertRaises(b.Refusal) as raised:
+            with self.subTest(bound=bound), b.domain_caps(within=64), self.assertRaises(b.Refusal) as raised:
                 b.parse(DEADLINE_SOURCE.replace("within 1", f"within {bound}"))
             self.assertEqual(str(raised.exception), DEADLINE_ERROR)
         mixed = DEADLINE_SOURCE.replace(
@@ -384,14 +384,15 @@ class GameGrammarTests(unittest.TestCase):
             for index in range(5))
         over_limit = MULTI_GOAL_SOURCE.replace(
             "infinitely often (state == open) and infinitely often (state == withdrawn)", five_goals)
-        with self.assertRaises(b.Refusal) as raised:
+        self.assertEqual(len(b.parse(over_limit).games[0][3]), 5)
+        with b.domain_caps(game_goals=4), self.assertRaises(b.Refusal) as raised:
             b.parse(over_limit)
         self.assertEqual(str(raised.exception), TOO_MANY_GOALS_ERROR)
         english_over_limit = b.parse(MULTI_GOAL_SOURCE).render(True).replace(
             "(state is open) and (state is withdrawn)",
             "(state is open) and (state is withdrawn) and (state is open) and (state is withdrawn) and "
             "(state is open)")
-        with self.assertRaises(b.Refusal) as raised:
+        with b.domain_caps(game_goals=4), self.assertRaises(b.Refusal) as raised:
             b.parse(english_over_limit, "english")
         self.assertEqual(str(raised.exception), TOO_MANY_GOALS_ERROR)
         mixed = MULTI_GOAL_SOURCE.replace(
@@ -493,7 +494,8 @@ property g2: user can force always (state == aa);
 property g3: user can force always (state == aa);
 property g4: user can force always (state == aa);
 """
-        with self.assertRaisesRegex(b.Refusal, "profile refuses|Bounds:"):
+        self.assertEqual(len(b.parse(too_many_games).games), 5)
+        with b.domain_caps(games=4), self.assertRaisesRegex(b.Refusal, "Bounds: 4 games"):
             b.parse(too_many_games)
         too_many_total = GAME_SOURCE + """property g1: user can force always (state == aa);
 property g2: user can force always (state == aa);
@@ -504,7 +506,9 @@ property t2: always(state == aa);
 property t3: always(state == aa);
 property t4: always(state == aa);
 """
-        with self.assertRaisesRegex(b.Refusal, "profile refuses|Bounds:"):
+        model = b.parse(too_many_total)
+        self.assertEqual(len(model.games) + len(model.properties), 9)
+        with b.domain_caps(properties=8), self.assertRaisesRegex(b.Refusal, "Bounds: 8 properties"):
             b.parse(too_many_total)
 
     def test_semantic_diff_reports_player_and_game_changes(self):
@@ -675,19 +679,31 @@ class GameTableTests(unittest.TestCase):
 
     def test_readme_commands_and_exact_output(self):
         readme = README.read_text(encoding="utf-8")
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-        def documented_output(marker):
+        def with_destination(expected, documented, actual):
+            self.assertEqual(expected.count(documented), 1)
+            return expected.replace(documented, actual, 1)
+
+        def documented_output(marker, example_path, actual_path):
             match = re.search(rf"<!-- {marker} -->\s*```json\n(.*?)\n```", readme, re.DOTALL)
             self.assertIsNotNone(match, f"missing documented output {marker}")
-            return match.group(1) + "\n"
+            expected = match.group(1) + "\n"
+            if marker.endswith("-export-output"):
+                expected = with_destination(expected, json.dumps(str(example_path)), json.dumps(str(actual_path)))
+            return expected
 
-        WITHDRAWAL_PROJECT.parent.mkdir(parents=True, exist_ok=True)
+        # Run the README's export with caller-owned scratch. Only the literal
+        # destination differs between this command and the documented bytes.
+        withdrawal_project = scratch / WITHDRAWAL_PROJECT.relative_to("/tmp")
+
+        withdrawal_project.parent.mkdir(parents=True, exist_ok=True)
         commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/withdrawal_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/withdrawal_game2.zal", "--property", "keep_withdrawing",
-             "--out", str(WITHDRAWAL_PROJECT)],
+             "--out", str(withdrawal_project)],
         ]
         markers = ["withdrawal-game-check-output", "withdrawal-game-export-output"]
         for command, marker in zip(commands, markers):
@@ -695,11 +711,11 @@ class GameTableTests(unittest.TestCase):
                 completed = subprocess.run(command, cwd=REPOSITORY, text=True, encoding="utf-8",
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
                 self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assertEqual(completed.stdout, documented_output(marker))
+                self.assertEqual(completed.stdout, documented_output(marker, WITHDRAWAL_PROJECT, withdrawal_project))
 
         binary = os.environ.get("ZENO_FCIS_BIN")
         if binary:
-            checked = subprocess.run([binary, "check", "--expand", str(WITHDRAWAL_PROJECT)],
+            checked = subprocess.run([binary, "check", "--expand", str(withdrawal_project)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=120)
             self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
@@ -715,12 +731,12 @@ class GameTableTests(unittest.TestCase):
             expected_winners = b._fixed_point_winners(game)
             self.assertEqual(actual, {node: node in expected_winners for node in range(3)})
 
-        deadline_project = DEADLINE_PROJECT
+        deadline_project = scratch / DEADLINE_PROJECT.relative_to("/tmp")
         deadline_project.parent.mkdir(parents=True, exist_ok=True)
         deadline_commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/deadline_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/deadline_game2.zal", "--property", "quick_withdrawal",
              "--out", str(deadline_project)],
         ]
@@ -730,7 +746,7 @@ class GameTableTests(unittest.TestCase):
                 completed = subprocess.run(command, cwd=REPOSITORY, text=True, encoding="utf-8",
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
                 self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assertEqual(completed.stdout, documented_output(marker))
+                self.assertEqual(completed.stdout, documented_output(marker, DEADLINE_PROJECT, deadline_project))
         if binary:
             checked = subprocess.run([binary, "check", "--expand", str(deadline_project)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
@@ -739,7 +755,8 @@ class GameTableTests(unittest.TestCase):
             native = re.search(r"<!-- deadline-game-native-output -->\s*```text\n(.*?)\n```",
                                readme, re.DOTALL)
             self.assertIsNotNone(native, "missing documented native deadline expansion")
-            self.assertEqual(checked.stdout, native.group(1) + "\n")
+            self.assertEqual(checked.stdout, with_destination(native.group(1) + "\n", str(DEADLINE_PROJECT),
+                                                              str(deadline_project)))
             self.assertNotRegex(checked.stdout, r"law 510 stable on commit")
             rows = re.findall(r"^law (6\d\d) from_n(\d+) on commit = (true|false);$",
                               checked.stdout, flags=re.MULTILINE)
@@ -751,12 +768,12 @@ class GameTableTests(unittest.TestCase):
             self.assertEqual(actual, {node: node in expected_winners
                                       for node in arena.configuration_nodes})
 
-        multi_project = MULTI_GOAL_PROJECT
+        multi_project = scratch / MULTI_GOAL_PROJECT.relative_to("/tmp")
         multi_project.parent.mkdir(parents=True, exist_ok=True)
         multi_commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/recurring_goals_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/recurring_goals_game2.zal", "--property", "both_goals",
              "--out", str(multi_project)],
         ]
@@ -766,7 +783,7 @@ class GameTableTests(unittest.TestCase):
                 completed = subprocess.run(command, cwd=REPOSITORY, text=True, encoding="utf-8",
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
                 self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assertEqual(completed.stdout, documented_output(marker))
+                self.assertEqual(completed.stdout, documented_output(marker, MULTI_GOAL_PROJECT, multi_project))
         project_text = multi_project.read_text(encoding="ascii")
         self.assertIn("const table", project_text)
         self.assertIn(" goal0 ", project_text)
@@ -780,7 +797,8 @@ class GameTableTests(unittest.TestCase):
             native = re.search(r"<!-- multi-goal-native-output -->\s*```text\n(.*?)\n```",
                                readme, re.DOTALL)
             self.assertIsNotNone(native, "missing documented native multi-goal expansion")
-            self.assertEqual(checked.stdout, native.group(1) + "\n")
+            self.assertEqual(checked.stdout, with_destination(native.group(1) + "\n", str(MULTI_GOAL_PROJECT),
+                                                              str(multi_project)))
             stable = re.findall(r"^law 510 stable on commit = (true|false);$",
                                 checked.stdout, flags=re.MULTILINE)
             self.assertEqual(stable, ["true"], checked.stdout[-2000:])

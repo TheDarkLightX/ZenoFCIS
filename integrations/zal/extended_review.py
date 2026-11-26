@@ -81,11 +81,13 @@ class Document:
             return cls(kind, canonical(data), base, budget_work)
         first = next((line.strip() for line in source.splitlines() if line.strip() and not line.lstrip().startswith('#')), '')
         english = first.startswith('ZAL ')
-        if first in {'zal typed 1;', 'ZAL typed version 1.'}:
-            model = typed2.parse(source, 'english' if english else syntax); kind = 'typed-machine'
-        elif first in {'zal 2;', 'zal 3;', 'ZAL version 2.', 'ZAL version 3.'}:
-            model = B.parse(source, 'english' if english else syntax); kind = 'machine'
-        else: raise Refusal('Unsupported review profile: ' + first)
+        import model_work
+        with model_work.using(budget_work=budget_work):
+            if first in {'zal typed 1;', 'ZAL typed version 1.'}:
+                model = typed2.parse(source, 'english' if english else syntax); kind = 'typed-machine'
+            elif first in {'zal 2;', 'zal 3;', 'ZAL version 2.', 'ZAL version 3.'}:
+                model = B.parse(source, 'english' if english else syntax); kind = 'machine'
+            else: raise Refusal('Unsupported review profile: ' + first)
         return cls(kind, model.render(), base, budget_work, model)
 
     @property
@@ -121,9 +123,14 @@ def _inspect(document, prior=None):
     kind = document.kind
     card = None
     if kind in {'machine', 'typed-machine'}:
+        import model_work
         module = B if kind == 'machine' else typed2
-        detail = module.check(document.machine, checker_identity())
-        status = detail['status']
+        try:
+            with model_work.using(budget_work=document.budget_work):
+                detail = module.check(document.machine, checker_identity())
+        except model_work.Exhausted as error:
+            detail = error.report()
+        status = 'unfinished' if detail['status'] == 'UNKNOWN' else detail['status']
         scope = 'cooperative agreement to the displayed finite machine and its stated checks'
     elif kind == 'ladder':
         detail = {'status':'syntax-checked', 'truth':'not-checked', 'authority':'none'}

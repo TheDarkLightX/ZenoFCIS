@@ -53,6 +53,18 @@ are required for the terminal/shared-file path (`fcntl` advisory locking).
 The Python runtime uses only the standard library. Factory qualification also
 requires the repository's pinned Rust 1.97.1 and dependencies.
 
+Profile-2/3 model commands accept `--budget-work`. The default is a derived
+compatibility allowance for counted visits. It is effectively no work cutoff
+under ordinary process limits. Supply a smaller allowance explicitly for a
+practical cutoff. Exhaustion returns `UNKNOWN`, exit 2, with work spent.
+Optional positive caller caps include `--max-configurations`, `--max-tuples`,
+`--max-inputs`, `--max-variables` and `--max-range-values`. Range width caps
+cover machine integer inputs and state variables. Effect output payload fields
+follow their own declarations. `--max-states`, `--max-events` and
+`--max-source-bytes` tighten the ordinary machine parser's legacy allowances.
+Put the flags before the subcommand for auxiliary model readers. MCP and
+the terminal expose no caller size caps. See the [work budget](SPECIFICATION.md#model-work-budget).
+
 ## 1. Inspect a model without a provider
 
 ```sh
@@ -356,6 +368,8 @@ To view and review the same existing terminal/MCP workspace:
 python3 integrations/zal/run.py ui --workspace "$ZAL_WORKSPACE" --port 8765
 ```
 
+For 2.8, the standalone `server.py --source` launcher is unsupported and `run.py ui` is the entry point.
+
 Open `http://127.0.0.1:8765/`. The companion starts in local replay mode; replay
 is a disclosed fixture, not a live model. It provides paired rule views, graph
 and table selection, traces, witnesses, built-in contextual help and
@@ -527,8 +541,9 @@ fairness still refuse as unsupported lowering. `refine-check SOURCE CONTRACT
 [lowering guide](LOWERING.md), including its lineage in Baier and Katoen,
 *Principles of Model Checking* (MIT Press, 2008), and Abadi and Lamport,
 *The Existence of Refinement Mappings* (Theoretical Computer Science, 1991).
-The review terminal, MCP tools and browser workspace
-still use profile 1; `run.py ui` refuses a profile 2 model.
+The review terminal and MCP tools accept and check profile 1, 2 and 3 models
+and typed machines. The browser workspace launched by `run.py ui` supports
+profile 1.
 
 The explanations work on profile 2 models from a file, through `run.py`:
 
@@ -573,7 +588,7 @@ The first command prints this JSON:
   "status": "pass-with-scope",
   "revision": "62f361bbe3dbdb74bdbfe7050626e26f4d029990be5ddc1d37f9187dd729b8e0",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "975147ff269638950cb143deb40796fbdbe01884ae1209d659e0d36ab45ad663",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -699,7 +714,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "f9d5a4db71761f0ef6b9a5dff04bfec3189c617f56ff8cfe18b77facd49e9aef",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "975147ff269638950cb143deb40796fbdbe01884ae1209d659e0d36ab45ad663",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -847,6 +862,14 @@ A. Bounded exports contain `r0` through `rK` and have no `stable` law.
 
 ### Several recurring goals
 
+Ordinary in-process checking retains intermediate fixed-point sets. A
+generated game with 4,096 declared configurations, 8,192 tuples and four
+recurring goals exhausted a 12 GiB process address-space limit with
+1,892,784,439 counted visits. When Python raises a memory error inside the
+model-work scope, the command returns `UNKNOWN` with
+`model-memory-exhausted`, exit 2. An OS kill can end the process before
+it emits that packet. See the [fixture and scope](BOUND.md#memory-floor-for-a-recurring-game).
+
 The recurring-goals example checks that every play visits both states infinitely often, even though the operator controls the withdrawn state:
 
 ```sh
@@ -863,7 +886,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "5eb629ebc9bff7c65dc6e06613dd1126f0cf4775a080f161adabbfb7531da3af",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "975147ff269638950cb143deb40796fbdbe01884ae1209d659e0d36ab45ad663",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",

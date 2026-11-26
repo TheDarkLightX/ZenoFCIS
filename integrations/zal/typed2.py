@@ -5,7 +5,7 @@ which the unchanged profile 2 checker decides: a variable or input of an integer
 keeps its range, and one of any other finite type becomes the index of its value in the
 type's canonical enumeration. A typed name is compared only with == and != against its
 own type's values or a same-typed name, and an update only assigns such a value; the
-type's enumeration must fit profile 2's per-variable range, or the source is refused.
+type's enumeration must fit the typed v1 alphabet, or the source is refused.
 """
 
 from __future__ import annotations
@@ -16,14 +16,16 @@ import re
 
 import adt
 import behavior2
+import model_work
 from adt import TYPE_NAME, Tokens, Ty, Types, parse_ty
 from behavior import NAME, Refusal, canonical
+from finite_resources import V1_ENUMERATED_ALPHABET
 
 
 PROFILE = "zal/typed-fsm/1"
 HEADER = {False: "zal typed 1;", True: "ZAL typed version 1."}
 PROFILE_2_HEADER = {False: "zal 2;", True: "ZAL version 2."}
-MAX_VALUES = behavior2.MAX_RANGE
+MAX_VALUES = V1_ENUMERATED_ALPHABET
 
 
 def typed_patterns(english=False):
@@ -164,6 +166,7 @@ def _prefix_value(types, ty, tokens):
         raise Refusal(f"Not a value of {ty.render()}: {error}") from None
 
 
+@model_work.bounded
 def parse(text: str, syntax="symbolic") -> TypedMachine:
     if not isinstance(text, str) or len(text.encode()) > behavior2.MAX_SOURCE or not text.isascii():
         raise Refusal("Source must be ASCII text at most 64 KiB")
@@ -240,7 +243,13 @@ def parse(text: str, syntax="symbolic") -> TypedMachine:
     clashes = cases & ({*machine.facts} | {i.name for i in machine.inputs} | {v.name for v in machine.variables})
     if clashes:
         raise Refusal("A case name may not also name a context fact, input or variable: " + ", ".join(sorted(clashes)))
-    return TypedMachine(types, tuple(sorted(typed.values(), key=lambda t: t.name)), machine)
+    model = TypedMachine(types, tuple(sorted(typed.values(), key=lambda t: t.name)), machine)
+    # The carrier check excludes typed declarations. Both typed surfaces must
+    # fit the same parser allowance so a canonical rendering can be read back.
+    source_limit = machine.parser_policy.source_bytes
+    if any(len(model.render(english).encode("ascii")) > source_limit for english in (False, True)):
+        raise Refusal(f"Canonical model exceeds {source_limit} source bytes")
+    return model
 
 
 def _atom(node, encoded):
@@ -355,6 +364,7 @@ def encoding(model):
             for t in model.typed]
 
 
+@model_work.bounded
 def check(model: TypedMachine, checker_identity="unbound", *, no_symmetry=False) -> dict:
     """The profile 2 verdict on the elaborated machine, with typed values decoded in every witness."""
     report = _decode(model, behavior2.check(model.machine, checker_identity, no_symmetry=no_symmetry))
@@ -363,6 +373,7 @@ def check(model: TypedMachine, checker_identity="unbound", *, no_symmetry=False)
             "elaboration": "every typed name is the index of its value in its type's canonical enumeration"}
 
 
+@model_work.bounded
 def explain(model: TypedMachine, state, variables, event, context, checker_identity="unbound") -> dict:
     """Explain one decision; typed values are written as value text and decoded in the result."""
     def encode(values):

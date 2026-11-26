@@ -312,6 +312,31 @@ rendering. Context facts, inputs and variables share one namespace.
 
 ### Formulas
 
+Profiles 2 and 3 use a 4,096-character quota per formula, one of sixteen
+equal shares of the 64 KiB legacy reader allowance. Sixteen is the sum of
+the legacy invariant and requirement capacities. One formula gets at most
+one share. Each lexical token uses four characters of quota, the width of
+the shortest Boolean literal `true`. Charging punctuation at that rate
+bounds the token list to 1,024 entries even for punctuation-heavy input.
+Each raw group uses two depth increments, so the 64-level limit preserves
+the 32-pair compatibility boundary. The canonical source depth of 16
+allows 15 nested unary operators and a leaf after grouping is removed. The
+unary parser envelope adds the raw and canonical allowances so a canonical
+unary chain fits at the raw grouping boundary.
+
+The owned formula IR depth of 24 is load-bearing for the [work bound](BOUND.md).
+Each node is evaluated at most once for each of its ancestors and itself
+during a truth-tree construction, yielding at most 24 times the node count.
+Changing the IR depth requires a versioned change and a new derivation.
+
+On 2026-11-25 UTC, `prlimit --as=12884901888 python3 -B work/parser_envelope.py`
+in the round-7 lane on `trevormoc-System-Product-Name` (CPU 26, CPython 3.12.3)
+admitted boundary fixtures at 4,096 characters, 1,024 lexical tokens, 32 raw
+grouping pairs, 16 canonical levels and 24 owned IR levels. Each next case
+refused. Unary chains at the two AST limits took 136 and 300 truth-tree
+visits respectively, the triangular sums through each depth. These are
+fixed-input measurements of parser compatibility and counted visits.
+
 ```ebnf
 formula     = implication, [ "<=>", implication ] ;
 implication = disjunction, [ "=>", disjunction ] ;
@@ -479,8 +504,9 @@ Symmetry rivals: swapping a with b and c with d changes nothing.
 
 Each pair contains declared names of one kind: variables with identical ranges
 and initial values, states, or events. Names in a generator are disjoint; a name
-shared by different declaration kinds is ambiguous and refused. At most four
-generators are allowed. Pair order, pair orientation and declaration order are
+shared by different declaration kinds is ambiguous and refused. The legacy
+default allows four generators. A positive `--max-symmetry-generators`
+replaces the default. Nested values take the minimum. Pair order, pair orientation and declaration order are
 canonicalized. A machine without declarations retains its existing revision.
 
 Before reducing a graph, `check` checks all four obligations, exhaustively over
@@ -501,8 +527,11 @@ the obligation's name; there is no automatic fallback.
 3. **Players:** each player's states map to that same player's states.
    The opponent's context choice is unchanged: context names and values do
    not move, and each representative retains every event/context combination.
-4. **Finiteness:** the existing limits of 4,096 configurations and 16,384 input
-   tuples still apply before reduction. Symmetry cannot admit a larger domain.
+4. **Finiteness and cost:** declared integer ranges remain finite. Admission,
+   enumeration, symmetry obligations and graph analysis share the invocation's
+   `--budget-work` meter. Exhaustion is Unknown (exit 2), with work spent;
+   it grants no partial verdict. Optional `--max-configurations` and
+   `--max-tuples` are positive caller caps, with no fixed size defaults.
 
 The generated group acts on configurations. An orbit's representative is its
 least configuration in the existing canonical state/value order. Reachable

@@ -9,7 +9,9 @@ import math
 
 import behavior
 import behavior2
+import model_work
 from finite_evidence import card, read_bytes, sha
+from finite_resources import parser_policy
 from workflow import checker_identity
 from zal_notation import reasoning
 from zal_notation.core import canonical, digest, keys, need
@@ -50,45 +52,51 @@ def _table(inputs, answers, origin):
     return result
 
 
-def decision_rows(model, *, maximum, work=None):
+def decision_rows(model, *, maximum=None, work=None):
     """Interpret raw decisions without imposing an exchange table's size cap.
 
-    The caller chooses a structural row allowance, checked against the existing
-    finite-FSM MAX_TUPLES profile. SP2 uses its smaller relation/exchange cap;
-    raw machine tools use their declared step-tuple profile. No truncation.
-    Each interpreted row consumes one work unit before its decision is evaluated.
+    A supplied row allowance is a positive caller cap. SP2 additionally uses its
+    finite relation/exchange format cap; raw machine tools have no size ceiling.
+    Each legacy row consumes one unit on work, when supplied. Admission,
+    enumeration and interpretation use the separate model-work meter. No truncation.
     """
-    need(type(maximum) is int and 0 < maximum <= behavior2.MAX_TUPLES,
-         'positive raw decision row allowance within finite-FSM tuple profile required')
+    need(maximum is None or type(maximum) is int and maximum > 0,
+         'positive raw decision row allowance required')
+    meter = model_work.meter()
     need(type(model) in (behavior.FiniteStateMachine, behavior2.FiniteStateMachine), 'owned finite state machine required')
     count = len(model.states) * len(model.events) * (2 ** len(model.facts))
     if isinstance(model, behavior2.FiniteStateMachine):
         count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
-    need(count <= maximum, 'declared table exceeds finite relation domain allowance' if
+    need(maximum is None or count <= maximum, 'declared table exceeds finite relation domain allowance' if
+         maximum is not None and
          maximum <= min(MAX_CASES, MAX_RELATION_ENTRIES) else 'machine exceeds raw decision row allowance')
     seen = 0
     if isinstance(model, behavior2.FiniteStateMachine):
-        for state, values, event, context in model.inputs_domain():
+        for state, values, event, context in model.inputs_domain(meter):
             if work is not None: work.charge()
+            model_work.spend(meter)
             given = {'state': state, 'variables': values, 'event': event, 'context': context}
-            decision = model.outcome(state, values, event, context)
-            need(decision[0] != 'overlap', 'overlapping model has no unique decision table')
-            if decision[0] == 'trap':
-                _, rule, variable, value = decision
-                outcome = {'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value}
-            else:
-                outcome = {k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'}
+            with model_work.using(work=meter):
+                decision = model.outcome(state, values, event, context)
+                need(decision[0] != 'overlap', 'overlapping model has no unique decision table')
+                if decision[0] == 'trap':
+                    _, rule, variable, value = decision
+                    outcome = {'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value}
+                else:
+                    outcome = {k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'}
             seen += 1
             yield given, outcome
     else:
         for state, event, context in model.inputs():
             if work is not None: work.charge()
+            model_work.spend(meter)
             seen += 1
             yield ({'state': state, 'event': event, 'context': context},
                    {k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
     need(seen == count, 'interpreter enumeration did not cover the declared domain')
 
 
+@model_work.bounded
 def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     """Read once, interpret every declared input, and preserve explicit traps."""
     source = Path(source)
@@ -100,7 +108,10 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
              'exported authority examples require --model-source to regenerate their completeness; arbitrary contracts need the native Authority')
         return _export(source, Path(model_source), syntax, _work)
     need(model_source is None, '--model-source is only for an exported contract directory')
-    raw = read_bytes(source, behavior.MAX_SOURCE)
+    source_limit = parser_policy(None).source_bytes
+    overflow = (f'source exceeds exchange byte allowance ({source_limit} source bytes): {source}'
+                if source_limit < behavior.MAX_SOURCE else None)
+    raw = read_bytes(source, source_limit, overflow=overflow)
     source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     origin = {'source': {'kind': 'zal-model', 'path': str(source), 'syntax': syntax},
@@ -110,13 +121,14 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     for given, outcome in decision_rows(model, maximum=min(MAX_CASES, MAX_RELATION_ENTRIES), work=_work):
         inputs.append(given); answers.append(outcome)
     result = _table(inputs, answers, origin)
-    need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    need(read_bytes(source, source_limit) == raw, 'source changed during table generation')
     return result
 
 
 def _export(directory, source, syntax, work=None, *, read=read_bytes):
     from factory import lower
-    raw = read(source, behavior.MAX_SOURCE)
+    source_limit = parser_policy(None).source_bytes
+    raw = read(source, source_limit)
     source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     regenerated = lower(model)
@@ -137,7 +149,7 @@ def _export(directory, source, syntax, work=None, *, read=read_bytes):
         answers.append({'class': fields[0], 'reason': None if fields[1] == '-' else int(fields[1]),
                         'successor': [int(n) for n in fields[2:]], 'deliveries': []})
     need(len(inputs) <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'export exceeds finite relation domain allowance')
-    need(read(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    need(read(source, source_limit) == raw, 'source changed during table generation')
     return _table(inputs, answers, {'source': {'kind': 'zal-export', 'path': str(directory),
                    'model_source': str(source), 'syntax': syntax}, 'source_sha256': digest(sources),
                    'profile': model.data()['profile'],
@@ -155,6 +167,8 @@ def require_provenance(table):
         need(source['kind'] == 'problem-card', 'unsupported problem table source')
         try:
             fresh = problem_table(source['path'], budget_work=origin.get('verification_work'))
+        except model_work.Exhausted:
+            raise
         except BudgetStop as error:
             raise ValueError('problem provenance replay budget exhausted') from error
         need(canonical(fresh) == canonical(table), 'problem table provenance mismatch')
@@ -183,6 +197,7 @@ def add_command(sub):
     command.add_argument('--syntax', choices=['symbolic', 'english'], default='symbolic')
     command.add_argument('--model-source', type=Path)
     command.add_argument('--out', type=Path, required=True)
+    model_work.add_argument(command, dest="command_model_budget_work")
 
 
 def main(options):

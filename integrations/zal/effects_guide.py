@@ -14,7 +14,7 @@ import adt
 import effects
 import typed2
 from adt import Ty, card_data
-from behavior import Refusal, canonical
+from behavior import MAX_EXPLANATION_BYTES, Refusal, canonical
 from constructs import GUIDE_SCHEMA, Construct
 
 
@@ -269,7 +269,7 @@ def explain(model: effects.Signatures, topic: str) -> dict:
         result["record"] = {"bytes": len(record), "identity": hashlib.sha256(record).hexdigest()}
     else:
         result["check_failure"] = {"obligation": report["obligation"], "reason": report["reason"]}
-    if len(canonical(result).encode()) > 512 * 1024:
+    if len(canonical(result).encode()) > MAX_EXPLANATION_BYTES:
         raise Refusal("Explanation exceeds the 512 KiB output bound")
     return result
 

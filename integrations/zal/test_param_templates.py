@@ -49,11 +49,25 @@ class TemplateTests(unittest.TestCase):
 
     def test_no_unbound_or_bad_binding_can_make_a_verdict(self):
         template=B.parse_template(SOURCE)
-        for bindings in ({},{'C':False},{'C':0},{'C':1,'D':1},{'C':64},{'C':B.MAX_LITERAL+1}):
+        for bindings in ({},{'C':False},{'C':0},{'C':1,'D':1},{'C':B.MAX_LITERAL+1}):
             with self.subTest(bindings=bindings),self.assertRaises(B.Refusal):template.instantiate(bindings)
         for parse in (B.parse,B.parse_any):
             with self.assertRaisesRegex(B.Refusal,'Unbound'):parse(SOURCE)
         self.assertEqual(template.profile,'zal/finite-fsm-template/2')
+
+    def test_instance_range_obeys_the_caller_cap(self):
+        template = B.parse_template(SOURCE)
+        former_width = 64
+        with B.domain_caps(range_values=former_width):
+            self.assertEqual(template.instantiate({'C': former_width - 1}).variables[0].high,
+                             former_width - 1)
+            with self.assertRaisesRegex(B.Refusal, rf'inclusive range of 1\.\.{former_width} values'):
+                template.instantiate({'C': former_width})
+
+        larger = template.instantiate({'C': former_width})
+        checked = B.check(larger, 'QA')
+        self.assertEqual(checked['status'], 'pass-with-scope')
+        self.assertEqual(checked['configurations'], former_width + 1)
 
     def test_parameter_namespace_ranges_inputs_updates_and_multiple_constants(self):
         source=SOURCE.replace('param C in 1..;','param C in 1..;\nparam K in 0..;').replace('var count','input amount in K..=C;\nvar count').replace('count += 1','count += amount').replace('count < C','count + amount <= C')

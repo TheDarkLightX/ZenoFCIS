@@ -297,7 +297,7 @@ class VerdictTests(unittest.TestCase):
                     kwargs.pop('_work', None)
                 elif fault == 'rows':
                     rows = kwargs.get('machine_row_allowance') or 0
-                    kwargs['machine_row_allowance'] = rows - 1 if rows == shift_check.MAX_MACHINE_ROWS else rows + 1
+                    kwargs['machine_row_allowance'] = rows + 1
                 elif kwargs.get('case_split'):
                     changed = deepcopy(kwargs['case_split'])
                     expr = changed['program']['expression']

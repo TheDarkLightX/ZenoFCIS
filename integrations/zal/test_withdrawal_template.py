@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import behavior2 as B
+from test_domain_caps import OLD_CONFIGURATIONS, OLD_RANGE_VALUES, OLD_TUPLES
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / 'examples/templates/withdrawal-pause.zal'
@@ -20,9 +21,9 @@ def limits(template):
     model = template.instantiate({'C': 1})
     fixed = len(model.states) * math.prod(v.high-v.low+1 for v in model.variables if v.name != 'pause')
     fresh = len(model.events) * 2**len(model.facts) * math.prod(i.high-i.low+1 for i in model.inputs)
-    configuration_limit = B.MAX_CONFIGURATIONS // fixed - 1
-    tuple_limit = B.MAX_TUPLES // (fixed*fresh) - 1
-    return fixed, fresh, configuration_limit, min(configuration_limit, tuple_limit, B.MAX_RANGE-1, B.MAX_LITERAL)
+    configuration_limit = OLD_CONFIGURATIONS // fixed - 1
+    tuple_limit = OLD_TUPLES // (fixed*fresh) - 1
+    return fixed, fresh, configuration_limit, min(configuration_limit, tuple_limit, OLD_RANGE_VALUES-1, B.MAX_LITERAL)
 
 
 class WithdrawalTemplateTests(unittest.TestCase):
@@ -64,13 +65,14 @@ class WithdrawalTemplateTests(unittest.TestCase):
         for c in (1, 2, maximum):
             model = template.instantiate({'C': c})
             self.assertEqual(sum(1 for _ in model.configurations()), fixed*(c+1))
-        with self.assertRaisesRegex(B.Refusal, 'input tuples'):
+        with B.domain_caps(tuples=OLD_TUPLES), self.assertRaisesRegex(B.Refusal, 'input tuples'):
             template.instantiate({'C': maximum+1})
-        # The brief's 67 is only the configuration limit. Both it and 68
-        # exceed the existing scalar range allowance. Do not enlarge the checker.
+        self.assertIsInstance(template.instantiate({'C': maximum+1}), B.Machine)
+        # The brief's 67 is the former configuration-only limit. The historical
+        # scalar-width caller policy still refuses both values.
         self.assertEqual(configuration_limit, 67)
         for c in (configuration_limit, configuration_limit+1):
-            with self.subTest(C=c), self.assertRaisesRegex(B.Refusal, 'Integer pause.*range'):
+            with self.subTest(C=c), B.domain_caps(range_values=OLD_RANGE_VALUES), self.assertRaisesRegex(B.Refusal, 'Integer pause.*range'):
                 template.instantiate({'C': c})
 
 if __name__ == '__main__':
