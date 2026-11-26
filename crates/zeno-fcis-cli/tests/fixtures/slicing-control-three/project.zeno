@@ -1,0 +1,24 @@
+zeno 1;
+project 1 slicing_control_three;
+namespace 2 core;
+type 100 state State;
+type 101 command Command;
+type 102 context Context;
+type 103 int Trit in 0..=2;
+type 104 bool Flag;
+field 110 100 hidden 103;
+field 111 100 out 103;
+field 112 100 idle 103;
+field 130 101 unused 103;
+field 120 102 alarm 104;
+field 121 102 guard 104;
+reason 200 closed precedence 0;
+component 400 control {
+  owns 100;
+  reads pre.100;
+  writes post.100;
+  contexts context.102;
+  budget steps 64;
+}
+merge [400];
+law 500 bounded on commit, genesis = true;

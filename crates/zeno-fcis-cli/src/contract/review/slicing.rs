@@ -1,7 +1,7 @@
 //! Invocation-local projection of native law frames. The original layouts,
 //! law programs, scope, metering and authority decisions remain in use.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::Serialize;
@@ -20,6 +20,9 @@ use super::parallel;
 const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/2";
 const REPLAY_MISMATCH: &str = "witness-replay-mismatch";
 const PROPOSAL_CHECK: &str = "proposal check";
+const PROJECTION_COLLISION: &str = "projection-collision";
+const IDENTITY_PROJECTION: &str = "identity-projection";
+const PROBE_SAVES_NO_CALL: &str = "probe-saves-no-call";
 
 // Bind the reviewed projection, frame construction, enumeration and lift sources.
 // The native evaluator is bound separately by its generated tag.
@@ -166,6 +169,18 @@ impl Run {
             Engine::NativeLaws,
             calls,
             prefilter,
+        );
+    }
+
+    /// The run-time probe refuted the projection, so every tuple was
+    /// evaluated. `probe` counts the sliced calls made before the refutation.
+    pub(super) fn full_after_collision(&mut self, criterion: &str, calls: usize, probe: usize) {
+        self.record_full(
+            criterion,
+            PROJECTION_COLLISION,
+            Engine::NativeLaws,
+            calls,
+            probe,
         );
     }
 
@@ -517,6 +532,9 @@ impl Axis {
 
 /// Actual transitions are never projected before executing the Authority.
 /// Group already observed decisions by their native law-frame dependencies.
+/// This is the unprobed lift. Production uses [`probed_rows`]; the tests keep
+/// this one as the reference that a wrong projection must corrupt.
+#[cfg(test)]
 pub(super) fn observed_rows<T: Copy + Send + Sync>(
     machine: &Machine,
     cone: &Cone,
@@ -532,41 +550,204 @@ pub(super) fn observed_rows<T: Copy + Send + Sync>(
             .count();
         return (parallel(machine.space.tuples(), evaluate), calls);
     }
-    let after = cone.after(&machine.space.state_sizes());
-    let mut seen = HashMap::new();
-    let mut representatives = Vec::new();
-    let mut lift = Vec::with_capacity(machine.space.tuples());
-    for (ordinal, observed) in machine.observed.iter().enumerate() {
-        let Observed::Decided {
-            class,
-            reason,
-            next,
-        } = *observed
-        else {
-            lift.push(None);
-            continue;
-        };
-        let outcome = cone.outcome.then_some((class.code(), reason));
-        let post = if class == Class::Reject {
-            0
-        } else {
-            after.key(next)
-        };
-        let key = (before.key(ordinal), outcome, post);
-        let index = *seen.entry(key).or_insert_with(|| {
-            representatives.push(ordinal);
-            representatives.len() - 1
-        });
-        lift.push(Some(index));
+    let classes = Classes::new(machine, cone);
+    let calls = classes.first.len();
+    let values = parallel(calls, |index| evaluate(classes.first[index]));
+    (classes.lift(refused, &values), calls)
+}
+
+/// The coordinates a projection omits on one axis, as (stride, radix): the
+/// columns outside `kept` that have more than one value.
+fn omitted(sizes: &[usize], kept: &BTreeSet<usize>) -> Vec<(usize, usize)> {
+    let mut stride = 1;
+    let mut digits = Vec::new();
+    for (index, &radix) in sizes.iter().enumerate().rev() {
+        if !kept.contains(&index) && radix > 1 {
+            digits.push((stride, radix));
+        }
+        stride *= radix;
     }
-    let calls = representatives.len();
-    let values = parallel(calls, |index| evaluate(representatives[index]));
-    (
-        lift.into_iter()
+    digits
+}
+
+/// The classes of the decided tuples under a projection: the first ordinal of
+/// each class, the class of every tuple, and the members the run-time probe
+/// evaluates besides the first.
+struct Classes {
+    first: Vec<usize>,
+    of: Vec<Option<usize>>,
+    /// (class, ordinal): the first member seen with each value of each omitted
+    /// coordinate (a before column, an after column, or the outcome when the
+    /// cone drops it), and the last member. The number of probes of a class is
+    /// at most the sum of the radices of the omitted coordinates plus one.
+    probes: Vec<(usize, usize)>,
+}
+
+impl Classes {
+    fn new(machine: &Machine, cone: &Cone) -> Self {
+        let before = cone.before(&machine.space.sizes());
+        let after = cone.after(&machine.space.state_sizes());
+        let before_omitted = omitted(&machine.space.sizes(), &cone.before);
+        let after_omitted = omitted(&machine.space.state_sizes(), &cone.after);
+        let outcome_coordinate = before_omitted.len() + after_omitted.len();
+        let mut outcomes = HashMap::new();
+        let mut covered = HashSet::new();
+        let mut probes = Vec::new();
+        // The latest probed ordinal of each class; ordinals only grow.
+        let mut latest = Vec::new();
+        let mut seen = HashMap::new();
+        let mut first = Vec::new();
+        let mut last = Vec::new();
+        let mut of = Vec::with_capacity(machine.space.tuples());
+        for (ordinal, observed) in machine.observed.iter().enumerate() {
+            let Observed::Decided {
+                class,
+                reason,
+                next,
+            } = *observed
+            else {
+                of.push(None);
+                continue;
+            };
+            let outcome = cone.outcome.then_some((class.code(), reason));
+            let post = if class == Class::Reject {
+                0
+            } else {
+                after.key(next)
+            };
+            let key = (before.key(ordinal), outcome, post);
+            let index = *seen.entry(key).or_insert_with(|| {
+                first.push(ordinal);
+                last.push(ordinal);
+                latest.push(ordinal);
+                first.len() - 1
+            });
+            last[index] = ordinal;
+            of.push(Some(index));
+            let mut fresh = false;
+            for (coordinate, &(stride, radix)) in before_omitted.iter().enumerate() {
+                fresh |= covered.insert((index, coordinate, ordinal / stride % radix));
+            }
+            if class != Class::Reject {
+                for (coordinate, &(stride, radix)) in after_omitted.iter().enumerate() {
+                    let value = next / stride % radix;
+                    fresh |= covered.insert((index, before_omitted.len() + coordinate, value));
+                }
+            }
+            if !cone.outcome {
+                let fresh_id = outcomes.len();
+                let id = *outcomes.entry((class.code(), reason)).or_insert(fresh_id);
+                fresh |= covered.insert((index, outcome_coordinate, id));
+            }
+            if fresh && ordinal != first[index] {
+                probes.push((index, ordinal));
+                latest[index] = ordinal;
+            }
+        }
+        for (index, &ordinal) in last.iter().enumerate() {
+            if ordinal != latest[index] {
+                probes.push((index, ordinal));
+            }
+        }
+        Self { first, of, probes }
+    }
+
+    fn lift<T: Copy>(&self, refused: T, values: &[T]) -> Vec<T> {
+        self.of
+            .iter()
             .map(|index| index.map_or(refused, |i| values[i]))
-            .collect(),
+            .collect()
+    }
+}
+
+/// A same-key, different-value pair of decided tuples. It refutes a projection
+/// (meta-kernel rulebook, `MetaKernel.Summary.collision_blocks`).
+#[derive(Debug)]
+pub(super) struct Collision {
+    /// The class's first member and the probed member that disagrees with it.
+    /// The slicing tests read them; the receipt records the reason and `calls`.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) first: usize,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) other: usize,
+    pub(super) calls: usize,
+}
+
+/// What [`probed_rows`] returns when no probed member disagrees.
+pub(super) enum Rows<T> {
+    /// One evaluation per class, lifted to every tuple, plus the probes.
+    Sliced { values: Vec<T>, calls: usize },
+    /// Every tuple was evaluated, and why: every class has one member, or
+    /// probing the classes would take as many calls as there are tuples.
+    Full {
+        values: Vec<T>,
+        reason: &'static str,
+    },
+}
+
+impl<T> Rows<T> {
+    #[cfg(test)]
+    pub(super) fn into_values(self) -> Vec<T> {
+        match self {
+            Self::Sliced { values, .. } | Self::Full { values, .. } => values,
+        }
+    }
+}
+
+/// [`observed_rows`] with a run-time probe of the projection. Besides the first
+/// member of every class it evaluates the last member and one member for each
+/// value of each coordinate the projection omits. A probed member whose value
+/// differs from the first refutes the projection, and the caller evaluates
+/// every tuple.
+///
+/// What agreement shows: a class whose values depend on one omitted coordinate
+/// only has one value (`MetaKernel.Summary.value_cover_refutes_one_coordinate`).
+/// What it does not show: a class that depends on two omitted coordinates
+/// jointly can agree on every probed member
+/// (`MetaKernel.Summary.value_cover_misses_joint_dependence`). The probe is a
+/// refuter, not a certificate. When probing saves no call, every tuple is
+/// evaluated instead.
+pub(super) fn probed_rows<T: Copy + Send + Sync + PartialEq>(
+    machine: &Machine,
+    cone: &Cone,
+    refused: T,
+    evaluate: impl Fn(usize) -> T + Sync,
+) -> Result<Rows<T>, Collision> {
+    let decided = machine
+        .observed
+        .iter()
+        .filter(|o| matches!(o, Observed::Decided { .. }))
+        .count();
+    let classes = Classes::new(machine, cone);
+    let calls = classes.first.len() + classes.probes.len();
+    if calls >= decided {
+        let reason = if classes.first.len() >= decided {
+            IDENTITY_PROJECTION
+        } else {
+            PROBE_SAVES_NO_CALL
+        };
+        return Ok(Rows::Full {
+            values: parallel(machine.space.tuples(), &evaluate),
+            reason,
+        });
+    }
+    let values = parallel(classes.first.len(), |index| evaluate(classes.first[index]));
+    let agrees = parallel(classes.probes.len(), |probe| {
+        let (index, ordinal) = classes.probes[probe];
+        evaluate(ordinal) == values[index]
+    });
+    if let Some(probe) = agrees.iter().position(|same| !same) {
+        let (index, ordinal) = classes.probes[probe];
+        return Err(Collision {
+            first: classes.first[index],
+            other: ordinal,
+            calls,
+        });
+    }
+    Ok(Rows::Sliced {
+        values: classes.lift(refused, &values),
         calls,
-    )
+    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,541 @@
+{
+  "CheckedMeta.complement_preserves_existence": [
+    "Quot.sound",
+    "propext"
+  ],
+  "CheckedMeta.missing_context_closed": [],
+  "CheckedMeta.mutant_identity_rejected": [
+    "Quot.sound",
+    "propext"
+  ],
+  "CheckedMeta.run_bounded_closed": [],
+  "CheckedMeta.run_sound": [],
+  "CheckedMeta.run_unknown_closed": [],
+  "CheckedMeta.sum_flip": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.closed_run": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.closed_run_on": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_optimum_numeric_bound": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_replay_admitted": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_replay_is_exact": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_transport_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.flatMap_ext": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.isMin_perm": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.minimizers_map": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.minimizers_perm": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.order_is_needed": [],
+  "MetaKernel.ExactTransport.perm_transport_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.preservedAlong_id": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.preservedAlong_prune": [],
+  "MetaKernel.ExactTransport.preserved_along_map": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.recomputed_scores_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.scores_are_needed": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_is_exact": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_is_exact_on": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_serves_every_question": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_serves_every_question_on": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.words_independent": [
+    "propext"
+  ],
+  "MetaKernel.Family.admits_iff_sound_in_family": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.budget_restriction_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.certIn_of_cert": [],
+  "MetaKernel.Family.cert_of_certIn": [
+    "propext"
+  ],
+  "MetaKernel.Family.common_count_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.common_ordered_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.family_count_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.family_filter_comm": [
+    "propext"
+  ],
+  "MetaKernel.Family.family_ordered_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.filter_all": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.filter_is_strict": [
+    "propext"
+  ],
+  "MetaKernel.Family.filter_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.isCommon_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.own_optima_of_the_kept_list_are_not_enough": [],
+  "MetaKernel.Family.restriction_is_not_exact_replay": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_is_not_strict_in_each_model": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_is_strict": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.shape_of_family": [
+    "propext"
+  ],
+  "MetaKernel.Family.shared_budget_is_not_the_per_world_test": [],
+  "MetaKernel.Family.sound_in_family": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.strict_filter_admitted": [
+    "propext"
+  ],
+  "MetaKernel.Family.withinBudget_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.acceptedCountTransportAdmits_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport": [
+    "propext"
+  ],
+  "MetaKernel.Gate.count_over_a_transport_is_refused": [
+    "propext"
+  ],
+  "MetaKernel.Gate.exact_as_zero_gap_bound": [],
+  "MetaKernel.Gate.existenceTransportAdmits_iff": [
+    "propext"
+  ],
+  "MetaKernel.Gate.gate_iff": [
+    "propext"
+  ],
+  "MetaKernel.Gate.gate_sound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.labelAdmits_iff": [
+    "propext"
+  ],
+  "MetaKernel.Gate.label_only_changes_downward": [
+    "propext"
+  ],
+  "MetaKernel.Gate.one_to_one_keeps_scores_sound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.reuseAdmits_iff": [
+    "propext"
+  ],
+  "MetaKernel.Gate.scoredTransport_sound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_decode_scores_alone_do_not_keep_a_bound": [
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_enumerations_preserve_existence": [],
+  "MetaKernel.Gate.two_way_keeps_scores_does_not_keep_all_ties_or_count": [
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_keeps_scores_sound": [],
+  "MetaKernel.Gate.unchecked_evidence_is_refused": [
+    "propext"
+  ],
+  "MetaKernel.Gate.weak_for_all_ties_is_refused": [
+    "propext"
+  ],
+  "MetaKernel.Obstruction.classSafe_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Obstruction.group_obstruction_allowed": [
+    "propext"
+  ],
+  "MetaKernel.Obstruction.no_policy_iff_blocked_group": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Obstruction.observeAll_allowed": [
+    "propext"
+  ],
+  "MetaKernel.Obstruction.policy_exists_iff_no_blocked_group": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Obstruction.run_congr_allowed": [
+    "propext"
+  ],
+  "MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.RegisteredEncoding.reflected_coverage": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.RegisteredEncoding.reflection_keeps_scores": [],
+  "MetaKernel.Reuse.changed_scope_without_recheck_is_unsound": [],
+  "MetaKernel.Reuse.distinguishes_iff_holds": [],
+  "MetaKernel.Reuse.impossibility_does_not_prune_outside_scope": [],
+  "MetaKernel.Reuse.impossibility_prunes_in_scope": [],
+  "MetaKernel.Reuse.legality_alone_is_not_enough": [],
+  "MetaKernel.Reuse.one_counterexample_does_not_reject_a_family": [],
+  "MetaKernel.Reuse.one_witness_does_not_translate_a_class": [],
+  "MetaKernel.Reuse.reuse": [],
+  "MetaKernel.Reuse.reuse_of_footprint": [],
+  "MetaKernel.Reuse.reused_witness_is_nearest": [],
+  "MetaKernel.Reuse.same_verdict_alone_is_not_enough": [],
+  "MetaKernel.Reuse.splice_reuse_is_instance": [],
+  "MetaKernel.Summary.clash_iff": [
+    "propext"
+  ],
+  "MetaKernel.Summary.collision?_complete": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Summary.collision?_sound": [
+    "propext"
+  ],
+  "MetaKernel.Summary.collision_blocks": [],
+  "MetaKernel.Summary.factors_iff_respects": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Summary.finite_admission": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Summary.not_factors_iff_collision": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Summary.table_answers": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Summary.value_cover_misses_joint_dependence": [
+    "propext"
+  ],
+  "MetaKernel.Summary.value_cover_refutes_one_coordinate": [],
+  "MetaKernel.Transport.absence_does_not_transport": [],
+  "MetaKernel.Transport.compose_assoc": [],
+  "MetaKernel.Transport.compose_identity": [],
+  "MetaKernel.Transport.composed_transport": [],
+  "MetaKernel.Transport.count_transport": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.decoder_invalid_iff_counterexample": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.decoder_valid_iff_no_counterexample": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.flip_decoder_valid": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.identity_compose": [],
+  "MetaKernel.Transport.identity_decoder_rejected": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.identity_decoder_valid_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.moveOf_compose_decode": [],
+  "MetaKernel.Transport.mutant_identity_rejected_from_general": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.no_certificate_is_not_a_refutation": [],
+  "MetaKernel.Transport.oneToOne_count": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Transport.positive_transport": [],
+  "MetaKernel.Transport.refutesDecoder_iff": [
+    "propext"
+  ],
+  "MetaKernel.Transport.twoWay_absence": [],
+  "MetaKernel.Transport.twoWay_existence": [],
+  "MetaKernel.Transport.two_way_does_not_keep_the_count": [
+    "propext"
+  ],
+  "MetaKernel.Transport.two_way_does_not_preserve_identity": [
+    "propext"
+  ],
+  "MetaKernel.Transport.unknown_is_not_a_refutation": [],
+  "MetaKernel.admits_iff_sound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.count_criterion_needs_kept_optimum": [
+    "propext"
+  ],
+  "MetaKernel.count_exact_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.e1_not_allTies": [
+    "propext"
+  ],
+  "MetaKernel.e1_not_count": [],
+  "MetaKernel.e1_not_identity": [],
+  "MetaKernel.e1_not_ordered": [],
+  "MetaKernel.e1_shape": [],
+  "MetaKernel.e1_weak": [
+    "propext"
+  ],
+  "MetaKernel.e2_full": [
+    "propext"
+  ],
+  "MetaKernel.e2_not_identity": [],
+  "MetaKernel.e2_not_ordered": [],
+  "MetaKernel.e3_full": [
+    "propext"
+  ],
+  "MetaKernel.e3_not_count": [],
+  "MetaKernel.eq_nil_of_minimizers_eq_nil": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.full_of_replay": [],
+  "MetaKernel.identity_exact_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.isMin_filter_of_kept": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.isMin_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.mem_minimizers": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.minimizers_filter": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.not_sound_of_refuses": [
+    "propext"
+  ],
+  "MetaKernel.ordered_exact_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ordered_of_admits": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.rulebook_tables_exact": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.sound_of_admits": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.strict_allTies": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.strict_filter_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.strict_filter_ordered": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.strict_of_full": [],
+  "MetaKernel.weak_bound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.weak_existence": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.weak_of_any": [
+    "propext"
+  ],
+  "MetaKernel.weak_of_strict": [
+    "propext"
+  ],
+  "MetaKernel.weak_oneOptimum": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaRules.Move.applyExact_standing": [],
+  "MetaRules.Move.applyWithBounds_standing": [],
+  "MetaRules.Move.bounded_does_not_upgrade": [],
+  "MetaRules.Move.frozen_sound": [],
+  "MetaRules.Move.run_exact_only_from_exact": [
+    "propext"
+  ],
+  "MetaRules.bound_is_not_an_answer": [],
+  "Preservation.equality_does_not_keep_every_optimum": [
+    "propext"
+  ],
+  "Preservation.equality_is_valid_for_one": [
+    "propext"
+  ],
+  "Preservation.finite_replay_one_optimum": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.nonempty_list_has_optimum": [
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.preserve_ordered_minimizers": [
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.preserving_ties_exact_criterion": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.recorded_optimum_values_agree": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.retained_optimum_is_valid": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "Preservation.strict_preserves_all_ties": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "QuestionReady.finite_bank_can_succeed": [
+    "propext"
+  ],
+  "QuestionReady.group_obstruction": [
+    "propext"
+  ],
+  "QuestionReady.no_measurement_even_with_both": [],
+  "QuestionReady.observeAll_correct": [
+    "propext"
+  ],
+  "QuestionReady.retain_both_and_measure": [
+    "propext"
+  ],
+  "QuestionReady.retaining_only_left_cannot_work": [
+    "propext"
+  ],
+  "QuestionReady.retaining_only_right_cannot_work": [
+    "propext"
+  ],
+  "QuestionReady.run_returns_saved": [],
+  "QuestionReady.same_observations_same_output": [
+    "propext"
+  ],
+  "WitnessSplice.reuse": []
+}

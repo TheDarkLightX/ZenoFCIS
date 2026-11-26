@@ -407,22 +407,28 @@ pub(super) fn conditions(
         let evaluate = |ordinal| condition_at(&laws, framer, machine, ordinal);
         match Cone::selected(run, loaded, descriptor.laws, &[id], Stage::Transition) {
             Ok(cone) => {
-                let (values, calls) =
-                    slicing::observed_rows(machine, &cone, Truth::Refused, evaluate);
-                let sliced = calls < full_calls;
-                if sliced {
-                    run.sliced(
-                        what,
-                        machine,
-                        authority.identity(),
-                        cone.identity(&[id], &space.sizes()),
-                        full_calls,
-                        calls,
-                    );
-                } else {
-                    run.full(what, "identity-projection", full_calls);
+                match slicing::probed_rows(machine, &cone, Truth::Refused, evaluate) {
+                    Ok(slicing::Rows::Sliced { values, calls }) => {
+                        run.sliced(
+                            what,
+                            machine,
+                            authority.identity(),
+                            cone.identity(&[id], &space.sizes()),
+                            full_calls,
+                            calls,
+                        );
+                        Ok((values, true))
+                    }
+                    Ok(slicing::Rows::Full { values, reason }) => {
+                        run.full(what, reason, full_calls);
+                        Ok((values, false))
+                    }
+                    Err(collision) => {
+                        // The projection is refuted: evaluate every tuple.
+                        run.full_after_collision(what, full_calls, collision.calls);
+                        Ok((parallel(space.tuples(), evaluate), false))
+                    }
                 }
-                Ok((values, sliced))
             }
             Err(reason) => {
                 run.full(what, reason, full_calls);
