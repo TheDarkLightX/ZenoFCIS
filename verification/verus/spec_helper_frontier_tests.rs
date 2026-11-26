@@ -184,6 +184,39 @@ fn reviewer_full_budget_is_available_on_acyclic_shared_child() {
     assert_eq!(case.walk(case.root), Ok((vec![0, 0], Some(case.nodes.len()))));
 }
 
+/// The budget counts popped occurrences, not distinct nodes, so repeated edges
+/// can exceed it on an acyclic graph whose recursive frontier exists.
+#[test]
+fn reviewer_repeated_helper_edge_exceeds_budget_without_cycle() {
+    let mut case = Case::new(rule("Root", vec![rule("_Helper", vec![Tree::Token(3)])]));
+    // The root lists the helper twice.
+    let helper = case.raw(case.root)[0];
+    let token = case.raw(helper)[0];
+    case.edges.push(helper);
+    case.nodes[case.root].children_len += 1;
+    assert!(!case.certified());
+    for node in 0..case.nodes.len() {
+        assert!(case.raw(node).iter().all(|&child| child < node), "every edge points to a lower node: acyclic");
+    }
+    assert_eq!(case.reference(case.root), vec![token, token]);
+    // Entries the walk pops: each child occurrence, and below it each helper's own.
+    fn popped(case: &Case, node: usize) -> usize {
+        case.raw(node)
+            .iter()
+            .map(|&child| {
+                let n = case.nodes[child];
+                let helper = !n.symbol.terminal && case.names[n.symbol.tag as usize].starts_with('_');
+                1 + if helper { popped(case, child) } else { 0 }
+            })
+            .sum()
+    }
+    assert!(popped(&case, case.root) > case.nodes.len(), "two helpers and two terminals against three nodes");
+    assert_eq!(old_lowerer_parts(&case, case.root), Err((case.root, "cyclic derivation scaffolding")));
+    let error = case.walk(case.root).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::CyclicScaffolding);
+    assert_eq!(error.node, case.root);
+}
+
 #[test]
 fn reviewer_direct_preserves_pending_sentinel() {
     let case = Case::new(rule("Root", vec![Tree::Token(3)]));
