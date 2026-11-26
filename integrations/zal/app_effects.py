@@ -123,6 +123,7 @@ def _admit_binding(model, channels, sends, revision, binding_text):
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     binding=json_value(binding_text)
+    app_profile.check_binding(binding,app_profile.EFFECT_BINDING_SCHEMA,'app-effects: ')
     app_profile._object(binding,{'format','model_revision','observations','ui'},'binding')
     need(binding.get('model_revision')==revision,'effect model revision differs')
     need(isinstance(binding['ui'],dict),'ui must be an object')

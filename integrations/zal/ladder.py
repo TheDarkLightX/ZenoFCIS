@@ -24,6 +24,14 @@ from string import Formatter
 import sys
 from types import MappingProxyType
 
+try:
+    import input_schema as S
+except ModuleNotFoundError:  # Isolated mode (python -I ladder.py) leaves the script's directory off sys.path.
+    from importlib.util import module_from_spec, spec_from_file_location
+    _spec = spec_from_file_location('input_schema', Path(__file__).resolve().with_name('input_schema.py'))
+    S = sys.modules.setdefault('input_schema', module_from_spec(_spec))
+    _spec.loader.exec_module(S)
+
 PROFILE = 'zal/ladder/0'
 TEMPORAL_PROFILE = 'zal/ladder-temporal/1'
 TEMPORAL_THEORY = 'ordered-events-over-integers/1'
@@ -276,7 +284,7 @@ class Context:
 
     @classmethod
     def from_data(cls, data):
-        data = freeze(data)
+        data = freeze(check_context(data))
         theory_info(data)
         expected_profile = TEMPORAL_PROFILE if data['theory'] == TEMPORAL_THEORY else PROFILE
         if 'profile' in data and data['profile'] != expected_profile:
@@ -568,11 +576,75 @@ def _number_hooks():
     return {"parse_int": parse_int, "parse_float": parse_float, "parse_constant": parse_constant}
 
 
+# Measured walker limit for the free-form fields of a ladder context, a definition's or symbol's `choice`, which
+# admit_choice inspects and names, and `theory`, which theory_info names: the largest document depth at which every route that loads a context (ladder.py
+# render, lower, parse --context, same and find, and relational_profile lower) finishes without RecursionError.
+# Measured by work/calibrate_walkers.py ladder on ead1d6b6, CPython 3.12.3 (recursion limit 1000), x86_64 Linux,
+# 2026-11-26; test_input_schema_calibration rechecks it.
+WALKER_DEPTH = 992
+_TEXT, _INT, _BOOL = S.STRING, S.INTEGER, S.BOOLEAN
+_VALUE = {'any_of': [_INT, _TEXT]}
+_CELL = {'any_of': [_BOOL, _INT, _TEXT]}
+_CHOICE = {'type': 'json', 'max_depth': WALKER_DEPTH}
+# The ladder context and theory file (zal/ladder-context profiles), from the shipped contexts in examples/, the
+# writers in ladder_tools and relational_profile, and docs/zal/LADDER.md. Context.from_data and the theory checks
+# decide every value; the schema fixes the keys and their JSON types, so the format's depth is the schema's own
+# apart from `choice` and `theory`.
+CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
+    'theory': _CHOICE,  # theory_info names every missing or non-string theory as unsupported-theory.
+    'id': _TEXT, 'profile': _TEXT, 'kind': _TEXT, 'scope': _TEXT, 'formula': _TEXT,
+    'authority': S.obj({}, {'status': _TEXT, 'source': _TEXT}),
+    'domains': S.mapping(S.obj({}, {'member': _TEXT, 'plural': _TEXT, 'noun': _TEXT, 'article': _TEXT,
+                                    'definition': _TEXT, 'values': S.array(_VALUE), 'integer': _BOOL,
+                                    'trace': _BOOL})),
+    'symbols': S.mapping(S.obj({}, {
+        'args': S.array(_TEXT), 'arity': _INT, 'kind': _TEXT, 'clause': _TEXT, 'noun': _TEXT, 'article': _TEXT,
+        'definition': _TEXT, 'observation': _TEXT, 'version': _TEXT, 'state': _BOOL, 'choice': _CHOICE,
+        'native': S.array(S.obj({}, {'before': _TEXT, 'after': _TEXT, 'args': S.array(_TEXT)}))})),
+    'definitions': S.array(S.obj({}, {
+        'name': _TEXT, 'body': _TEXT, 'clause': _TEXT, 'noun': _TEXT, 'article': _TEXT, 'version': _TEXT,
+        'params': S.array(S.obj({}, {'name': _TEXT, 'domain': _TEXT})), 'choice': _CHOICE})),
+    'fixtures': S.array(S.obj({}, {
+        'id': _TEXT, 'note': _TEXT, 'expected': _BOOL, 'domains': S.mapping(S.array(_VALUE)),
+        'symbols': S.mapping(S.obj({}, {'rows': S.array({'type': 'tuple', 'items': [S.array(_VALUE), _CELL]}),
+                                        'default': _CELL})),
+        'events': S.array(S.array(_INT)), 'paths': S.array(_TEXT)})),
+    'readings': S.array(S.obj({}, {'mode': _TEXT, 'version': _TEXT, 'body': _TEXT, 'plain': _TEXT,
+                                   'intuitive': _TEXT, 'question': _TEXT, 'horizon': _INT})),
+    'trace': S.obj({}, {key: _TEXT for key in (
+        'mode', 'domain', 'source_revision', 'event_schema', 'order', 'projection', 'model', 'environment',
+        'initialization', 'transitions', 'continuity', 'arithmetic', 'evidence')} | {'horizon': S.nullable(_INT)}),
+    'native_schema': S.obj({}, {'state': _INT, 'fields': S.array(S.obj({}, {'id': _INT, 'kind': _TEXT}))}),
+    'contract_source': S.obj({}, {'path': _TEXT, 'sha256': _TEXT, 'law': _INT, 'name': _TEXT, 'when': _TEXT,
+                                  'body': _TEXT}),
+    'assumptions': S.mapping(_TEXT),
+    # The refund recovery question (refund_context): its bound, observer, actions and source binding.
+    'bound': _INT, 'observer': _TEXT, 'allowed_actions': S.array(_TEXT), 'source_sha256': _TEXT,
+    'checker_route': _TEXT,
+}))
+
+
+def check_context(data):
+    """Check context or theory data against CONTEXT_SCHEMA before freezing or reading it."""
+    return S.validate(data, CONTEXT_SCHEMA, _refuse_context)
+
+
+class ShapeRefusal(Refusal):
+    """A context outside CONTEXT_SCHEMA: the shape class, which a caller that names shape errors may wrap."""
+
+
+def _refuse_context(message):
+    if message == S.NESTS_TOO_DEEPLY:
+        raise Refusal('context: ' + message)
+    raise ShapeRefusal('context: ' + message)
+
+
 def _file_json(path):
     try:
-        return json.loads(Path(path).read_text(), **_number_hooks())
-    except RecursionError as error:
-        raise Refusal('context: JSON nests too deeply') from error
+        text = Path(path).read_text()
+    except UnicodeDecodeError as error:
+        raise Refusal('context: file is not UTF-8') from error
+    return S.decode(text, CONTEXT_SCHEMA, _refuse_context, **_number_hooks())
 
 
 def load(path):

@@ -15,6 +15,7 @@ from pathlib import Path
 import behavior2
 import model_work
 import factory
+import input_schema as S
 import json_numbers
 from finite_resources import LEGACY, parser_policy
 
@@ -26,6 +27,37 @@ MAX_BINDING_BYTES = 65536
 def _need(test, message):
     if not test:
         raise behavior2.Refusal("app-binding: " + message)
+
+
+# The app binding (zal/app-binding/1), from _validate_binding's exact key sets; that function and the effects
+# profile's channel checks decide every value against the model. The format is not recursive, so its depth is the
+# schema's own. The effects profile adds ui.channels.
+_LABEL_UNIT = S.obj({"label": S.STRING, "unit": S.STRING})
+_UI = {"title": S.STRING, "action": _LABEL_UNIT, "control": _LABEL_UNIT, "variables": S.mapping(_LABEL_UNIT),
+       "states": S.mapping(S.STRING), "events": S.mapping(S.obj({"label": S.STRING, "consequential": S.BOOLEAN})),
+       "reasons": S.mapping(S.STRING)}
+_PRESENTATION = {"presentation": S.obj({"format": S.STRING, "commands": S.STRING})}
+_OBSERVATION = S.obj({key: S.STRING for key in ("name", "kind", "source", "role", "label", "unit")})
+
+
+def _binding_schema(ui):
+    return S.check_schema(S.obj({"format": S.STRING, "model_revision": S.STRING, "observations": S.array(_OBSERVATION),
+                                 "ui": S.obj(_UI, ui)}))
+
+
+BINDING_SCHEMA = _binding_schema(_PRESENTATION)
+EFFECT_BINDING_SCHEMA = _binding_schema({**_PRESENTATION, "channels": S.mapping(
+    S.obj({"label": S.STRING, "fields": S.mapping(_LABEL_UNIT)}))})
+
+
+def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: "):
+    """Check a decoded binding against its schema before any field validation reads it."""
+    def refuse(message):
+        path, _, problem = message.partition(": ")
+        if problem.startswith("expected string"):  # The field validators' own wording for a text field.
+            message = path.removeprefix("$.") + " must be visible text"
+        raise behavior2.Refusal(prefix + message)
+    return S.validate(binding, schema, refuse)
 
 
 def _object(value, keys, where):
@@ -84,6 +116,7 @@ def _parse_binding(model, text):
         raise
     except (ValueError, RecursionError, UnicodeError) as error:
         raise behavior2.Refusal("app-binding: invalid JSON") from error
+    check_binding(binding)
     return binding, _validate_binding(model, binding), raw
 
 

@@ -40,6 +40,7 @@ import sys
 import tempfile
 
 from behavior import Refusal
+import input_schema as S
 import json_numbers
 import report_numbers as N
 import loop_doors as doors
@@ -78,13 +79,45 @@ def _zeno_lines(text: str):
             yield line.rstrip(";").strip()
 
 
+# The contract rules file (v2/policy.json) as coverage, lift and the loop read it. The key sets are the native
+# reader's allowlists (crates/zeno-fcis-contract/src/internals/rules.rs FILE_KEYS, CLOCK_KEYS, ROOT_KEYS,
+# CASE_KEYS, DELIVERY_KEYS, ADOPTION_KEYS, EVOLUTION_KEYS, SHORTCUT_KEYS and the delivery-law keys); the native
+# reader remains the authority on each value. Expressions are strings, so the format is not recursive and its depth
+# is the schema's own.
+_ID = {"type": "string", "pattern": "[0-9]+"}
+_SCALAR = {"any_of": [S.BOOLEAN, S.INTEGER, S.STRING]}
+_DELIVERY = S.obj({"ordinal": S.INTEGER, "channel": S.INTEGER, "destination": S.STRING,
+                   "payload": S.mapping({"any_of": [S.INTEGER, S.STRING]}, keys=_ID), "idempotency_ordinal": S.INTEGER})
+_CASE = S.obj({"when": {"any_of": [S.BOOLEAN, S.STRING]}, "class": S.STRING},
+              {"reason": S.nullable(S.INTEGER), "post": S.mapping(_SCALAR), "outbox": S.array(_DELIVERY),
+               "rule": S.STRING})
+_OBSERVATION = S.obj({"channel": S.INTEGER}, {"field": S.INTEGER, "destination": S.STRING})
+POLICY_SCHEMA = S.check_schema(S.obj(
+    {"schema": S.STRING, "template": S.STRING, "roots": S.obj({"state": S.INTEGER, "command": S.INTEGER,
+                                                               "context": S.INTEGER}),
+     "cases": S.array(_CASE), "genesis": S.mapping(_SCALAR)},
+    {"leaf_bindings": S.mapping(S.array({"any_of": [S.INTEGER, S.STRING]}), keys=_ID),
+     "variables": S.mapping(S.STRING), "law_kinds": S.mapping(S.STRING, keys=_ID),
+     "delivery_laws": S.mapping(S.obj({"max_deliveries": S.INTEGER, "observations": S.mapping(_OBSERVATION)}),
+                                keys=_ID),
+     "framework_failure_law": S.INTEGER, "framework_reject_law": S.INTEGER,
+     "adoptions": S.array(S.obj({"candidate_sha256": S.STRING, "receipt_sha256": S.STRING, "usage": S.STRING,
+                                 "superseded_policy_sha256": S.STRING})),
+     "evolutions": S.array(S.obj({"superseded_policy_sha256": S.STRING},
+                                 {"review_sha256": S.STRING, "kind": S.STRING, "migration_sha256": S.STRING,
+                                  "shortcuts": S.array(S.obj({"from_version": S.INTEGER, "sha256": S.STRING}))})),
+     "clock": S.obj({"field": S.INTEGER, "unit": S.STRING, "epoch": S.STRING}, {"after_max": S.STRING}),
+     "idempotency": S.STRING, "original_domain": S.STRING}))
+
+
+def contract_policy(text, error_type=Refusal, prefix="v2/policy.json: "):
+    """Decode and check a contract rules file with the Rust reader's i128-only numeric policy."""
+    return S.decode(text, POLICY_SCHEMA, S.raising(error_type, prefix),
+                    **json_numbers.integer_only(json_numbers.raising(error_type, prefix), json_numbers.I128))
+
+
 def _contract_policy(text):
-    # Match the Rust contract reader's i128-only numeric policy.
-    try:
-        return json.loads(text, **json_numbers.integer_only(
-            json_numbers.raising(Refusal, "v2/policy.json: "), json_numbers.I128))
-    except RecursionError as error:
-        raise Refusal("v2/policy.json: JSON nests too deeply") from error
+    return contract_policy(text)
 
 
 def fields_of(contract: Path) -> dict:

@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import input_schema as S
 import model_work
 from behavior import Refusal
 from finite_resources import parser_policy
@@ -323,6 +324,28 @@ def _admit_model(path, project):
     return model
 
 
+# A --idioms file: zeno-fcis/design-idiom-instance/1 entries; _proposals checks each value.
+IDIOMS_SCHEMA = S.check_schema(S.array(S.obj({key: S.STRING for key in ("schema", "idiom", "law", "dimension",
+                                                                      "source")})))
+
+
+def _refuse(prefix):
+    """Refuse a coverage input as malformed (exit 65), keeping the decoder's recursion-limit wording."""
+    def refuse(message):
+        if message == S.NESTS_TOO_DEEPLY:
+            message = "JSON exceeds the decoder's recursion limit"
+        raise ValueError(prefix + message)
+    return refuse
+
+
+def read_policy(text):
+    """The contract rules file as coverage reads it, checked against the loop's policy schema."""
+    from loop_workspace import POLICY_SCHEMA
+
+    return S.decode(text, POLICY_SCHEMA, _refuse("v2/policy.json: "), **json_numbers.integer_only(
+        json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
+
+
 def proposals(path, zal_path, project, allocate, *, idioms=False):
     """Admit the model and load one proposal file."""
     if path is None:
@@ -335,7 +358,8 @@ def _proposals(path, model, allocate, *, idioms=False):
     if path is None:
         return []
     if idioms:
-        instances = json.loads(read_text(path), **json_numbers.hooks(json_numbers.raising(ValueError, "idioms: ")))
+        instances = S.decode(read_text(path), IDIOMS_SCHEMA, _refuse("idioms: "),
+                             **json_numbers.hooks(json_numbers.raising(ValueError, "idioms: ")))
         if not isinstance(instances, list) or len(instances) > MAX_PROPOSALS:
             raise ValueError("--idioms requires a JSON list of at most 128 instances")
         for row in instances:
@@ -484,9 +508,7 @@ def run(options):
         snapshot_dir = Path(scratch) / "subject"
         _snapshot_subject(contract, snapshot_dir)
         project = read_text(snapshot_dir / "project.zeno")
-        policy = json.loads(read_text(snapshot_dir / "v2/policy.json"),
-                            **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "),
-                                                       json_numbers.I128))
+        policy = read_policy(read_text(snapshot_dir / "v2/policy.json"))
         model = _admit_model(options.zal, project)
         allocate = _law_id_allocator(project)
         supplied = _proposals(options.proposals, model, allocate)

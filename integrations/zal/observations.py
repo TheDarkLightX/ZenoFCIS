@@ -10,6 +10,7 @@ import behavior
 import behavior2
 import observation_game
 import relational_observation
+import input_schema as S
 import json_numbers
 import model_work
 from finite_resources import LEGACY, ResourcePolicy, parser_policy
@@ -87,9 +88,15 @@ def identities(*, resource_policy=None):
     return sources
 
 
+# The two observation profile formats; each is written once beside its parser.
+PROFILE_SCHEMAS = {"game": observation_game.PROFILE_SCHEMA, "relational": relational_observation.PROFILE_SCHEMA}
+
+
 @model_work.bounded
 def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
     value = decode(profile_bytes)
+    need(mode in PROFILE_SCHEMAS, "observation mode")
+    S.validate(value, PROFILE_SCHEMAS[mode], S.raising(ValueError, "observation profile: "))
     if mode == "game":
         if value.get('schema') == observation_game.SCHEMA_2:
             need(type(resource_policy) is ResourcePolicy and value['resource_policy'] == resource_policy.wire(),

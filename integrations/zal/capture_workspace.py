@@ -12,6 +12,7 @@ import secrets
 import tempfile
 
 from behavior import Refusal
+import input_schema as S
 import report_numbers as N
 from shared import SharedWorkspace
 import loop_doors as D
@@ -20,6 +21,21 @@ from capture_language import LEGEND
 
 SCHEMA = "zal/capture-workspace/1"
 MAX_BYTES = 2 << 20
+MAX_EVENTS = 512  # The transcript bound append() and load() already enforce.
+# The capture workspace this module writes: the native capture packet's ABI (transform.rs domains_json, plus the
+# table's tuple count and enumeration order) and the hash-chained transcript of append(). The ABI is not recursive,
+# so the format's depth is the schema's own.
+_DOMAIN = S.obj({"kind": S.STRING}, {"min": S.STRING, "max": S.STRING})
+WORKSPACE_SCHEMA = S.check_schema(S.obj({
+    "schema": S.enum(SCHEMA), "session": S.STRING, "tag": S.STRING, "revision": S.STRING,
+    "abi": S.obj({"inputs": S.array(_DOMAIN), "outputs": S.array(_DOMAIN)}, {"tuples": S.INTEGER, "order": S.STRING}),
+    "events": S.array(S.obj({"seq": S.INTEGER, "author": S.STRING, "symbolic": S.STRING, "english": S.STRING,
+                             "prev": S.nullable(S.STRING), "hash": S.STRING}))}))
+
+
+def _refuse_workspace(message):
+    # The capture terminal prints reason codes only, so the schema's detail stays inside the code's class.
+    raise Refusal("capture-workspace-json-too-deep" if message == S.NESTS_TOO_DEEPLY else "capture-workspace-format")
 
 
 def context(abi, tag, revision):
@@ -39,12 +55,11 @@ class CaptureWorkspace:
         if self.path.is_symlink() or not self.path.is_file() or self.path.stat().st_size > MAX_BYTES:
             raise Refusal("capture-workspace-unreadable")
         try:
-            saved = json.loads(self.path.read_text(encoding="ascii"))
-        except RecursionError as error:
-            raise Refusal("capture-workspace-json-too-deep") from error
-        if saved.get("schema") != SCHEMA or set(saved) != {"schema", "session", "tag", "revision", "abi", "events"}:
-            raise Refusal("capture-workspace-format")
-        if len(saved["events"]) > 512:
+            text = self.path.read_text(encoding="ascii")
+        except UnicodeDecodeError as error:
+            raise Refusal("capture-workspace-format") from error
+        saved = S.decode(text, WORKSPACE_SCHEMA, _refuse_workspace)
+        if len(saved["events"]) > MAX_EVENTS:
             raise Refusal("capture-transcript-bound")
         prev = None
         for i, event in enumerate(saved["events"]):
@@ -120,7 +135,7 @@ class CaptureWorkspace:
             saved = self.load()
             ctx = self.ctx(saved)
             doc = Z.parse(source, ctx)
-            if len(saved["events"]) + 19 > 512:
+            if len(saved["events"]) + 19 > MAX_EVENTS:
                 raise Refusal("capture-transcript-bound")
             if doc.author != "model" or not doc.acts or any(a.kind != "capture" for a in doc.acts):
                 raise Refusal("capture-model-channel-proposals-only")

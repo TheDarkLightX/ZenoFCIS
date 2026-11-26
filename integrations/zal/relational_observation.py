@@ -17,6 +17,7 @@ from pathlib import Path
 import sys
 
 import behavior2 as b
+import input_schema as S
 import json_numbers
 
 
@@ -73,7 +74,16 @@ def _names(values, allowed, label):
     return tuple(values)
 
 
+# The relational observation profile (zal/relational-observation/1), from parse_profile below, which checks every
+# value against the model. The format is not recursive, so its depth is the schema's own.
+_NAMES = S.array(S.STRING)
+PROFILE_SCHEMA = S.check_schema(S.obj(
+    {"schema": S.STRING, "model_revision": S.STRING, "initial_secret_values": S.mapping(S.array(S.INTEGER)),
+     "public_context": _NAMES, "secret_context": _NAMES, "observe": S.obj({"variables": _NAMES, "control": S.BOOLEAN})}))
+
+
 def parse_profile(value, model):
+    S.validate(value, PROFILE_SCHEMA, S.raising(b.Refusal, "relational profile: "))
     """Admit a complete, immutable observer and coupling; never infer a hidden field."""
     need(type(model) is b.Machine and getattr(model, "profile", b.PROFILE) == b.PROFILE,
          "ZAL v2 machine required")

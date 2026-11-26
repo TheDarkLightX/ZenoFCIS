@@ -21,6 +21,7 @@ import behavior2
 import model_work
 from factory import ObligationRefusal, lower, qualify, write_new
 from finite_resources import LEGACY_PARSER, limited_parser_policy, parser_caps
+import input_schema
 import json_numbers
 from symmetry2 import MAX_GENERATORS
 from workflow import checker_identity
@@ -40,12 +41,17 @@ def verdict_exit(result):
     return 0
 
 
-def user_json(text):
-    """A user-supplied JSON argument; every number keeps its exact value or refuses by name."""
+def user_json(text, schema=None):
+    """A user-supplied JSON argument; every number keeps its exact value or refuses by name.
+
+    With a schema (the --trace file), the whole document is checked against it before any other code reads it."""
     try:
-        return json.loads(text, **json_numbers.hooks(json_numbers.raising(behavior.Refusal, "input: ")))
+        value = json.loads(text, **json_numbers.hooks(json_numbers.raising(behavior.Refusal, "input: ")))
     except RecursionError as error:
         raise behavior.Refusal("input: JSON nests too deeply") from error
+    if schema is not None:
+        input_schema.validate(value, schema, input_schema.raising(behavior.Refusal, "input: "))
+    return value
 
 
 def ladder_json_refusal(source, path):
@@ -60,7 +66,8 @@ def ladder_json_refusal(source, path):
         return None
     if not isinstance(data, dict):
         return None
-    from ladder import PROFILE as LADDER_PROFILE, REGISTRY as LADDER_REGISTRY, TEMPORAL_PROFILE, TEMPORAL_THEORY
+    from ladder import CONTEXT_SCHEMA, PROFILE as LADDER_PROFILE, REGISTRY as LADDER_REGISTRY, TEMPORAL_PROFILE, \
+        TEMPORAL_THEORY
 
     schema = data.get("profile")
     theory = data.get("theory")
@@ -70,6 +77,8 @@ def ladder_json_refusal(source, path):
         return None
     if schema not in {LADDER_PROFILE, TEMPORAL_PROFILE}:
         return None
+    # A file that names a ladder profile is a ladder context: check the whole document before naming its tool.
+    input_schema.validate(data, CONTEXT_SCHEMA, input_schema.raising(behavior.Refusal, "Source JSON: "))
     command = "python3 -I integrations/zal/ladder.py render " + shlex.quote(str(path))
     return {
         "status": "refused",
@@ -359,7 +368,8 @@ def dispatch(options):
             elif options.command == "story":
                 import explain
                 if options.trace:
-                    result = explain.narrate_trace(model, user_json(options.trace.read_text(encoding="ascii")), checker_identity())
+                    result = explain.narrate_trace(model, user_json(options.trace.read_text(encoding="ascii"),
+                                                                    behavior.TRACE_SCHEMA), checker_identity())
                 else:
                     result = explain.narrate_check(model, profile.check(model, checker_identity()), checker_identity())
             elif options.command in {"why-not", "what-if"}:
