@@ -45,7 +45,8 @@ ROUND_SEVEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-7-feedback-byt
 ROUND_EIGHT_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-8-feedback-bytes.json'
 ROUND_NINE_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-9-feedback-bytes.json'
 ROUND_TEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-10-feedback-bytes.json'
-BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-11-feedback-bytes.json'
+ROUND_ELEVEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-11-feedback-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-14-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
@@ -547,6 +548,7 @@ class IdentityMappingTests(unittest.TestCase):
         self.assertEqual(golden['previous_round_eight_golden_sha256'], sha(ROUND_EIGHT_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['previous_round_nine_golden_sha256'], sha(ROUND_NINE_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['previous_round_ten_golden_sha256'], sha(ROUND_TEN_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_eleven_golden_sha256'], sha(ROUND_ELEVEN_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['cases'].keys(), historical['cases'].keys())
         with tempfile.TemporaryDirectory() as tmp:
             split = Path(tmp) / 'one.json'
