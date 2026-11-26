@@ -38,7 +38,10 @@ class CaptureWorkspace:
     def load(self):
         if self.path.is_symlink() or not self.path.is_file() or self.path.stat().st_size > MAX_BYTES:
             raise Refusal("capture-workspace-unreadable")
-        saved = json.loads(self.path.read_text(encoding="ascii"))
+        try:
+            saved = json.loads(self.path.read_text(encoding="ascii"))
+        except RecursionError as error:
+            raise Refusal("capture-workspace-json-too-deep") from error
         if saved.get("schema") != SCHEMA or set(saved) != {"schema", "session", "tag", "revision", "abi", "events"}:
             raise Refusal("capture-workspace-format")
         if len(saved["events"]) > 512:

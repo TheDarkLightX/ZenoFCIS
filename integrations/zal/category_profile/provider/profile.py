@@ -193,12 +193,18 @@ def verify(receipt, runtime):
 def main():
     if len(sys.argv) != 4 or sys.argv[1] not in ('run', 'verify'):
         raise SystemExit('usage: main.py run|verify RUNTIME INPUT.json')
-    raw = read(Path(sys.argv[3]), MAX_OUTPUT)
-    if sys.argv[1] == 'verify':
-        result = {'schema': 'zal/lens-category-verification/1', 'matches_recomputation': verify(json.loads(raw), sys.argv[2]), 'authority': 'none'}
-    else:
-        result = execute(raw, sys.argv[2])
+    try:
+        raw = read(Path(sys.argv[3]), MAX_OUTPUT)
+        if sys.argv[1] == 'verify':
+            receipt = json.loads(raw)
+            result = {'schema': 'zal/lens-category-verification/1',
+                      'matches_recomputation': verify(receipt, sys.argv[2]), 'authority': 'none'}
+        else:
+            result = execute(raw, sys.argv[2])
+    except (OSError, ValueError, RecursionError) as error:
+        result = {'status': 'Invalid', 'message': str(error), 'authority': 'none'}
     print(json.dumps(result, sort_keys=True, ensure_ascii=True, allow_nan=False))
+    return 2 if result.get('status') in {'Invalid', 'UNKNOWN', 'Error'} else 0
 
 
 if __name__ == '__main__':

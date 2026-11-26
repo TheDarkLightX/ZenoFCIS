@@ -84,6 +84,10 @@ def _parse_binding(model, text):
         raise
     except (ValueError, RecursionError, UnicodeError) as error:
         raise behavior2.Refusal("app-binding: invalid JSON") from error
+    return binding, _validate_binding(model, binding), raw
+
+
+def _validate_binding(model, binding):
     _object(binding, {"format", "model_revision", "observations", "ui"}, "binding")
     _need(binding["format"] == FORMAT, "unsupported binding format")
     _need(type(binding["model_revision"]) is str and binding["model_revision"] == model.revision,
@@ -130,7 +134,7 @@ def _parse_binding(model, text):
     reasons = sorted({model.default, *[rule.reason for rule in model.rules if rule.reason]})
     for name in reasons:
         _text(_keyed(ui["reasons"], reasons, "ui.reasons")[name], "reason " + name)
-    return binding, entries, raw
+    return entries
 
 
 def _grouped_requirements(mapping):

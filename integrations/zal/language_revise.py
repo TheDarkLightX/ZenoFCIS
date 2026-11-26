@@ -22,7 +22,7 @@ from language_offer import claim_argument
 from language_verdict.cli import POSITIVE, VERDICT_SCHEMA
 from language_verdict.grammar import IssuedGrammar
 from language_verdict.issue import load_issue
-from language_verdict.wire import (Interrupted, JSON_DEPTH, Refusal, Stopped, agree, canonical,
+from language_verdict.wire import (Interrupted, JSON_DEPTH, JSONDepthRefusal, Refusal, Stopped, agree, canonical,
                                    digest, require)
 from problem_language import PROFILE, identifier
 
@@ -482,6 +482,15 @@ def submit(session, state, context, revision, attempt, raw):
         require(pending == reservation, "retry the reserved request", "incomplete")
     else:
         require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
+    invalid = None
+    try:
+        model = decode(raw)
+    except Refusal as error:
+        # A depth refusal on a fresh request needs no reservation or published
+        # bytes. An older pending reservation must still be eligible to finish.
+        if pending is None and isinstance(error, JSONDepthRefusal):
+            raise
+        invalid = error
     prior_feedback = current_feedback(context, state, session)
     packet_state = state if pending is None else {**state, "remaining": state["remaining"] + 1}
     packet_hash = key(packet(context, packet_state, session, checked_feedback=prior_feedback))
@@ -503,10 +512,8 @@ def submit(session, state, context, revision, attempt, raw):
              "artifacts": [f"blobs/{payload}"], "phase": "admission"}
     mode = context["arms"]["feedback"]
     directory = session / "runs" / attempt
-    try:
-        model = decode(raw)
-    except Refusal as error:
-        run, answers = store_outcome(context["tasks"], directory, [], error)
+    if invalid is not None:
+        run, answers = store_outcome(context["tasks"], directory, [], invalid)
         atomic_bytes(directory / "language.json", raw)
     else:
         lang_key = digest(canonical(model))

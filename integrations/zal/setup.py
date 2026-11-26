@@ -197,7 +197,7 @@ def main():
         harnesses = ["codex", "claude"] if options.harness == "both" else [options.harness]
         print(json.dumps(configure(options.project, harnesses, model=options.model, apply=options.apply), indent=2))
         return 0
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, RecursionError) as error:
         print(json.dumps({"status": "refused", "diagnostic": str(error), "authority": "none"}), file=sys.stderr)
         return 2
 

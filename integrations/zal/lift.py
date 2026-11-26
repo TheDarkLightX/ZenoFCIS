@@ -184,7 +184,11 @@ def regenerate(model, raw, mapping):
         cases.append({'rule': rule.id, 'when': formula(rule.guard), 'class': 'Accept' if rule.target else 'Reject',
                       'reason': None if rule.target else mapping['reason_ids'][rule.reason], 'post': post, 'outbox': []})
     cases.append({'when': 'true', 'class': 'Reject', 'reason': mapping['reason_ids'][model.default], 'post': {}, 'outbox': []})
-    policy = json.loads(raw['v2/policy.json'], **json_numbers.integer_only(json_numbers.raising(Refusal, 'lift policy: '), json_numbers.I128))
+    try:
+        policy = json.loads(raw['v2/policy.json'], **json_numbers.integer_only(
+            json_numbers.raising(Refusal, 'lift policy: '), json_numbers.I128))
+    except RecursionError as error:
+        raise Refusal('lift policy: JSON nests too deeply') from error
     policy['cases'] = cases
     policy['variables'] = {}
     policy['genesis'] = {state_fields[v.name]: v.initial for v in model.variables}

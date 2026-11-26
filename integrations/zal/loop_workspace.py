@@ -78,6 +78,15 @@ def _zeno_lines(text: str):
             yield line.rstrip(";").strip()
 
 
+def _contract_policy(text):
+    # Match the Rust contract reader's i128-only numeric policy.
+    try:
+        return json.loads(text, **json_numbers.integer_only(
+            json_numbers.raising(Refusal, "v2/policy.json: "), json_numbers.I128))
+    except RecursionError as error:
+        raise Refusal("v2/policy.json: JSON nests too deeply") from error
+
+
 def fields_of(contract: Path) -> dict:
     """Names, kinds, ranges, variants, reasons and laws from ``project.zeno`` and ``v2/policy.json``.
 
@@ -85,8 +94,7 @@ def fields_of(contract: Path) -> dict:
     (a root without fields is one input named after the root)."""
     zeno = (contract / "project.zeno").read_text(encoding="ascii")
     policy_text = (contract / "v2" / "policy.json").read_text(encoding="ascii")
-    # Contract policy JSON: integers within i128 only, as the Rust contract reader admits.
-    policy = json.loads(policy_text, **json_numbers.integer_only(json_numbers.raising(Refusal, "v2/policy.json: "), json_numbers.I128))
+    policy = _contract_policy(policy_text)
     types, fields, variants, reasons, laws = {}, [], {}, {}, []
     for line in _zeno_lines(zeno):
         parts = line.split()
@@ -300,7 +308,10 @@ class LoopWorkspace:
             raise Refusal("No loop workspace here; run terminal.py loop init first")
         if self.path.stat().st_size > MAX_BYTES:
             raise Refusal("Loop workspace exceeds its size bound")
-        saved = json.loads(self.path.read_text(encoding="ascii"))
+        try:
+            saved = json.loads(self.path.read_text(encoding="ascii"))
+        except RecursionError as error:
+            raise Refusal("Loop workspace JSON nests too deeply") from error
         if not isinstance(saved, dict) or set(saved) != {"schema", "loop"} or saved["schema"] != SCHEMA:
             raise Refusal("Unknown loop workspace format")
         state = saved["loop"]
@@ -366,9 +377,9 @@ class LoopWorkspace:
                     raise Refusal("give exactly one of specification, contract or family")
                 return versions.initialize(self, specification, version_limits or {})
             cli = doors.resolve_cli(self.cli_given)
-            self.data.mkdir(parents=True)
             family_block = None
             if family:
+                self.data.mkdir(parents=True)
                 params = parameters if parameters is not None else doors.family_instances(family)
                 manifest = doors.generate_family(cli, family, self.data / "family",
                                                  lambda contract: vocabulary(fields_of(contract)), params, fit=fit)
@@ -777,11 +788,16 @@ class LoopWorkspace:
     def _bind_subject(self, source: Path) -> Path:
         """A read-only copy of the contract's ``project.zeno`` and ``v2/policy.json`` in the workspace: the
         revision, the original program and every routed judge read these bytes."""
-        copy = self.data / "subject"
+        files = {}
         for name in SUBJECT_FILES:
-            data = (source / name).read_bytes()
+            with (source / name).open("rb") as stream:
+                data = stream.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 raise Refusal(f"The contract's {name} exceeds the workspace's size bound")
+            files[name] = data
+        _contract_policy(files["v2/policy.json"].decode("ascii"))
+        copy = self.data / "subject"
+        for name, data in files.items():
             target = copy / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -1638,6 +1654,9 @@ def terminal(argv: list) -> int:
                       if getattr(options, k) is not None}
             if limits and options.specification is None:
                 raise Refusal("version-space budgets need --specification")
+            if options.import_negatives:
+                from negative_memory import source_workspace
+                source_workspace(options.import_negatives)
             view = workspace.init(contract=options.contract, family=options.family,
                                   specification=options.specification, version_limits=limits)
             imported = workspace.import_negatives(options.import_negatives) if options.import_negatives else None
@@ -1673,7 +1692,7 @@ def terminal(argv: list) -> int:
         else:
             _print(workspace.say(options.statement))
         return 0
-    except (ValueError, OSError, KeyError) as error:
+    except (ValueError, OSError, KeyError, RecursionError) as error:
         print(json.dumps({"status": "refused", "diagnostic": str(error)[:2000], "authority": "none"}), file=sys.stderr)
         return 2
 

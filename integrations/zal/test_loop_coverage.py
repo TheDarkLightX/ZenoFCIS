@@ -23,6 +23,44 @@ ROOT = HERE.parents[1]
 
 
 class CoverageBinaryTests(unittest.TestCase):
+    def test_nested_coverage_input_refusals(self):
+        source = HERE / 'examples/order2.zal'
+        # The review's 60 KB decoder case fits the coverage input allowance.
+        depth = 30_000
+        nested = '[' * depth + ']' * depth
+        self.assertLess(len(nested), coverage.MAX_FILE)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            contract = work / 'contract'
+            factory.write_new(factory.lower(behavior2.parse(source.read_text())), contract)
+            policy = contract / 'v2/policy.json'
+            original_policy = policy.read_text()
+            supplied = work / 'supplied'
+            supplied.write_text(nested, encoding='ascii')
+            for argument in ('--idioms', '--proposals', 'v2/policy.json'):
+                with self.subTest(argument=argument):
+                    out = work / 'out'
+                    extra = [argument, str(supplied)]
+                    if argument == 'v2/policy.json':
+                        policy.write_text(nested, encoding='ascii')
+                        extra = []
+                    # Refusal precedes any native invocation. Use an executable path
+                    # even on hosts without the coverage judge.
+                    result = subprocess.run(
+                        [sys.executable, '-B', HERE / 'run.py', 'coverage', contract,
+                         '--zal', source, '--out', out, *extra], cwd=ROOT,
+                        capture_output=True, text=True,
+                        env={**os.environ, 'ZENO_FCIS_BIN': sys.executable})
+                    policy.write_text(original_policy)
+                    self.assertEqual(result.returncode, 65, result.stderr)
+                    self.assertEqual(result.stdout, '')
+                    refusal = json.loads(result.stderr)
+                    self.assertEqual(refusal['status'], 'refused')
+                    self.assertEqual(refusal['authority'], 'none')
+                    self.assertIn('statement expected' if argument == '--proposals' else 'recursion',
+                                  refusal['reason'].lower())
+                    self.assertFalse(out.exists())
+
     def test_proposal_preflight_matches_five_fact_export_and_refuses_wrong_field(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

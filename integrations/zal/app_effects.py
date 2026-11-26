@@ -24,9 +24,18 @@ def need(ok, message):
     if not ok: raise b.Refusal('app-effects: '+message)
 
 def sha(text): return hashlib.sha256(text.encode()).hexdigest()
-def dump(value): return json.dumps(value,sort_keys=True,indent=2)+'\n'
+def dump(value):
+    try:
+        return json.dumps(value, sort_keys=True, indent=2) + '\n'
+    except RecursionError as error:
+        raise b.Refusal('app-effects: JSON nests too deeply to render') from error
+
 def json_value(text):
-    return json.loads(text,object_pairs_hook=app_profile._pairs,**json_numbers.hooks(json_numbers.raising(b.Refusal,'app-effects: ')))
+    try:
+        return json.loads(text, object_pairs_hook=app_profile._pairs,
+                          **json_numbers.hooks(json_numbers.raising(b.Refusal, 'app-effects: ')))
+    except RecursionError as error:
+        raise b.Refusal('app-effects: JSON nests too deeply to parse') from error
 
 @model_work.bounded
 def parse(source, *, resource_policy=None):
@@ -106,11 +115,11 @@ def interpret(model,channels,sends,row):
     return result,deliveries
 
 def parse_binding(model,channels,sends,revision,binding_text):
-    """Trusted binding admission, separately available without any code generator.
+    """Admit a binding without running application lowering."""
+    binding, _ = _admit_binding(model, channels, sends, revision, binding_text)
+    return binding
 
-    Reuses app-binding/1's existing byte/text limits and complete parser. Those
-    are format definitions, not new limits or defaults for another profile.
-    """
+def _admit_binding(model, channels, sends, revision, binding_text):
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     binding=json_value(binding_text)
@@ -124,36 +133,26 @@ def parse_binding(model,channels,sends,revision,binding_text):
         app_profile._text(entry['label'],'channel label')
         app_profile._keyed(entry['fields'],[f[0] for f in channel['fields']],'payload labels')
         for field,_,_ in channel['fields']:app_profile._label_unit(entry['fields'][field],'payload '+field)
-    base_binding=json_value(binding_text)
-    base_binding['model_revision']=model.revision
-    del base_binding['ui']['channels']
-    app_profile._parse_binding(model,dump(base_binding))
+    # Validate the projection before rendering, so malformed values cannot
+    # inflate in the pretty printer and mask a field refusal.
+    base_ui = {name: value for name, value in binding['ui'].items() if name != 'channels'}
+    base_binding = {**binding, 'model_revision': model.revision, 'ui': base_ui}
+    app_profile._validate_binding(model, base_binding)
     for rule in model.rules:
         if sends.get(rule.id):need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
-    return binding
+    # Preserve the profile's historical admission of the ASCII-rendered projection.
+    base_text = dump(base_binding)
+    need(len(base_text) <= app_profile.MAX_BINDING_BYTES,
+         'rendered app-profile binding exceeds the app profile byte budget')
+    return binding, base_text
 
 
 @model_work.bounded
 def lower(source,binding_text, *, resource_policy=None):
     model,base,channels,sends,requirements,revision=parse(source, resource_policy=resource_policy)
-    need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
-    need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
-    binding=json_value(binding_text)
-    app_profile._object(binding,{'format','model_revision','observations','ui'},'binding')
-    need(binding.get('model_revision')==revision,'effect model revision differs')
-    need(isinstance(binding['ui'],dict),'ui must be an object')
-    labels=binding['ui'].get('channels')
-    app_profile._keyed(labels,channels,'ui.channels')
-    for name,channel in channels.items():
-        entry=app_profile._object(labels[name],{'label','fields'},'channel '+name)
-        app_profile._text(entry['label'],'channel label')
-        app_profile._keyed(entry['fields'],[f[0] for f in channel['fields']],'payload labels')
-        for f,_,_ in channel['fields']: app_profile._label_unit(entry['fields'][f],'payload '+f)
-    base_binding=json_value(binding_text);base_binding['model_revision']=model.revision;del base_binding['ui']['channels']
-    files=app_profile.lower(base,dump(base_binding), resource_policy=resource_policy)
-    # app_profile.lower has now admitted ui.events: one {label, consequential} object per model event.
-    for rule in model.rules:
-        if sends.get(rule.id): need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
+    binding, base_text = _admit_binding(model, channels, sends, revision, binding_text)
+    labels = binding['ui']['channels']
+    files = app_profile.lower(base, base_text, resource_policy=resource_policy)
     mapping=json_value(files['zal-source-map.json']);policy=json_value(files['v2/policy.json'])
     ids={name:600+i for i,name in enumerate(sorted(channels))}
     # Each payload has distinct schema/field IDs; derive them from the declarations.

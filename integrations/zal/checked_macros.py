@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 
 from zal_notation import core
 from zal_notation.abstractions import make_entry
@@ -149,10 +150,16 @@ def main():
     parser.add_argument("--receipt-sha256", required=True)
     parser.add_argument("--arguments", required=True, help="Canonical JSON list of [surface, port] pairs")
     args = parser.parse_args()
-    definition = core.loads(_read(args.entry, MAX_PACKAGE_BYTES).decode("utf-8"))
-    arguments = core.loads('{"arguments":' + args.arguments + '}')["arguments"]
-    print(core.canonical(display(definition, _read(args.receipt, MAX_RECEIPT_BYTES), args.receipt_sha256, arguments)))
+    try:
+        definition = core.loads(_read(args.entry, MAX_PACKAGE_BYTES).decode("utf-8"))
+        arguments = core.loads('{"arguments":' + args.arguments + '}')["arguments"]
+        receipt = _read(args.receipt, MAX_RECEIPT_BYTES)
+        print(core.canonical(display(definition, receipt, args.receipt_sha256, arguments)))
+        return 0
+    except (ValueError, OSError) as error:
+        print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
