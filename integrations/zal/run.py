@@ -42,7 +42,10 @@ def verdict_exit(result):
 
 def user_json(text):
     """A user-supplied JSON argument; every number keeps its exact value or refuses by name."""
-    return json.loads(text, **json_numbers.hooks(json_numbers.raising(behavior.Refusal, "input: ")))
+    try:
+        return json.loads(text, **json_numbers.hooks(json_numbers.raising(behavior.Refusal, "input: ")))
+    except RecursionError as error:
+        raise behavior.Refusal("input: JSON nests too deeply") from error
 
 
 def ladder_json_refusal(source, path):
@@ -51,6 +54,8 @@ def ladder_json_refusal(source, path):
         return None
     try:
         data = json.loads(source)
+    except RecursionError as error:
+        raise behavior.Refusal("Source JSON nests too deeply") from error
     except ValueError:
         return None
     if not isinstance(data, dict):
