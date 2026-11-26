@@ -554,3 +554,5 @@ integrations/zal/SHIFT_REASONS.md
 integrations/zal/SHIFT_WITNESSES.md
 integrations/zal/examples/shifts/README.md
 integrations/zal/examples/shifts/signed-isqrt/README.md
+proofs/meta-kernel/PORT.md
+proofs/meta-kernel/THEOREMS.md

@@ -1,7 +1,7 @@
 /-
 Checkpoints and questions must fit each other.
 
-Port of the owner's `question-ready-checkpoints/Checkpoint.lean` (Lean 4.19.0) to Lean 4.32.0; the
+Port of `question-ready-checkpoints/Checkpoint.lean` (Lean 4.19.0) to Lean 4.32.0; the
 statements and proofs are unchanged. The characterisation is in `MetaKernel/Obstruction.lean`.
 -/
 import Std
@@ -32,9 +32,9 @@ theorem same_observations_same_output {T A : Type} (p : Policy T A) {f g : T →
 
 /- As an illustration, three worlds can have the same observations and safe action sets
    `{a,b}`, `{b,c}` and `{a,c}`. Every pair has a common safe action. The whole group has none. -/
-/-- Reading: if every world of a group agrees with a reference on every test and for every action
-    some world in the group rejects it as safe, then every policy returns an action that fails
-    safety in some world of the group. -/
+/-- Reading: if every world of a group agrees with a reference on every test, and every action is
+    not safe in some world of the group, then every policy returns, in some world of the group, an
+    action that is not safe there. -/
 theorem group_obstruction {W T A : Type} {obs : W → T → Bool}
     {safe : W → A → Prop} {group : W → Prop} {reference : W}
     (same : ∀ w, group w → ∀ t, obs w t = obs reference t)
@@ -108,21 +108,24 @@ def feasible (left right observe : Bool) : Prop :=
     p.allowed (fun _ => observe = true) (saved left right) ∧
     ∀ w : Bool, p.run (fun _ => w) = w
 
-/-- Reading: with both branches saved and the test available, a correct policy exists. -/
+/-- Reading: with both branches saved and the test available, a correct policy exists: one that
+    asks only available tests, returns only saved branches and returns each world's own branch. -/
 theorem retain_both_and_measure : feasible true true true := by
   refine ⟨.ask () (.finish false) (.finish true), ?_, ?_⟩
   · simp [Policy.allowed, saved]
   · intro w
     cases w <;> rfl
 
-/-- Reading: with only the left branch saved, no policy is correct, whatever is observed. -/
+/-- Reading: with only the left branch saved, no policy is correct, whether or not the test is
+    available. -/
 theorem retaining_only_left_cannot_work (observe : Bool) : ¬ feasible true false observe := by
   rintro ⟨p, a, b⟩
   have kept := run_returns_saved p a (fun _ => true)
   rw [b true] at kept
   simp [saved] at kept
 
-/-- Reading: with only the right branch saved, no policy is correct, whatever is observed. -/
+/-- Reading: with only the right branch saved, no policy is correct, whether or not the test is
+    available. -/
 theorem retaining_only_right_cannot_work (observe : Bool) : ¬ feasible false true observe := by
   rintro ⟨p, a, b⟩
   have kept := run_returns_saved p a (fun _ => false)

@@ -20,7 +20,7 @@ import MetaKernel.ExactTransport
 namespace MetaKernel.Gate
 open MetaKernel CheckedMeta Preservation
 
-/-- The four result labels (owner-approved 2026-11-22). -/
+/-- The four result labels. -/
 inductive Label where
   | exact | bounded | estimated | unchecked
   deriving DecidableEq, Repr
@@ -124,8 +124,9 @@ def labelAdmits (evidence claim : Label) (bridge : Bool) : Bool :=
   decide (evidence = .exact ∧ claim = .bounded) ||
     (decide (evidence = claim) && (decide (evidence = .exact) || bridge))
 
-/-- Reading: Exact supports Exact or a zero-gap Bounded claim. A non-exact label can support a
-    claim of its own label with a bridge. Every other conversion is refused. -/
+/-- Reading: the label table admits exactly the sound conversions. Exact evidence supports an
+    Exact claim or a zero-gap Bounded claim. Evidence of another label supports a claim of its own
+    label when a bridge is declared. No other conversion is sound. -/
 theorem labelAdmits_iff (evidence claim : Label) (bridge : Bool) :
     labelAdmits evidence claim bridge = true ↔ LabelSound evidence claim bridge := by
   constructor
@@ -425,9 +426,10 @@ def scoredTransportAdmits : QuestionKind → TransportKind → Bool
   | .existence, .oneToOneKeepsScores => true
   | _, _ => false
 
-/-- Reading: for each score question enabled by the transport table, score keeping on the full
-    judged lists followed by question-preserving target pruning preserves the question along
-    the decoder. -/
+/-- Reading: for each question and score-keeping transport that the scored table admits, the
+    premises of `ScoredTransportSound` (lists of exactly the accepted witnesses, duplicate-free for
+    one-to-one; scores kept along the decoder, and along the encoder for two-way) and a target
+    pruning that preserves the question together preserve the question along the decoder. -/
 theorem scoredTransport_sound (q : QuestionKind) (tr : TransportKind)
     (h : scoredTransportAdmits q tr = true) : ScoredTransportSound q tr := by
   cases tr <;> cases q <;> simp only [scoredTransportAdmits] at h <;> try contradiction
@@ -671,7 +673,8 @@ theorem weak_for_all_ties_is_refused (m : Move) (hq : m.question = .allTies)
   rw [hq, hc] at h6
   cases hs : m.shape <;> rw [hs] at h6 <;> exact absurd h6 (by decide)
 
-/-- Reading: no move with Unchecked evidence is admitted. -/
+/-- Reading: every move with Unchecked evidence is refused by the first rule, with the verdict
+    `uncheckedEvidence`. -/
 theorem unchecked_evidence_is_refused (m : Move) (he : m.evidence = .unchecked) :
     gate m = .uncheckedEvidence := by
   unfold gate

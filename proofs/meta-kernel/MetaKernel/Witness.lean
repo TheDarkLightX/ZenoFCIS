@@ -1,7 +1,7 @@
 /-
 Witness splice: when an old counterexample is still a counterexample.
 
-Port of the owner's `witness-splice-loop/Witness.lean` (Lean 4.19.0) to Lean 4.32.0. Differences
+Port of `witness-splice-loop/Witness.lean` (Lean 4.19.0) to Lean 4.32.0. Differences
 from the original are listed in `PORT.md`. The general statements are in `MetaKernel/Reuse.lean`.
 -/
 import Std

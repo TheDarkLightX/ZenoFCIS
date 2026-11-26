@@ -1,7 +1,7 @@
 /-
 The meta-kernel rulebook: one library.
 
-Ports of the owner's five files (`Rules`, `Prune`, `Extension`, `Witness`, `Checkpoint`), the
+Ports of five earlier Lean 4.19.0 files (`Rules`, `Prune`, `Extension`, `Witness`, `Checkpoint`), the
 general statements built on them (`QuestionKinds`, `Family`, `Reuse`, `Summary`, `Obstruction`,
 `Transport`, `ExactTransport`)
 and the gate's decision tables with their exactness theorems (`Gate`).
@@ -23,10 +23,10 @@ import MetaKernel.RegisteredEncoding
 
 namespace MetaKernel
 
-/-- Reading: the following tables accept exactly the cases that are sound in their stated meanings.
-    They cover certificates over all candidates and over every family, labels, scope relations
-    and existence transport. The scored transport table has its own soundness theorem and
-    refuses some sound instances. -/
+/-- Reading: five decision tables accept exactly the cases that are sound in their stated
+    meanings: certificates over all candidates, certificates over every family, labels, scope
+    relations and existence transport. The scored transport table has a soundness theorem only
+    (`Gate.scoredTransport_sound`) and refuses some sound instances. -/
 theorem rulebook_tables_exact :
     (∀ q c s, admits q c s = true ↔ Sound q c s) ∧
     (∀ q c s, admits q c s = true ↔ Family.SoundIn q c s) ∧

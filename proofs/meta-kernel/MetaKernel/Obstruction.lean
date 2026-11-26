@@ -1,7 +1,7 @@
 /-
 The indistinguishable-group obstruction and its constructive converse.
 
-The owner's `group_obstruction` says a blocked indistinguishable group defeats every policy. Here it
+`QuestionReady.group_obstruction` says a blocked indistinguishable group defeats every policy. Here it
 is relativised to the tests that are available and the actions that were kept, and the converse is
 proved for finite lists: when no group is blocked, a policy is built. So a blocked group is the only
 obstruction.

@@ -1,7 +1,7 @@
 /-
 One-way shift transport and composition, and which decoders are valid.
 
-Unifies the owner's `CheckedMeta.Shift` with `MetaRules.Move`, states what a one-way shift carries
+Unifies `CheckedMeta.Shift` with `MetaRules.Move`, states what a one-way shift carries
 (a positive witness, never an absence), what a two-way shift adds (existence in both directions),
 what neither gives (witness identity and count), and replaces the instance-only
 `mutant_identity_rejected` by statements about decoders in general.
@@ -246,9 +246,9 @@ theorem decoder_invalid_iff_counterexample (p q : Problem) (d : q.Witness → p.
   · rintro ⟨wit, _, hj, hnj⟩ hv
     exact hnj (hv wit hj)
 
-/-- Reading (the general form of the owner's mutant): for the complement shift on any list and any
-    target `t ≤ total`, the identity is a valid decoder if and only if every selection summing to
-    `total - t` has `total = 2 * t`. -/
+/-- Reading (the general form of `CheckedMeta.mutant_identity_rejected`): for the complement shift
+    on any list with sum `total` and any target `t ≤ total`, the identity is a valid decoder if and
+    only if every selection summing to `total - t` has `total = 2 * t`. -/
 theorem identity_decoder_valid_iff (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
     ValidDecoder (subset vs t) (subset vs (vs.sum - t)) id ↔
     (∀ wit : Pick vs, score wit = vs.sum - t → vs.sum = 2 * t) := by
@@ -264,20 +264,21 @@ theorem identity_decoder_valid_iff (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) 
     simp only [id]
     omega
 
-/-- Reading: for the complement shift, the identity decoder is invalid whenever some selection
-    sums to `total - t` and `total ≠ 2 * t`. -/
+/-- Reading: for the complement shift on a list with sum `total` and a target `t ≤ total`, the
+    identity decoder is invalid whenever some selection sums to `total - t` and `total ≠ 2 * t`. -/
 theorem identity_decoder_rejected (vs : List Nat) (t : Nat) (h : t ≤ vs.sum)
     (wit : Pick vs) (hw : score wit = vs.sum - t) (hne : vs.sum ≠ 2 * t) :
     ¬ ValidDecoder (subset vs t) (subset vs (vs.sum - t)) id :=
   fun hv => hne ((identity_decoder_valid_iff vs t h).mp hv wit hw)
 
-/-- Reading: the owner's instance follows from the general statement, with the list [4, 5],
-    target 5 and the selection that takes only the 4. -/
+/-- Reading: the instance `CheckedMeta.mutant_identity_rejected` follows from the general
+    statement, with the list [4, 5], target 5 and the selection that takes only the 4. -/
 theorem mutant_identity_rejected_from_general :
     ¬ ∀ wit : Pick [4, 5], score wit = ([4, 5] : List Nat).sum - 5 → score (id wit) = 5 :=
   identity_decoder_rejected [4, 5] 5 (by decide) w4 (by decide) (by decide)
 
-/-- Reading: the complement decoder is valid for every list and every target `t ≤ total`. -/
+/-- Reading: the complement decoder is valid for every list and every target up to the sum of
+    the list. -/
 theorem flip_decoder_valid (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
     ValidDecoder (subset vs t) (subset vs (vs.sum - t)) flip :=
   (complement vs t h).preserves

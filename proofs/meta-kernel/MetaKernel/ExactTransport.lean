@@ -188,7 +188,7 @@ theorem isMin_perm (score : α → Int) {l₁ l₂ : List α} (h : l₁.Perm l�
   exact ⟨fun hmin x hx => hmin x (h.mem_iff.mpr hx), fun hmin x hx => hmin x (h.mem_iff.mp hx)⟩
 
 /-- Reading: the minimizing occurrences of a rearranged list are a rearrangement of the minimizing
-    occurrences. -/
+    occurrences of the original list. -/
 theorem minimizers_perm (score : α → Int) {l₁ l₂ : List α} (h : l₁.Perm l₂) :
     (minimizers score l₁).Perm (minimizers score l₂) := by
   unfold minimizers
@@ -266,7 +266,7 @@ theorem scores_are_needed :
   have := (h.1 true hopt).2 false (by simp)
   exact absurd this (by decide)
 
-/-- Reading: with the identity decoder and one score, this notion is the earlier one. -/
+/-- Reading: with the identity decoder and one score, `PreservedAlong` is `Preserved`. -/
 theorem preservedAlong_id (q : QuestionKind) (score : α → Int) (xs ys : List α) :
     PreservedAlong q score score id xs ys ↔ Preserved q score xs ys := by
   cases q

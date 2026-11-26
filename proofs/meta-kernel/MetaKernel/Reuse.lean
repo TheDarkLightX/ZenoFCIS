@@ -1,7 +1,7 @@
 /-
 Reuse of earlier evidence after a revision, with its scope.
 
-Generalises the owner's `WitnessSplice.reuse` from an integer residual to any observation of the
+Generalises `WitnessSplice.reuse` from an integer residual to any observation of the
 judge, and from two scopes to a family of problem versions with a footprint. The limits are
 theorems too: neither premise alone is enough, one witness does not translate a class, one
 counterexample does not reject a family, and an impossibility prunes only inside its class.
@@ -44,15 +44,15 @@ theorem reuse_of_footprint {P : Type w} {F : Type x} (scope : P → Scope W V)
   reuse marks evidence ((reads old new sameFootprint).1 evidence.1)
     (reads old new sameFootprint).2
 
-/-- The owner's scope, with its integer residual as the observation. -/
+/-- A `WitnessSplice` scope, with its integer residual as the observation. -/
 def ofSplice {W₀ : Type} (s : WitnessSplice.Scope W₀) : Scope W₀ Int := ⟨s.legal, s.residual⟩
 
-/-- Reading: the owner's `Distinguishes` is `Holds` with "the residual is not zero" as the mark. -/
+/-- Reading: `WitnessSplice.Distinguishes` is `Holds` with "the residual is not zero" as the mark. -/
 theorem distinguishes_iff_holds {W₀ : Type} (s : WitnessSplice.Scope W₀) (wit : W₀) :
     WitnessSplice.Distinguishes s wit ↔ Holds (fun r : Int => r ≠ 0) (ofSplice s) wit :=
   Iff.rfl
 
-/-- Reading: the owner's `WitnessSplice.reuse` is the integer-residual instance of `reuse`. -/
+/-- Reading: `WitnessSplice.reuse` is the integer-residual instance of `reuse`. -/
 theorem splice_reuse_is_instance {W₀ : Type} {old new : WitnessSplice.Scope W₀} {wit : W₀}
     (negative : WitnessSplice.Distinguishes old wit) (legalNow : new.legal wit)
     (preservedResidual : new.residual wit = old.residual wit) :
