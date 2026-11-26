@@ -378,7 +378,7 @@ def _main(args):
         print(json.dumps(dict(status="CHECKED", schema=SCHEMA,
                               files=sorted(files), model_revision=result["metadata"]["model_revision"])))
         return 0
-    except (ValueError, KeyError, TypeError, IndexError, OSError, UnicodeError) as error:
+    except (ValueError, KeyError, TypeError, IndexError, OSError, UnicodeError, RecursionError) as error:
         print(json.dumps(dict(status="UNKNOWN", reason=str(error), authority="none")))
         return 2
 
