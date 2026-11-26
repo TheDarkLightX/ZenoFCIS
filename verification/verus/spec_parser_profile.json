@@ -1045,7 +1045,7 @@
         "verification/verus/spec_helper_frontier_tests.rs"
       ],
       "expected_verified": 75,
-      "expected_native_tests": 20,
+      "expected_native_tests": 21,
       "target_functions": [
         "spec_helper_frontier::helper_frontier::grammar_names_fit",
         "spec_helper_frontier::helper_frontier::is_helper",

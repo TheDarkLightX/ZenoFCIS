@@ -395,6 +395,26 @@ fn nested_helpers_preserve_order_and_epsilon() {
     assert_eq!(visits, Some(8));
 }
 
+/// The only helper with more than two children: its descendants must be popped
+/// in source order, so a push order that depends on the child count is caught.
+#[test]
+fn helper_with_three_children_keeps_source_order() {
+    let case = Case::new(rule(
+        "Root",
+        vec![rule(
+            "_Three",
+            vec![Tree::Token(1), rule("Named", vec![Tree::Token(2)]), Tree::Token(3)],
+        )],
+    ));
+    case.check_root();
+    let helper = case.raw(case.root)[0];
+    assert_eq!(case.raw(helper).len(), 3);
+    let (parts, visits) = case.walk(case.root).unwrap();
+    assert_eq!(parts, case.raw(helper).to_vec());
+    // One helper and its three kept children.
+    assert_eq!(visits, Some(4));
+}
+
 #[test]
 fn nonhelper_epsilon_nodes_are_retained() {
     let case = Case::new(rule(
