@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 
 ZAL = Path(__file__).resolve().parents[1]
@@ -106,6 +107,34 @@ class Inputs(dict):
                 fixture = Gate()
                 fixture.root = self.scratch
                 self.update(issue=fixture.issue(), language=fixture.write('language.json', language()))
+            case 'measure_issue':
+                import test_language_verdict as fixtures
+
+                fixture = fixtures.Gate()
+                fixture.root = self.scratch
+                with patch.object(fixtures, 'NATIVE', self['native']):
+                    self[key], _ = fixture.triple_issue()
+            case 'language_session':
+                from language_revise import issue_context, open_session
+
+                context = issue_context(self['issue'])
+                self[key] = self.scratch / key
+                open_session(context, self[key], context['plan']['plan_sha256'])
+            case 'deep_state_session':
+                self[key] = self.scratch / key
+                self.file(f'{key}/lock', b'')
+                self.file(f'{key}/state.json', NESTED)
+            case 'review_workspace':
+                from shared import SharedWorkspace
+
+                self[key] = self.scratch / 'review.json'
+                source = (ZAL / 'examples/order2.zal').read_text(encoding='ascii')
+                SharedWorkspace(self[key]).initialize(source, base=ZAL / 'examples')
+            case 'category_runtime':
+                from category_profile.host import prepare_runtime
+
+                self[key] = self.scratch / key
+                prepare_runtime(self[key])
             case 'relational_runtime':
                 from relational_profile.profile import prepare_runtime
 
@@ -149,8 +178,12 @@ def check_route(name, expected, arguments, native):
         # Complete format-independent preparation before observing filesystem changes.
         command = [sys.executable, '-B', *(arg.format_map(inputs) for arg in arguments)]
         before = snapshot(directory)
-        request = ('{"jsonrpc":"2.0","id":1,"method":"tools/call",'
-                   '"params":{"name":"zal_read","arguments":{}}}\n') if name == 'mcp-workspace' else ''
+        request = ''
+        if name == 'mcp-workspace':
+            request = ('{"jsonrpc":"2.0","id":1,"method":"tools/call",'
+                       '"params":{"name":"zal_read","arguments":{}}}\n')
+        elif name == 'terminal-review-propose':
+            request = f'propose {shlex.quote(str(inputs["object"]))}\nquit\n'
         process = subprocess.run(command, cwd=ZAL, input=request, capture_output=True, text=True,
                                  env={**os.environ, 'ZENO_FCIS_BIN': str(native)}, timeout=WATCHDOG_SECONDS)
         after = snapshot(directory)

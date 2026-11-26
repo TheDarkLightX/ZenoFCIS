@@ -107,7 +107,9 @@ ladder-same-under-interpretation 2 ladder.py same-under {empty} {empty} --interp
 ladder-find-subject 2 ladder.py find {deep} --corpus {corpus}
 ladder-find-corpus 2 ladder.py find {ladder} --corpus {deep_corpus}
 terminal-init-workspace 2 terminal.py init --workspace {deep} --json
+terminal-init-source 2 terminal.py init --source {object} --workspace {out} --json
 terminal-review-workspace 2 terminal.py review --workspace {deep}
+terminal-review-propose 0 terminal.py review --workspace {review_workspace} --json
 workspace-export 2 workspace.py export --workspace {deep} --revision {revision} --out {out}
 workspace-verify 2 workspace.py verify --workspace {deep} --revision {revision} --out {out}
 mcp-workspace 0 mcp.py --workspace {deep}
@@ -144,21 +146,38 @@ notation-discuss 2 -m zal_notation discuss --request {deep} --output {out}
 notation-replay 2 -m zal_notation ontology-replay --directory {ontology_packet} --output {out}
 library-lens-export 2 -m zal_notation.library_lens_browser export {deep} {out}
 library-lens-replay 2 -m zal_notation.library_lens_browser replay {lens_packet} --request-sha256 {deep_sha}
+library-lens-export-catalog 2 -m zal_notation.library_lens_browser export {empty} {out} --category-evidence-catalog {deep} --category-evidence-sha256 {deep_sha}
+library-lens-replay-catalog 2 -m zal_notation.library_lens_browser replay {lens_packet} --request-sha256 {deep_sha} --category-evidence-catalog {deep} --category-evidence-sha256 {deep_sha}
 ontology-readings-vocabulary 2 -m zal_notation.ontology_readings --source {empty} --vocabulary {deep} --from-precise --json
 relational-lower-context 2 -m relational_profile lower --context {deep} --text true --domain-size 1
 relational-run-ladder-context 2 -m relational_profile run-ladder {out} --context {deep} --text true --domain-size 1
 relational-vendor-adapter-context 2 relational_profile/vendor/ladder_adapter.py --native-root {repo} --context {deep} --text true --domain-size 1 --out {out}
 relational-provider-query 2 relational_profile/vendor/run.py {deep}
 relational-run-request 2 -m relational_profile run {relational_runtime} {deep}
+relational-standalone-lower-context 2 -I relational_profile/__main__.py lower --context {deep} --text true --domain-size 1
+relational-standalone-run-ladder-context 2 -I relational_profile/__main__.py run-ladder {out} --context {deep} --text true --domain-size 1
+relational-standalone-run-request 2 -I relational_profile/__main__.py run {relational_runtime} {deep}
 category-host-request 2 -m category_profile call {deep}
 category-host-runtime-config 2 -m category_profile call {category_call} --runtime-config {deep}
 category-host-evidence-catalog 2 -m category_profile call {category_call} --evidence-catalog {deep} --evidence-sha256 {deep_sha}
+category-standalone-request 2 -I category_profile/__main__.py call {deep}
+category-standalone-runtime-config 2 -I category_profile/__main__.py call {category_call} --runtime-config {deep}
+category-standalone-evidence-catalog 2 -I category_profile/__main__.py call {category_call} --evidence-catalog {deep} --evidence-sha256 {deep_sha}
+category-provider-run 2 -I {category_runtime}/main.py run {category_runtime} {deep}
+category-provider-verify 2 -I {category_runtime}/main.py verify {category_runtime} {deep}
 language-verdict-issue 2 language_verdict/__main__.py admission --issue {deep} --language {empty}
 language-verdict-language 2 language_verdict/__main__.py admission --issue {issue} --language {deep}
 language-verdict-candidate 2 language_verdict/__main__.py admission --issue {issue} --language {language} --candidate {deep}
 language-revise-plan 2 language_revise.py plan --issue {deep}
 language-revise-open 2 language_revise.py open --issue {deep} --plan-sha256 {revision} --session {out}
 language-revise-measure 2 language_revise.py measure --issue {deep} --language {empty} --task task --census-engine {python} --census-bytes 1
+language-revise-measure-language 2 language_revise.py measure --issue {measure_issue} --language {deep} --task task --census-engine {python} --census-bytes 1
+language-revise-candidate-file 2 language_revise.py candidate --session {language_session} --revision 0 --id nested --file {deep}
+language-revise-candidate-state 2 language_revise.py candidate --session {deep_state_session} --revision 0 --id nested --file {empty}
+language-revise-packet-state 2 language_revise.py packet --session {deep_state_session} --revision 0
+language-revise-status-state 2 language_revise.py status --session {deep_state_session}
+language-revise-render-state 2 language_revise.py render --session {deep_state_session} --language {deep_sha} --rung typed
+language-revise-seal-state 2 language_revise.py seal --session {deep_state_session} --revision 0
 language-table-derive 2 language_table.py derive --issue {deep} --task task --out {out}
 language-table-check 2 language_table.py check --issue {deep} --task task
 word-packet-binding 65 run.py word-kernel packet --session {word_bad_binding} --revision {revision}
