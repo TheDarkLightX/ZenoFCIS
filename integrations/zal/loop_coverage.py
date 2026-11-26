@@ -346,6 +346,19 @@ def read_policy(text):
         json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
 
 
+def native_contract_check(binary, subject):
+    """Refuse a contract the native reader calls contract-invalid before any output exists."""
+    try:
+        run = subprocess.run([str(binary), "contract", "diff", str(subject), str(subject), "--format", "json"],
+                             capture_output=True, text=True)
+        packet = json.loads(run.stdout)
+    except (OSError, ValueError):
+        return  # No packet: the first review reports the binary's own failure, as before.
+    error = packet.get("error") if isinstance(packet, dict) else None
+    if isinstance(error, dict) and error.get("code") == "contract-invalid":
+        raise ValueError(f"contract-invalid: {error.get('place')}: {error.get('message')}")
+
+
 def proposals(path, zal_path, project, allocate, *, idioms=False):
     """Admit the model and load one proposal file."""
     if path is None:
@@ -509,6 +522,7 @@ def run(options):
         _snapshot_subject(contract, snapshot_dir)
         project = read_text(snapshot_dir / "project.zeno")
         policy = read_policy(read_text(snapshot_dir / "v2/policy.json"))
+        native_contract_check(binary, snapshot_dir)
         model = _admit_model(options.zal, project)
         allocate = _law_id_allocator(project)
         supplied = _proposals(options.proposals, model, allocate)
