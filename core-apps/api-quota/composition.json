@@ -12,7 +12,7 @@
     {
       "family": "rate-limiter",
       "instance": "components/quota/core-instance.json",
-      "instance_sha256": "4edc8f03af7020b1a33837bc405fab9df972500cb3da23a0123ae2ac0394998d",
+      "instance_sha256": "2418317039272a9f6fb970d59e103a296a4d20d981edbe984ca88defb89df516",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "quota",
       "owns_fields": [
@@ -41,7 +41,7 @@
     {
       "family": "idempotency-slot",
       "instance": "components/memo/core-instance.json",
-      "instance_sha256": "f481f979b4d706a0e25ecf5af5e92088fc91666238c1d47f7fde93a1b4e6e1e1",
+      "instance_sha256": "db27a3fc11fe5c358906031414e8c29cc92e231e208185e4ff4c79bdd57b7d29",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "memo",
       "owns_fields": [
