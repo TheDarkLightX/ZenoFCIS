@@ -219,8 +219,8 @@ theorem restriction_is_strict (scores : M → α → Int) (selected : List M) (k
 /-- Reading: with each model's optimum evaluated on the original list, keeping every common
     optimum preserves the ordered list of common optima, their count, the first of them,
     whether one exists, and the set of them. Any retained common optimum serves one optimum.
-    With final score zero, the filter preserves universal lower bounds and attained-or-better
-    upper bounds on that score. -/
+    The score in this statement is the constant zero, so its bound answers concern that
+    constant only. -/
 theorem restriction_serves_every_question (scores : M → α → Int) (selected : List M)
     (keep : α → Bool) (xs : List α)
     (keeps : ∀ x, x ∈ xs → isCommon scores selected xs x = true → keep x = true)
@@ -308,9 +308,11 @@ theorem withinBudget_iff (regret : W → α → Int) (budget : W → Int) (world
 
 /-- Reading (the per-world question): for any integer objective and any question kind, a literal
     filter that keeps every candidate within budget in all listed worlds preserves the answer on
-    that family. For robust prefixes use `score(p) = -Int(credit(p))`. With a checked zero budget
-    in every world, existence is presence of a checked prefix with an optimal completion in each
-    world. The prefix can be empty, and the completions may differ by world. -/
+    that family. For robust prefixes the gate minimizes `score(p) = -Int(credit(p))`, the negated
+    checked credit of prefix `p`. If each world's regret is measured from that world's least
+    eligible cost and every budget is a checked zero, existence is presence of a checked prefix
+    with an optimal completion in each world. The prefix can be empty, and the completions may
+    differ by world. -/
 theorem budget_restriction_serves_every_question (score : α → Int) (regret : W → α → Int)
     (budget : W → Int) (worlds : List W) (keep : α → Bool) (xs : List α)
     (keeps : ∀ x, x ∈ xs → withinBudget regret budget worlds x = true → keep x = true)
@@ -318,8 +320,9 @@ theorem budget_restriction_serves_every_question (score : α → Int) (regret : 
     PreservedIn q score (withinBudget regret budget worlds) xs (xs.filter keep) :=
   filter_serves_every_question score _ keep xs keeps q
 
-/-- Reading: a candidate with regrets 0 and 3 meets a shared budget of 2 on the smaller regret
-    and exceeds the budget in one of the two worlds. -/
+/-- Reading: comparing only the smaller regret with a shared budget is not the per-world test: a
+    candidate with regrets 0 and 3 passes that comparison for budget 2 and exceeds the budget in
+    one of the two worlds. -/
 theorem shared_budget_is_not_the_per_world_test :
     ∃ (regret : Bool → Unit → Int),
       min (regret false ()) (regret true ()) ≤ 2 ∧

@@ -6,7 +6,7 @@ that is sound depends on the kind of question, the kind of certificate, and whet
 list is a literal filter of the original. `admits` is the decision table; `admits_iff_sound` proves
 that it admits exactly the sound combinations, with a concrete counterexample behind each refusal.
 
-The kinds are the shared vocabulary of SPEC-META-FEATURES-20261123. Scores are mathematical integers.
+The kinds are the shared vocabulary of the admission gate. Scores are mathematical integers.
 -/
 import MetaKernel.Prune
 
@@ -334,8 +334,8 @@ theorem strict_filter_ordered (h : Cert .strict score xs ys)
   obtain ⟨keep, rfl⟩ := hs
   exact (ordered_exact_criterion score keep xs).mpr ((strict_filter_iff score keep xs).mp h.2)
 
-/-- Reading: for each admitted combination among the three occurrence-level kinds, the ordered list
-    of minimizing occurrences is unchanged. -/
+/-- Reading: for every certificate kind and shape that the table admits for the ordered-minimizers
+    question, the ordered list of minimizing occurrences is unchanged. -/
 theorem ordered_of_admits (c : CertificateKind) (s : Shape)
     (h : admits .orderedMinimizers c s = true) (hc : Cert c score xs ys)
     (hs : ShapeOK s xs ys) : minimizers score ys = minimizers score xs := by

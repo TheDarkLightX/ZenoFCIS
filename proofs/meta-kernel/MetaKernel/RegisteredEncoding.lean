@@ -61,12 +61,13 @@ theorem reflected_coverage (xs ys : List Int)
   have full : kept = xs := sublist.eq_of_length (perm.length_eq.symm.trans length)
   simpa only [full] using perm
 
-/-- Reading: for arbitrary duplicate-free source and target lists, checked decoded source
-    membership and score equality, and matching counts license the order-free scored answers.
-    Evaluate the target at its own scores, then decode with integer negation. Existence is
-    preserved in both directions, including for empty lists. For the minimizing count,
-    `reflected_coverage` gives the decoded permutation, and score-preserving permutation
-    transport preserves the number of minimizing occurrences. -/
+/-- Reading: let the source and target lists of integers be duplicate-free and of equal length,
+    and let every target witness, negated, be a source witness with the same score. Then for every
+    question kind except ordered minimizers and witness identity, the target list, scored by its
+    own score and decoded by negation, answers the question about the source list. This includes
+    existence in both directions, also for empty lists. For the count, `reflected_coverage` gives
+    the decoded permutation, and score-preserving permutation transport keeps the number of
+    minimizing occurrences. -/
 theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : List Int)
     (nx : xs.Nodup) (ny : ys.Nodup)
     (checked : ∀ y ∈ ys, -y ∈ xs ∧ score' y = score (-y))

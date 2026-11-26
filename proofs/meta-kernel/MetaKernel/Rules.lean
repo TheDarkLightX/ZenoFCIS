@@ -1,7 +1,7 @@
 /-
 Rules for a checked meta-loop: questions, outcomes and one-way moves.
 
-Port of the owner's `lean-meta-rules/MetaRules.lean` (Lean 4.19.0) to Lean 4.32.0, followed by the
+Port of `lean-meta-rules/MetaRules.lean` (Lean 4.19.0) to Lean 4.32.0, followed by the
 label statements the gate needs. Differences from the original are listed in `PORT.md`.
 -/
 import Std

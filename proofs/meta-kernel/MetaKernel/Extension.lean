@@ -1,7 +1,7 @@
 /-
 A checked extension with an unchanged judge.
 
-Port of the owner's `lean-meta-extension/Extension.lean` (Lean 4.19.0) to Lean 4.32.0. Differences
+Port of `lean-meta-extension/Extension.lean` (Lean 4.19.0) to Lean 4.32.0. Differences
 from the original are listed in `PORT.md`: the five `#guard` commands are kernel-checked `example`s.
 -/
 import Std
@@ -82,7 +82,7 @@ def flip : {vs : List Nat} → Pick vs → Pick vs
   | _, .nil => .nil
   | _, .cons b w => .cons (!b) (flip w)
 
-/-- Reading: the scores of a selection and of its complement add up to the total. -/
+/-- Reading: the scores of a selection and of its complement add up to the sum of the list. -/
 theorem sum_flip {vs : List Nat} (w : Pick vs) :
     score (flip w) + score w = vs.sum := by
   induction w with
@@ -104,8 +104,9 @@ def complement (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
   have e := sum_flip w
   omega
 
-/-- Reading: for `t ≤ total`, a selection summing to `t` exists if and only if one summing to
-    `total - t` exists. Equivalence is stronger than required for lifting positive witnesses. -/
+/-- Reading: for a list with sum `total` and a target `t ≤ total`, a selection summing to `t`
+    exists if and only if one summing to `total - t` exists. Equivalence is stronger than required
+    for lifting positive witnesses. -/
 theorem complement_preserves_existence (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
     (∃ w : Pick vs, score w = t) ↔
       (∃ w : Pick vs, score w = vs.sum - t) := by

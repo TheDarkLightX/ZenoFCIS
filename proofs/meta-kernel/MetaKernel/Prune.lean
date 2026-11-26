@@ -1,7 +1,7 @@
 /-
 A pruning certificate depends on the question.
 
-Port of the owner's `lean-meta-replay/Prune.lean` (Lean 4.19.0) to Lean 4.32.0. Differences from the
+Port of `lean-meta-replay/Prune.lean` (Lean 4.19.0) to Lean 4.32.0. Differences from the
 original are listed in `PORT.md`. Costs are mathematical integers, not machine arithmetic.
 -/
 import Std
