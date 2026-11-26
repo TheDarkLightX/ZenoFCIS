@@ -5,6 +5,7 @@
 //! separately. The semantic expansion pass still charges its actual node work;
 //! this executable guard is not a proof of that pass's semantic mapping.
 
+use crate::helper_frontier::{Frontier, helper_frontier};
 use crate::surface_lexer::{Token, TokenKind};
 use crate::syntax::{SyntaxError, SyntaxTree};
 use crate::{DiagnosticCode, MAX_FORMULA_DEPTH, MAX_PARSED_EXPRESSION_HEIGHT, MAX_TABLE_ENTRIES};
@@ -58,30 +59,38 @@ fn name(tree: &SyntaxTree, node: usize) -> &'static str {
     }
 }
 
-/// Flatten only generated EBNF helpers. Each helper belongs to one authored
-/// parent, so this performs linear work over the certificate as a whole.
-fn parts(tree: &SyntaxTree, node: usize, output: &mut Vec<usize>, pending: &mut Vec<usize>) {
-    output.clear();
-    pending.clear();
-    let node = &tree.nodes[node];
-    pending.extend(
-        tree.children[node.children_start..node.children_start + node.children_len]
-            .iter()
-            .rev()
-            .copied(),
-    );
-    while let Some(child) = pending.pop() {
-        if name(tree, child).starts_with('_') {
-            let child = &tree.nodes[child];
-            pending.extend(
-                tree.children[child.children_start..child.children_start + child.children_len]
-                    .iter()
-                    .rev()
-                    .copied(),
-            );
-        } else {
-            output.push(child);
+/// Flatten only generated EBNF helpers, through the shared, Verus-checked
+/// `helper_frontier`. Each helper belongs to one authored parent, so this
+/// performs linear work over the certificate as a whole. The caller's buffers
+/// are reused. A certified tree is never refused. On arbitrary input the walk
+/// checks the names and ranges it reads, and bounds counted visits by the
+/// number of nodes.
+fn parts(
+    tree: &SyntaxTree,
+    node: usize,
+    output: &mut Vec<usize>,
+    pending: &mut Vec<usize>,
+) -> Result<(), SyntaxError> {
+    match helper_frontier(
+        &tree.nodes,
+        &tree.children,
+        tree.grammar.rule_names(),
+        node,
+        output,
+        pending,
+    ) {
+        Ok(Frontier::Direct(children)) => {
+            output.clear();
+            output.extend_from_slice(children);
+            Ok(())
         }
+        Ok(Frontier::Flattened { .. }) => Ok(()),
+        Err(error) => Err(SyntaxError {
+            token: tree.nodes.get(error.node).map_or(0, |node| node.start),
+            resource_limit: false,
+            code: DiagnosticCode::InvalidDeclaration,
+            message: error.message(),
+        }),
     }
 }
 
@@ -141,7 +150,7 @@ pub(crate) fn check(
         let word = first.map_or("", |token| token.spelling);
         match rule {
             "ExprNamed" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let imported = derived.get(word).copied();
                 let own = own_scopes
                     .get(word)
@@ -246,7 +255,7 @@ pub(crate) fn check(
                 }
             }
             "ExprImplies" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 if children
                     .iter()
                     .any(|&child| name(tree, child) == "ExprImplies")
@@ -256,7 +265,7 @@ pub(crate) fn check(
                 }
             }
             "ExprComparison" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 if children
                     .iter()
                     .any(|&child| name(tree, child) == "CompareOp")
@@ -276,7 +285,7 @@ pub(crate) fn check(
                     "TemporalOr" => "TemporalAnd",
                     _ => "TemporalAtom",
                 };
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let mut height = None;
                 let mut count = 0;
                 for &child in &children {
@@ -374,7 +383,7 @@ pub(crate) fn check(
                 shape.recursion += 1;
             }
             "TableRead" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let imported = derived.get(word).copied();
                 let mut size = imported.map_or(MAX_TABLE_ENTRIES as usize, |value| value.size);
                 let mut selection = 0usize;
@@ -486,4 +495,132 @@ pub(crate) fn check(
     Ok(ResourceUse {
         recursion: shapes[tree.root].recursion,
     })
+}
+
+#[cfg(test)]
+mod helper_frontier_corpus {
+    use super::*;
+    use crate::syntax::{Grammar, Root};
+
+    /// Fixture name, source, and whether Core accepts it. Extended accepts every fixture.
+    const CORPUS: &[(&str, &str, bool)] = &[
+        (
+            "equipment booking",
+            include_str!("../../../core-apps/equipment-booking/project.zeno"),
+            true,
+        ),
+        (
+            "document release review",
+            include_str!("../../../core-apps/document-release/components/review/project.zeno"),
+            false,
+        ),
+        (
+            "ZenoDEX spot balance",
+            include_str!("../../../core-apps/zenodex-spot/components/balance/project.zeno"),
+            true,
+        ),
+        (
+            "library loans app",
+            include_str!("../../../examples/apps/library-loans/project.zeno"),
+            false,
+        ),
+        (
+            "task status",
+            include_str!("../../../examples/apps/task-status/project.zeno"),
+            false,
+        ),
+        (
+            "escrow deal",
+            include_str!("../../../examples/apps/escrow-deal/project.zeno"),
+            true,
+        ),
+        (
+            "token balances collection",
+            include_str!("../../../examples/collections/token-balances/project.zeno"),
+            false,
+        ),
+        (
+            "library loans contract table",
+            include_str!("../../../examples/contract-tables/library-loans/project.zeno"),
+            false,
+        ),
+    ];
+
+    /// The pre-2.8 resource-preflight loop, verbatim apart from its name.
+    fn old_parts(
+        tree: &SyntaxTree,
+        node: usize,
+        output: &mut Vec<usize>,
+        pending: &mut Vec<usize>,
+    ) {
+        output.clear();
+        pending.clear();
+        let node = &tree.nodes[node];
+        pending.extend(
+            tree.children[node.children_start..node.children_start + node.children_len]
+                .iter()
+                .rev()
+                .copied(),
+        );
+        while let Some(child) = pending.pop() {
+            if name(tree, child).starts_with('_') {
+                let child = &tree.nodes[child];
+                pending.extend(
+                    tree.children[child.children_start..child.children_start + child.children_len]
+                        .iter()
+                        .rev()
+                        .copied(),
+                );
+            } else {
+                output.push(child);
+            }
+        }
+    }
+
+    /// On every nonterminal of every certified corpus tree, in both grammars,
+    /// the shared walk returns what the old loop returned. With the core names
+    /// on core trees, it is also exactly the walk `Lowerer::parts` runs.
+    #[test]
+    fn shared_walk_equals_the_old_loop_on_certified_corpus_trees() {
+        let mut compared = [0usize; 2];
+        let mut flattened = [0usize; 2];
+        for &(fixture, source, core_accepts) in CORPUS {
+            let (tokens, diagnostics) =
+                crate::surface_lexer::lex(source, crate::SourceLimits::default());
+            assert!(diagnostics.is_empty());
+            for (slot, grammar) in [Grammar::Extended, Grammar::Core].into_iter().enumerate() {
+                let parsed = crate::syntax::parse_tokens(&tokens, grammar, Root::Project);
+                let expected = grammar == Grammar::Extended || core_accepts;
+                assert_eq!(
+                    parsed.is_ok(),
+                    expected,
+                    "{fixture} ({grammar:?}) parse outcome: {:?}",
+                    parsed.as_ref().err(),
+                );
+                let Ok(tree) = parsed else {
+                    continue;
+                };
+                let (mut new, mut new_pending) = (Vec::new(), Vec::new());
+                let (mut old, mut old_pending) = (Vec::new(), Vec::new());
+                for node in 0..tree.nodes.len() {
+                    if tree.nodes[node].symbol.terminal {
+                        continue;
+                    }
+                    assert_eq!(parts(&tree, node, &mut new, &mut new_pending), Ok(()));
+                    old_parts(&tree, node, &mut old, &mut old_pending);
+                    assert_eq!(new, old);
+                    let record = &tree.nodes[node];
+                    if new[..]
+                        != tree.children
+                            [record.children_start..record.children_start + record.children_len]
+                    {
+                        flattened[slot] += 1;
+                    }
+                    compared[slot] += 1;
+                }
+            }
+        }
+        assert!(compared.iter().all(|&count| count > 0), "{compared:?}");
+        assert!(flattened.iter().all(|&count| count > 0), "{flattened:?}");
+    }
 }

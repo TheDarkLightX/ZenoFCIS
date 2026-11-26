@@ -312,6 +312,40 @@ class MutationBinding(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 mutated_source(source, mutant)
 
+    def test_single_lifetime_mutation_changes_only_the_intended_function(self):
+        source = ("pub fn preceding() -> bool { true }\n"
+                  "pub fn parts_preserves_certified_frontier<'a>(values: &'a [usize]) -> bool {\n"
+                  "    true\n}\n"
+                  "pub fn following<'b>(values: &'b [usize]) -> bool { true }\n")
+        mutant = {"function": "parts_preserves_certified_frontier", "old": "true", "new": "false"}
+        expected = source.replace("    true\n", "    false\n")
+        self.assertEqual(mutated_source(source, mutant), expected)
+
+    def test_named_single_lifetime_and_signature_whitespace_are_supported(self):
+        source = "fn accept < 'tree_nodes > (values: &'tree_nodes [usize]) { true }\n"
+        mutant = {"function": "accept", "old": "true", "new": "false"}
+        self.assertEqual(mutated_source(source, mutant), source.replace("true", "false"))
+
+    def test_wrong_or_missing_lifetime_target_is_refused(self):
+        source = "fn accept_more<'a>() { true }\nfn another<'a>() { true }\n"
+        for name in ("accept", "missing"):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "exactly once"):
+                mutated_source(source, {"function": name, "old": "true", "new": "false"})
+
+    def test_generic_and_nongeneric_duplicate_names_are_refused(self):
+        for suffix in ("()", "<'b>()", "<T>()"):
+            source = "fn accept<'a>() { true }\nfn accept" + suffix + " { true }\n"
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(RuntimeError, "exactly once"):
+                mutated_source(source, {"function": "accept", "old": "true", "new": "false"})
+
+    def test_unsupported_generic_forms_are_refused(self):
+        suffixes = ("<T>()", "<const N: usize>()", "<'a, 'b>()", "<'a: 'b>()",
+                    "<'a, T>()", "<>()", "<'_>()", "<'static>()")
+        for suffix in suffixes:
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(RuntimeError, "unsupported signature"):
+                mutated_source("fn accept" + suffix + " { true }\n",
+                               {"function": "accept", "old": "true", "new": "false"})
+
 
 if __name__ == "__main__":
     unittest.main()

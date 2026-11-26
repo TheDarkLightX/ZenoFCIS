@@ -42,6 +42,14 @@ pub const SOURCE_FILES: &[(&str, &[u8])] = &[
     ("src/diagnostic.rs", include_bytes!("diagnostic.rs")),
     ("src/distribution.rs", include_bytes!("distribution.rs")),
     ("src/elaborate.rs", include_bytes!("elaborate.rs")),
+    (
+        "src/helper_frontier.rs",
+        include_bytes!("helper_frontier.rs"),
+    ),
+    (
+        "src/helper_frontier_model.rs",
+        include_bytes!("helper_frontier_model.rs"),
+    ),
     ("src/induction.rs", include_bytes!("induction.rs")),
     ("src/lexer.rs", include_bytes!("lexer.rs")),
     ("src/lexical_core.rs", include_bytes!("lexical_core.rs")),

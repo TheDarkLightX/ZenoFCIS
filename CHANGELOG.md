@@ -35,6 +35,12 @@ embedded in ZenoFCIS values.
   conformance. Direct Lean kernel evidence is available. Qualified CLI
   evidence for this fixture is Unchecked.
 
+- Lowering and resource preflight share the Verus-verified helper-frontier walk.
+  The walk preserves source order on certified derivations and uses the full
+  node-count budget when valid pending work needs it, even with shared children.
+  The SQLite catalog re-seal refreshes the helper-frontier source bindings and
+  includes the authorized repair of catalog drift that predated this change.
+
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
   the requested and executed modes and the stages of unsigned proposal scans.

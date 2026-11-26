@@ -14,6 +14,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::ast::*;
+use crate::helper_frontier::{Frontier, helper_frontier};
 use crate::semantic_readers::{read_projection_tail, signed_magnitude};
 use crate::surface_lexer::{Token, TokenKind};
 use crate::syntax::SyntaxTree;
@@ -320,32 +321,24 @@ impl Lowerer<'_> {
 
     /// Flattens generated EBNF scaffolding only. Named syntax constructs stay
     /// distinct, so a child's nested identifiers cannot become its parent's.
+    /// The walk is the shared, Verus-checked `helper_frontier`. Most authored
+    /// productions have no EBNF helpers; their certified child slice is
+    /// borrowed directly and remains invocation-local.
     fn parts(&self, node: usize) -> Result<Cow<'_, [usize]>> {
-        let children = self.raw_children(node)?;
-        // Most authored productions have no EBNF helpers. Their certified
-        // child slice can be borrowed directly; it remains invocation-local.
-        let mut has_scaffolding = false;
-        for &child in children {
-            has_scaffolding |= self.name(child)?.starts_with('_');
-        }
-        if !has_scaffolding {
-            return Ok(Cow::Borrowed(children));
-        }
-        let mut pending: Vec<usize> = children.iter().rev().copied().collect();
         let mut parts = Vec::new();
-        let mut visited = 0usize;
-        while let Some(child) = pending.pop() {
-            visited += 1;
-            if visited > self.tree.nodes.len() {
-                return self.fail(node, "cyclic derivation scaffolding");
-            }
-            if self.name(child)?.starts_with('_') {
-                pending.extend(self.raw_children(child)?.iter().rev().copied());
-            } else {
-                parts.push(child);
-            }
+        let mut pending = Vec::new();
+        match helper_frontier(
+            &self.tree.nodes,
+            &self.tree.children,
+            crate::syntax_grammar::RULE_NAMES,
+            node,
+            &mut parts,
+            &mut pending,
+        ) {
+            Ok(Frontier::Direct(children)) => Ok(Cow::Borrowed(children)),
+            Ok(Frontier::Flattened { .. }) => Ok(Cow::Owned(parts)),
+            Err(error) => Err(LoweringError::invalid(error.node, error.message())),
         }
-        Ok(Cow::Owned(parts))
     }
 
     fn named(&self, parts: &[usize], name: &str) -> Result<Vec<usize>> {

@@ -281,17 +281,27 @@ def native_spec_unchanged(record, environment):
 
 
 def mutated_source(original, mutant):
-    """Mutate a uniquely identified function, including indented methods."""
-    matches = list(re.finditer(r"\bfn\s+" + re.escape(mutant["function"]) + r"\s*\(", original))
+    """Mutate one ordinary or single-lifetime function in reviewed source.
+
+    This is a narrow mutation producer, not a Rust parser. Type, const,
+    multiple-lifetime and bounded generic parameters are unsupported.
+    """
+    matches = list(re.finditer(r"\bfn\s+" + re.escape(mutant["function"]) + r"\b", original))
     require(len(matches) == 1, "mutation function must occur exactly once")
+    signature = re.match(
+        r"\s*(?:<\s*'(?!static\b)[A-Za-z][A-Za-z0-9_]*\s*>\s*)?\(",
+        original[matches[0].end():],
+    )
+    require(signature is not None, "mutation function has an unsupported signature")
+    signature_end = matches[0].end() + signature.end()
     start = matches[0].start()
     # The mutation must stay after this signature and before the next function.
     following = re.search(
         r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?"
         r"(?:(?:const|async|unsafe|open|closed|spec|proof|exec)\s+)*fn\s+",
-        original[matches[0].end():],
+        original[signature_end:],
     )
-    end = matches[0].end() + following.start() if following else len(original)
+    end = signature_end + following.start() if following else len(original)
     body = original[start:end]
     require(body.count(mutant["old"]) == 1, "mutation anchor is not unique in its function")
     return original[:start] + body.replace(mutant["old"], mutant["new"]) + original[end:]
