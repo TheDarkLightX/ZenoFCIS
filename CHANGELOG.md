@@ -439,6 +439,20 @@ embedded in ZenoFCIS values.
   admission of any catalogue entry. Palette minimality statements are
   exhaustive search results under the footprint pruning rules, which are
   argued exact and tested only on small grammars; they are not proofs.
+- ZAL user-input JSON is checked against an allowlist schema before any other
+  code reads it. One iterative validator (`integrations/zal/input_schema.py`)
+  checks the shared workspace, ladder context and theory, trace, contract
+  policy as coverage, lift and the loop read it, idioms, capture workspace,
+  observation profiles, app and effect-app bindings and the browser POST
+  bodies. It admits only declared keys and JSON types, and it refuses lone
+  surrogates and non-finite numbers. Each route keeps its own refusal type and
+  exit. A non-recursive format's nesting bound is its schema's depth. The two
+  free-form fields take measured walker limits: workspace evidence 496 levels,
+  ladder `choice` 991 levels (CPython 3.12.3). Coverage now exits 65 before
+  `--out` exists for a native `contract-invalid` policy. A refused `loop init`
+  leaves no workspace. `server.py` refuses an unreadable workspace with
+  exit 2, and a refused POST body gets a 400 response.
+  `tools/zal_route_fuzz.py` fuzzes every registered route.
 
 ### Known limitations
 

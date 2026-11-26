@@ -10,6 +10,7 @@ import behavior
 import behavior2
 import observation_game
 import relational_observation
+import input_schema as S
 import json_numbers
 import model_work
 from finite_resources import LEGACY, ResourcePolicy, parser_policy
@@ -87,9 +88,30 @@ def identities(*, resource_policy=None):
     return sources
 
 
+# The observation game profile (zal/observation-game/1 and /2), from observation_game.Profile.wire and
+# parse_profile, which checks every value against the model; the version-2 resource policy is
+# resource_policy.ResourcePolicy.wire. It is kept here, beside the profile's readers (prepare and
+# observation_diagrams), because observation bundles bind observation_game.py's bytes. The format is not
+# recursive, so its depth is the schema's own.
+_NAMES = S.array(S.STRING)
+GAME_PROFILE_SCHEMA = S.check_schema(S.obj(
+    {"schema": S.STRING, "model_revision": S.STRING, "observation": S.STRING, "bad_states": _NAMES,
+     "states": S.array(S.obj({"state": S.STRING, "owner": S.INTEGER, "observation": S.STRING, "events": _NAMES})),
+     "costs": S.array(S.obj({"event": S.STRING, "units": S.INTEGER})), "max_cost": S.nullable(S.INTEGER),
+     "service_states": _NAMES, "response_bound": S.nullable(S.INTEGER)},
+    {"resource_policy": S.obj({"schema": S.STRING, **{name: S.INTEGER for name in (
+        "max_states", "max_edges", "max_work", "max_response", "max_cost", "max_label_chars", "max_source_bytes",
+        "max_artifact_bytes", "component_steps")}, "solver_seconds": {"type": "number"},
+        "checker_seconds": {"type": "number"}})}))
+# The relational profile's schema sits beside its parser.
+PROFILE_SCHEMAS = {"game": GAME_PROFILE_SCHEMA, "relational": relational_observation.PROFILE_SCHEMA}
+
+
 @model_work.bounded
 def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
     value = decode(profile_bytes)
+    need(mode in PROFILE_SCHEMAS, "observation mode")
+    S.validate(value, PROFILE_SCHEMAS[mode], S.raising(ValueError, "observation profile: "))
     if mode == "game":
         if value.get('schema') == observation_game.SCHEMA_2:
             need(type(resource_policy) is ResourcePolicy and value['resource_policy'] == resource_policy.wire(),

@@ -1,0 +1,12 @@
+{
+  "failures": [
+    "exit 1, documented 2",
+    "refusal wrote out",
+    "missing refusal output"
+  ],
+  "mutation": "missing-key",
+  "payload_base64": "e30=",
+  "route": "model-lens-check-application",
+  "schema": "zal/route-fuzz-regression/1",
+  "seed": 15
+}

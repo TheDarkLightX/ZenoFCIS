@@ -14,10 +14,76 @@ import tempfile
 import time
 
 from behavior import Refusal, canonical, parse
+import input_schema as S
 from workflow import Session, owned_examples
 
 
 MAX_SNAPSHOT = 32 * 1024 * 1024
+# Measured walker limit for the checker-produced fields of a shared workspace (evidence, cards, diffs, event data):
+# the largest document depth at which every route that loads a workspace (terminal review, workspace export and
+# verify, run.py ui, mcp.py and server.py) finishes without RecursionError. Measured by
+# work/calibrate_walkers.py workspace on ead1d6b6 and again on the round-15 candidate with this bound lifted (496
+# both times, at v2 event data), CPython 3.12.3 (recursion limit 1000), x86_64 Linux, 2026-11-26;
+# test_input_schema.CalibrationTests rechecks it.
+WALKER_DEPTH = 496
+_FREE = {"type": "json", "max_depth": WALKER_DEPTH}
+_TEXT, _NAMES = S.STRING, S.array(S.STRING)
+# Version 1 (workflow.Session.view): the loader reads the model source and revision, the evidence binding, status,
+# events, selection, owner examples and proposal; the other view fields are display copies of the same session.
+_RULE = S.obj({"id": _TEXT, "source": _TEXT, "event": _TEXT, "target": _TEXT, "guard": _FREE},
+              {"reason": S.nullable(_TEXT), "guard_text": _TEXT, "guard_english": _TEXT})
+_MODEL_1 = S.obj({"symbolic": _TEXT, "revision": _TEXT},
+                 {"profile": _TEXT, "name": _TEXT, "states": _NAMES, "events": _NAMES, "context": _NAMES,
+                  "initial": _TEXT, "default": _TEXT, "frame": _TEXT, "atomic": S.BOOLEAN,
+                  "invariants": S.array(_FREE), "obligations": S.array(_FREE), "rules": S.array(_RULE),
+                  "english": _TEXT})
+_EVIDENCE_1 = S.obj({"status": _TEXT, "revision": _TEXT, "profile": _TEXT, "checker": _TEXT},
+                    {key: _FREE for key in ("scope", "checks", "obligations", "input_tuples", "reachable_states",
+                                            "unreachable_rules", "invariant_count", "advisories", "default_count",
+                                            "default_witness", "unresolved", "factory", "authority", "obligation",
+                                            "witness", "rules", "invariant")})
+_EVENT_1 = S.obj({"sequence": S.INTEGER, "act": _TEXT, "actor": S.enum("human", "agent"), "revision": _TEXT,
+                  "data": _FREE})
+_PROPOSAL_1 = S.obj({"base_revision": _TEXT, "revision": _TEXT, "model": _MODEL_1},
+                    {key: _FREE for key in ("message", "evidence", "examples_digest", "diff", "agreement",
+                                            "example_comparison", "freshness")})
+_SESSION_1 = S.obj({"model": _MODEL_1, "evidence": _EVIDENCE_1, "agreement": _TEXT, "realization": _TEXT,
+                    "events": S.array(_EVENT_1), "selected": _TEXT, "proposal": S.nullable(_PROPOSAL_1)},
+                   {"owner_examples": S.array(_FREE), "examples_digest": _TEXT, "example_comparison": _FREE,
+                    "freshness": _FREE, "supplied_assumptions": _FREE, "authenticated_facts": S.array(_FREE)})
+# Version 2 (extended_review.Session.view); restore rebuilds the session and requires the same view back.
+_DOCUMENT = S.obj({"kind": _TEXT, "source": _TEXT, "base": _TEXT, "budget_work": S.nullable(S.INTEGER),
+                   "revision": _TEXT, "symbolic": _TEXT, "english": _TEXT})
+_EVIDENCE_2 = S.obj({"schema": _TEXT, "revision": _TEXT, "checker": _TEXT, "status": _TEXT, "card": _FREE,
+                     "detail": _FREE, "scope": _TEXT, "authority": _TEXT})
+_EVENT_2 = S.obj({"sequence": S.INTEGER, "act": _TEXT, "actor": S.enum("human", "agent"), "revision": _TEXT,
+                  "data": _FREE})
+_PROPOSAL_2 = S.obj({"base_revision": _TEXT, "revision": _TEXT, "model": _DOCUMENT, "evidence": _EVIDENCE_2,
+                     "binding": _FREE, "message": _TEXT, "diff": _FREE, "agreement": _TEXT})
+_SESSION_2 = S.obj({"model": _DOCUMENT, "evidence": _EVIDENCE_2, "proposal": S.nullable(_PROPOSAL_2),
+                    "events": S.array(_EVENT_2), "agreement": _TEXT, "realization": _TEXT, "selected": _TEXT,
+                    "examples_digest": _TEXT, "freshness": _FREE})
+WORKSPACE_SCHEMAS = {
+    "zal/shared-workspace/1": S.check_schema(S.obj({"schema": S.enum("zal/shared-workspace/1"),
+                                                    "session": _SESSION_1})),
+    "zal/shared-workspace/2": S.check_schema(S.obj({"schema": S.enum("zal/shared-workspace/2"),
+                                                    "session": _SESSION_2})),
+}
+# The envelope both versions share; the schema field then selects the version's own schema.
+WORKSPACE_ENVELOPE = S.check_schema(S.obj({"schema": S.enum(*WORKSPACE_SCHEMAS), "session": _FREE}))
+
+
+def _refuse_workspace(message):
+    # MCP clients already read "nested too deeply" for this workspace, at either depth bound.
+    if message == S.NESTS_TOO_DEEPLY or message.endswith(f"nests deeper than {WALKER_DEPTH} levels"):
+        raise Refusal("Shared workspace JSON is nested too deeply")
+    raise Refusal("Unknown shared workspace format: " + message)
+
+
+def validate_workspace(raw):
+    """Decode a saved workspace and check it against its version's schema before any session code reads it."""
+    saved = S.decode(raw, WORKSPACE_ENVELOPE, _refuse_workspace)
+    return S.validate(saved, WORKSPACE_SCHEMAS[saved["schema"]], _refuse_workspace)
 
 
 class SharedWorkspace:
@@ -44,19 +110,16 @@ class SharedWorkspace:
     def load(self):
         descriptor = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(descriptor, encoding="ascii") as stream:
-            raw = stream.read(MAX_SNAPSHOT + 1)
+            try:
+                raw = stream.read(MAX_SNAPSHOT + 1)
+            except UnicodeDecodeError as error:
+                raise Refusal("Shared workspace is not ASCII JSON") from error
         if len(raw) > MAX_SNAPSHOT:
             raise Refusal("Shared workspace exceeds32MiB")
-        try:
-            saved = json.loads(raw)
-        except RecursionError as error:
-            # MCP clients already read "nested too deeply" for this workspace.
-            raise Refusal("Shared workspace JSON is nested too deeply") from error
-        if isinstance(saved, dict) and set(saved) == {"schema", "session"} and saved["schema"] == "zal/shared-workspace/2":
+        saved = validate_workspace(raw)
+        if saved["schema"] == "zal/shared-workspace/2":
             from extended_review import Session as ExtendedSession
             return ExtendedSession.restore(saved["session"])
-        if not isinstance(saved, dict) or set(saved) != {"schema", "session"} or saved["schema"] != "zal/shared-workspace/1":
-            raise Refusal("Unknown shared workspace format")
         data = saved["session"]
         session = Session(parse(data["model"]["symbolic"]), evidence=data["evidence"])
         if session.model.revision != data["model"]["revision"] or data["agreement"] not in {"seed-example", "human-accepted"} or data["realization"] != "not-run":

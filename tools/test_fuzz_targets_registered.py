@@ -3,11 +3,16 @@
 The harnesses compile only under the pinned nightly with cargo-fuzz, which
 the fuzz-build workflow installs; this test keeps the three registrations
 (source file, Cargo binary, workflow build step) consistent without building.
+The ZAL route fuzzer (tools/zal_route_fuzz.py) is registered here too: its
+route set, stated oracle, mutation classes and kept reproductions.
 """
 from pathlib import Path
 import re
+import base64
+import json
 import unittest
 import run_decoder_fuzz
+import zal_route_fuzz
 
 ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "fuzz"
@@ -67,6 +72,41 @@ class FuzzTargets(unittest.TestCase):
             with self.subTest(dependency=name):
                 self.assertTrue(name == "libfuzzer-sys" or (ROOT / "crates" / name).is_dir(), "no new external dependency")
         self.assertRegex(manifest, r'libfuzzer-sys = "=0\.4\.13"', "the fuzz runtime stays pinned")
+
+
+# The mutation classes the 2.8 allowlist direction names (owner 2026-11-26, lead decision 9019104a84af).
+REQUIRED_MUTATIONS = {"depth-below-bound", "depth-above-bound", "wrong-type", "wrong-top-level", "extra-key",
+                      "missing-key", "size-below-cap", "size-at-cap", "size-above-cap", "invalid-utf8",
+                      "control-character", "lone-surrogate", "huge-integer", "nan"}
+
+
+class ZalRouteFuzzer(unittest.TestCase):
+    """The ZAL route fuzzer is registered like a harness: its routes, oracle, mutations and kept reproductions."""
+
+    def test_route_fuzzer_runs_every_registered_route_by_default_and_states_its_oracle(self):
+        registered = {row[0] for row in zal_route_fuzz.routes.registered_routes()}
+        self.assertTrue(registered)
+        for name, (module, attribute, names) in zal_route_fuzz.FORMATS.items():
+            with self.subTest(format=name):
+                self.assertLessEqual(set(names), registered, "a format names an unregistered route")
+        text = zal_route_fuzz.__doc__
+        for clause in ("never prints a traceback", "same stdout, stderr and", "documented refusal",
+                       "seed and the budget are the caller's", "the mean time of one execution"):
+            self.assertIn(clause, text)
+
+    def test_route_fuzzer_mutations_cover_the_registered_classes(self):
+        self.assertLessEqual(REQUIRED_MUTATIONS, set(zal_route_fuzz.MUTATIONS))
+
+    def test_kept_reproductions_name_registered_routes(self):
+        registered = {row[0] for row in zal_route_fuzz.routes.registered_routes()}
+        directory = zal_route_fuzz.REGRESSIONS
+        for path in sorted(directory.glob("*.json")) if directory.is_dir() else ():
+            with self.subTest(reproduction=path.name):
+                record = json.loads(path.read_text())
+                self.assertEqual(record["schema"], "zal/route-fuzz-regression/1")
+                self.assertIn(record["route"], registered)
+                self.assertTrue(record["failures"])
+                base64.b64decode(record["payload_base64"], validate=True)
 
 
 if __name__ == "__main__":

@@ -318,7 +318,9 @@ The checker identity version `zal/checker/9` hashes `behavior.py`,
 with its Lean templates `withdrawal_pilot.lean` and
 `withdrawal_pilot_refutation.lean`, and the finite types, typed-machine and
 effects modules `adt.py`, `typed2.py`, `effects.py` and `effects_guide.py`,
-and the file CLI and source diagnostics `run.py` and `diagnostics.py`.
+the file CLI and source diagnostics `run.py` and `diagnostics.py`, and the
+allowlist schema validator `input_schema.py` that the schema-checked
+user-input JSON readers call before they read a document.
 
 Reviewed workspace export reruns supported-profile checks and requires the last
 human agreement to match the current revision, meaning and checker, with no

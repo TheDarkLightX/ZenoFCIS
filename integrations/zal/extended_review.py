@@ -54,6 +54,10 @@ class Document:
         try: return cls._parse(source,syntax,base=base,budget_work=budget_work)
         except (KeyError,TypeError,AttributeError,RecursionError) as error:
             raise Refusal('review document admission: ' + str(error)) from error
+        except ValueError as error:
+            # The ladder context schema now names the shape errors the walk used to raise as TypeError.
+            if type(error).__name__ == 'ShapeRefusal': raise Refusal('review document admission: ' + str(error)) from error
+            raise
 
     @classmethod
     def _parse(cls, source, syntax='symbolic', *, base='.', budget_work=None):

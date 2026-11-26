@@ -14,6 +14,7 @@ from . import profile
 
 LADDER = Path(__file__).resolve().parent.parent / 'ladder.py'
 REGISTRY = LADDER.with_name('ladder_en.json')
+VALIDATOR = LADDER.with_name('input_schema.py')  # ladder.py loads its schema validator from beside itself.
 
 
 class UnsupportedLowering(ValueError):
@@ -244,11 +245,13 @@ def lower_text(context_path, text, rung, domain_size):
             return {'schema': schema, 'status': 'Invalid', 'detail': 'invalid source text or rung'}
         source = profile._read(LADDER)
         registry = profile._read(REGISTRY)
+        validator = profile._read(VALIDATOR)
         raw_context = profile._read(Path(context_path))
         context_data = upstream.strict_loads(raw_context)
         with tempfile.TemporaryDirectory(prefix='zeno-relational-ladder-') as temporary:
             isolated = Path(temporary)
             (isolated / 'ladder_en.json').write_bytes(registry)
+            (isolated / 'input_schema.py').write_bytes(validator)
             ladder = types.ModuleType(module_name)
             ladder.__file__ = str(isolated / 'ladder.py')
             sys.modules[module_name] = ladder
@@ -257,7 +260,7 @@ def lower_text(context_path, text, rung, domain_size):
             tree = ladder.parse(text, rung, context)
             descriptor = _context_descriptor(ladder, source, registry, bridge_sha256, raw_context)
             query = lower_tree(ladder, context, tree, domain_size, _bound_context_id=_context_id(descriptor))
-        if profile._read(LADDER) != source or profile._read(REGISTRY) != registry:
+        if profile._read(LADDER) != source or profile._read(REGISTRY) != registry or profile._read(VALIDATOR) != validator:
             raise RuntimeError('ladder source or registry changed during lowering')
         if profile._sha(profile._read(Path(__file__))) != bridge_sha256:
             raise RuntimeError('bridge source changed during lowering')

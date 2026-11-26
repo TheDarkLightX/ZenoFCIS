@@ -45,7 +45,7 @@ from integrations.zal.relational_profile import profile  # noqa: E402
 
 SCHEMA = 'zal/relational-current-qualification/1'
 UPSTREAM_TESTS = ('test_backend.py', 'test_operations.py', 'test_shell.py')
-LADDER_INPUTS = ('integrations/zal/ladder.py', 'integrations/zal/ladder_en.json')
+LADDER_INPUTS = ('integrations/zal/ladder.py', 'integrations/zal/ladder_en.json', 'integrations/zal/input_schema.py')
 # The upstream builder's compiler invocation, with a mutant's own paths.
 GHC = ['ghc', '-O1', '-Wall', '-Werror', '-Wincomplete-patterns', '-rtsopts', '-package', 'aeson']
 

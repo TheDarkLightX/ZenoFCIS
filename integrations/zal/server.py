@@ -11,12 +11,53 @@ import secrets
 import threading
 from urllib.parse import urlsplit
 
-from behavior import Refusal, assumption_groups, canonical, explain, help_topic, legend, parse, replay
+from behavior import TRACE_SCHEMA, Refusal, assumption_groups, canonical, explain, help_topic, legend, parse, replay
+import input_schema as S
 import json_numbers
 from codex_transport import AppServer, TransportError
 from shared import SharedWorkspace
 from workflow import PROPOSAL_SCHEMA, Session, checker_identity, examples_digest
 from workspace import declarations
+
+
+# One schema per POST route, from workspace.html's requests and Workspace.action's reads. Every body is an object;
+# its values are checked again by the session it reaches.
+_REV, _TEXT = S.STRING, S.STRING
+_CONTEXT = S.mapping({"any_of": [S.BOOLEAN, S.INTEGER, S.STRING]})
+_INPUT = {"revision": _REV, "state": _TEXT, "event": _TEXT, "context": _CONTEXT}
+POST_SCHEMAS = {name: S.check_schema(schema) for name, schema in {
+    "connect": S.obj({}),
+    "interrupt": S.obj({}),
+    "discuss": S.obj({"message": _TEXT, "revision": _REV},
+                     {"demo": S.BOOLEAN, "trace_inputs": S.nullable(TRACE_SCHEMA), "cursor": S.nullable(S.INTEGER)}),
+    "steer": S.obj({"turn_id": _TEXT, "message": _TEXT}),
+    "answer": S.obj({"request_id": {"any_of": [S.INTEGER, S.STRING]}, "answers": S.mapping(S.array(_TEXT))}),
+    "select": S.obj({"object_id": _TEXT, "revision": _REV}),
+    "propose": S.obj({"surface": _TEXT, "syntax": S.enum("symbolic", "english"), "revision": _REV}),
+    "accept": S.obj({"base_revision": _REV, "candidate_revision": _REV}, {"examples_digest": S.nullable(_TEXT)}),
+    "reject": S.obj({"base_revision": _REV, "candidate_revision": _REV}),
+    "trace": S.obj({"revision": _REV, "inputs": TRACE_SCHEMA}),
+    "decision": S.obj(_INPUT),
+    "explain": S.obj(_INPUT),
+    "help": S.obj({"revision": _REV, "topic": _TEXT}),
+    "export": S.obj({"revision": _REV}, {"examples_digest": S.nullable(_TEXT)}),
+}.items()}
+
+
+def request_body(route, raw):
+    """Decode one POST body and check it against its route's schema before any action reads it.
+
+    An unknown route needs an object only; Workspace.action then refuses the route by name."""
+    if route not in POST_SCHEMAS:
+        try:
+            data = json.loads(raw, **json_numbers.hooks(json_numbers.raising(Refusal, "request: ")))
+        except RecursionError as error:
+            raise Refusal("request: " + S.NESTS_TOO_DEEPLY) from error
+        if not isinstance(data, dict):
+            raise Refusal("Expected a workspace event object")
+        return data
+    return S.decode(raw, POST_SCHEMAS[route], S.raising(Refusal, "request: "),
+                    **json_numbers.hooks(json_numbers.raising(Refusal, "request: ")))
 
 
 class Workspace:
@@ -362,12 +403,10 @@ def serve(source: str, cwd: Path, port=8765, shared_path: Path | None = None):
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 96 * 1024:
                     raise Refusal("Request exceeds the 96 KiB workspace bound")
-                data = json.loads(self.rfile.read(length), **json_numbers.hooks(json_numbers.raising(Refusal, "request: ")))
-                if not isinstance(data, dict):
-                    raise Refusal("Expected a workspace event object")
                 route = urlsplit(self.path).path.removeprefix("/api/")
+                data = request_body(route, self.rfile.read(length))
                 self.reply(200, workspace.action(route, data))
-            except (ValueError, KeyError, TypeError, OSError) as error:
+            except (ValueError, KeyError, TypeError, OSError, RecursionError) as error:
                 self.reply(400, {"error": str(error)[:2000]})
 
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -388,7 +427,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     try:
         serve(options.source.read_text(), Path.cwd(), options.port, options.workspace)
-    except Refusal as error:
+    except (Refusal, ValueError, OSError) as error:
         # A refused shared store stops the launcher before it listens, as run.py ui reports it.
         import sys
         print(json.dumps({"status": "refused", "diagnostic": str(error), "authority": "none"}), file=sys.stderr)

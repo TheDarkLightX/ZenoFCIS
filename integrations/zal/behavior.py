@@ -13,6 +13,7 @@ import itertools
 import json
 import re
 from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy, limited_parser_policy
+import input_schema as S
 
 
 PROFILE = "zal/finite-fsm/1"
@@ -703,6 +704,12 @@ def semantic_diff(old: FiniteStateMachine, new: FiniteStateMachine) -> dict:
 
 def assumption_groups(context):
     return {"supplied_assumptions": {"observations": dict(context)}, "authenticated_facts": []}
+
+
+# A trace file or body: assumed inputs replayed from the initial state (run.py story --trace, the browser trace and
+# discuss routes). Context values are a profile's scalar inputs; replay and decide check each against the model.
+TRACE_SCHEMA = S.check_schema(S.array(S.obj({"event": S.STRING, "context": S.mapping(
+    {"any_of": [S.BOOLEAN, S.INTEGER, S.STRING]})})))
 
 
 def replay(model: FiniteStateMachine, inputs: list[dict]) -> list[dict]:

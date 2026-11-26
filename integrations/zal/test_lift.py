@@ -37,9 +37,12 @@ class LiftTests(unittest.TestCase):
             (raw['project.zeno'].replace(b'variant 151', b'variant 153'), raw['v2/policy.json'], 'noncontiguous'),
             (raw['project.zeno'].replace(b'on accept', b'on publish'), raw['v2/policy.json'], 'law scope')]:
             with self.assertRaisesRegex(ValueError, expected): lift.interpret({'project.zeno': project, 'v2/policy.json': policy})
-        policy = json.loads(raw['v2/policy.json']); policy['cases'][0]['outbox'] = [1]
-        with self.assertRaisesRegex(ValueError, 'delivery effects'):
-            lift.interpret({**raw, 'v2/policy.json': json.dumps(policy).encode()})
+        # A well-formed delivery is an unsupported effect; a malformed one is refused by the rules schema first.
+        delivery = {'ordinal': 0, 'channel': 700, 'destination': 'deliveries', 'payload': {}, 'idempotency_ordinal': 0}
+        for outbox, expected in (([delivery], 'delivery effects'), ([1], r'\$\.cases\[0\]\.outbox\[0\]: expected object')):
+            policy = json.loads(raw['v2/policy.json']); policy['cases'][0]['outbox'] = outbox
+            with self.subTest(outbox=outbox), self.assertRaisesRegex(ValueError, expected):
+                lift.interpret({**raw, 'v2/policy.json': json.dumps(policy).encode()})
 
     def test_law_invalid_unreachable_tuple_is_not_omitted(self):
         source = '''zal 2;\nmachine hidden;\nstates ready;\nevents tick;\ncontext none;

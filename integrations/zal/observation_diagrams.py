@@ -21,6 +21,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "trace_game"))
 from arena_check import check as check_certificate
 from arena_spec import parse as parse_arena
+import input_schema as S
 import json_numbers
 
 MAX_NODES = 64
@@ -241,6 +242,8 @@ def artifacts(source, profile_path):
     model = behavior.parse(text)
     value = json.loads(profile_text, object_pairs_hook=unique, parse_float=reject_number, parse_constant=reject_number,
                        parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError)))
+    from observations import GAME_PROFILE_SCHEMA
+    S.validate(value, GAME_PROFILE_SCHEMA, S.raising(ValueError, "observation profile: "))
     profile = observation_game.parse_profile(value, model)
     report = observation_game.check(model, profile)
     _need(report["status"] != "UNKNOWN", "diagram requires complete checked model")
