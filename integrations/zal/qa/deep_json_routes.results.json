@@ -1,0 +1,4713 @@
+{
+ "schema": "zal/deep-json-route-results/1",
+ "commit": "9e67cf161f50b5df7f1881571d6def6f7ecc88e4",
+ "driver": "integrations/zal/qa/deep_json_routes.py",
+ "raw_log_sha256": "952f370ab1b0b9ad37e99f47fc052578e868b549dad3fdb702f690e19709ab83",
+ "rows": 190,
+ "expected_outcomes": 189,
+ "traceback_rows": 1,
+ "failing_routes": [
+  "relational-vendor-adapter-context"
+ ],
+ "results": [
+  {
+   "route": "effect-app-plan",
+   "argv": [
+    "run.py",
+    "effect-app",
+    "--source",
+    "{refund}",
+    "--binding",
+    "{deep}",
+    "--plan"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "b1e49eedf0536f9e54f1b3611d1662584e7be5abbaf11f1ac9f3d9ea6284cb24",
+    "bytes": 100,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: JSON nests too deeply to parse\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "effect-app-export",
+   "argv": [
+    "run.py",
+    "effect-app",
+    "--source",
+    "{refund}",
+    "--binding",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "b1e49eedf0536f9e54f1b3611d1662584e7be5abbaf11f1ac9f3d9ea6284cb24",
+    "bytes": 100,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: JSON nests too deeply to parse\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "app-effects-plan",
+   "argv": [
+    "app_effects.py",
+    "--source",
+    "{refund}",
+    "--binding",
+    "{deep}",
+    "--plan"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "b1e49eedf0536f9e54f1b3611d1662584e7be5abbaf11f1ac9f3d9ea6284cb24",
+    "bytes": 100,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: JSON nests too deeply to parse\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "app-effects-export",
+   "argv": [
+    "app_effects.py",
+    "--source",
+    "{refund}",
+    "--binding",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "b1e49eedf0536f9e54f1b3611d1662584e7be5abbaf11f1ac9f3d9ea6284cb24",
+    "bytes": 100,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: JSON nests too deeply to parse\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "app-profile",
+   "argv": [
+    "app_profile.py",
+    "--source",
+    "examples/order2.zal",
+    "--binding",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "dfa9fe2d98aad3799b9e647239f36dea6f755629546762fcc25e59270c3ed78b",
+    "bytes": 120,
+    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: invalid JSON\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
+   }
+  },
+  {
+   "route": "program-synthesis",
+   "argv": [
+    "program_synthesis.py",
+    "--source",
+    "{program_source}",
+    "--binding",
+    "{deep}",
+    "--event",
+    "begin",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 1,
+   "failures": [],
+   "stdout": {
+    "sha256": "7f3254a73944c00396df68a096773563174ccb7b4adeb22c19783f3047d97087",
+    "bytes": 96,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"reason\": \"program-synthesis: invalid binding JSON\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "coverage-idioms",
+   "argv": [
+    "run.py",
+    "coverage",
+    "{contract}",
+    "--zal",
+    "examples/order2.zal",
+    "--idioms",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "coverage-proposals",
+   "argv": [
+    "run.py",
+    "coverage",
+    "{contract}",
+    "--zal",
+    "examples/order2.zal",
+    "--proposals",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "b0fc10c15eb4ce33575fc8de80375372f85291cff8297b70e168d9cc27e426f2",
+    "bytes": 106,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invariant or require statement expected at line 1\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "coverage-policy",
+   "argv": [
+    "run.py",
+    "coverage",
+    "{policy_contract}",
+    "--zal",
+    "examples/order2.zal",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "story-trace",
+   "argv": [
+    "run.py",
+    "story",
+    "examples/order.zal",
+    "--trace",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "6b8a91ee105e6f8f6f88f4bd38ed5f4c31bff009b7fb8a323045cf1a39cb8c5f",
+    "bytes": 448,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"input: JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"input: JSON nests too deeply\", \"location\": {\"file\": \"examples/order.zal\""
+   }
+  },
+  {
+   "route": "lift-policy",
+   "argv": [
+    "run.py",
+    "lift",
+    "{policy_contract}",
+    "--cli",
+    "{python}",
+    "--max-checks",
+    "1",
+    "--seconds",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "d07d900e55ac0fd2967321f8fc0af672ba7a26d861c650965daf85e7c0c27d5b",
+    "bytes": 94,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"v2/policy.json: JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lift-reading-policy",
+   "argv": [
+    "lift_reading.py",
+    "{policy_contract}",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "d07d900e55ac0fd2967321f8fc0af672ba7a26d861c650965daf85e7c0c27d5b",
+    "bytes": 94,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"v2/policy.json: JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "refine-sidecar",
+   "argv": [
+    "run.py",
+    "refine-check",
+    "{source_sidecar}",
+    "{contract}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "f94c1dd7b166e474388b201fe2726a5a123a44a6631ef07c44c691cd6d4f8b39",
+    "bytes": 617,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", "
+   }
+  },
+  {
+   "route": "refine-policy",
+   "argv": [
+    "run.py",
+    "refine-check",
+    "examples/order2.zal",
+    "{policy_contract}",
+    "--cli",
+    "{native}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "85be58cdaa89f9f04da75c28746e5e5b4e311c512e19643944a6dc0338cea846",
+    "bytes": 624,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "table-policy",
+   "argv": [
+    "run.py",
+    "table",
+    "{policy_contract}",
+    "--model-source",
+    "examples/order2.zal",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "07be368b294e6f3eb4ee572fb77fa04b562b5cc1c3490595144a558d4792f28f",
+    "bytes": 111,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"reason\": \"export differs from model regeneration: v2/policy.json\"}"
+   }
+  },
+  {
+   "route": "table-sidecar",
+   "argv": [
+    "run.py",
+    "table",
+    "{map_contract}",
+    "--model-source",
+    "examples/order2.zal",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "1ad2fec5b0f6b39afc3f311148b97bb17a19a6ccb5b4916d6959d918ab95ac47",
+    "bytes": 116,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"reason\": \"export differs from model regeneration: zal-source-map.json\"}"
+   }
+  },
+  {
+   "route": "ui-workspace",
+   "argv": [
+    "run.py",
+    "ui",
+    "examples/order.zal",
+    "--workspace",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2227d478c33560748fd9f88111c8dd89a7880484fd850e5f6d9a96d2bbe0b36f",
+    "bytes": 476,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Shared workspace JSON is nested too deeply\", \"location\": {"
+   }
+  },
+  {
+   "route": "check-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "check",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "convert-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "convert",
+    "{object}",
+    "--to-profile",
+    "2",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "diff-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "diff",
+    "{object}",
+    "examples/order.zal"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "explain-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "explain",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "export-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "export",
+    "{object}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "export-game-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "export-game",
+    "{object}",
+    "--property",
+    "sample",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "guide-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "guide",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "legend-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "legend",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "lower-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "lower",
+    "{object}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "qualify-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "qualify",
+    "{object}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "refine-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "refine-check",
+    "{object}",
+    "{contract}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "render-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "render",
+    "{object}",
+    "--to",
+    "english"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "story-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "story",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "ui-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "ui",
+    "{object}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "what-if-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "what-if",
+    "{object}",
+    "--input",
+    "{{}}",
+    "--change",
+    "{{}}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "why-not-ladder-discriminator",
+   "argv": [
+    "run.py",
+    "why-not",
+    "{object}",
+    "--input",
+    "{{}}",
+    "--want",
+    "{{}}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "2304fd2b703aa1d6af193b1ef47dc8f4635050c3e1bea9b339aa39b51dd6e55f",
+    "bytes": 60457,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Source JSON nests too deeply\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"Source JSON nests too deeply\", \"location\": {\"file\": \"<SCRATCH>/object.js"
+   }
+  },
+  {
+   "route": "problem-check",
+   "argv": [
+    "run.py",
+    "problem",
+    "check",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "problem-table",
+   "argv": [
+    "run.py",
+    "problem",
+    "table",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "relation-left",
+   "argv": [
+    "run.py",
+    "relation",
+    "--left",
+    "{deep}",
+    "--right",
+    "{empty}",
+    "--relation",
+    "equivalence",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "relation-right",
+   "argv": [
+    "run.py",
+    "relation",
+    "--left",
+    "{empty}",
+    "--right",
+    "{deep}",
+    "--relation",
+    "equivalence",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "relation-input-map",
+   "argv": [
+    "run.py",
+    "relation",
+    "--left",
+    "{empty}",
+    "--right",
+    "{empty}",
+    "--input-map",
+    "{deep}",
+    "--relation",
+    "equivalence",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "relation-left-observation",
+   "argv": [
+    "run.py",
+    "relation",
+    "--left",
+    "{empty}",
+    "--right",
+    "{empty}",
+    "--left-observation",
+    "{deep}",
+    "--relation",
+    "equivalence",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "relation-right-observation",
+   "argv": [
+    "run.py",
+    "relation",
+    "--left",
+    "{empty}",
+    "--right",
+    "{empty}",
+    "--right-observation",
+    "{deep}",
+    "--relation",
+    "equivalence",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "source",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-discover-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "discover",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-apply-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "apply",
+    "{deep}",
+    "--lens",
+    "sample",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-apply-parameters",
+   "argv": [
+    "run.py",
+    "lens",
+    "apply",
+    "{empty}",
+    "--lens",
+    "sample",
+    "--parameters",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-check-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "{deep}",
+    "--application",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-check-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "{empty}",
+    "--application",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-verify-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "verify",
+    "{deep}",
+    "--application",
+    "{empty}",
+    "--receipt",
+    "{empty}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-verify-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "verify",
+    "{empty}",
+    "--application",
+    "{deep}",
+    "--receipt",
+    "{empty}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-verify-receipt",
+   "argv": [
+    "run.py",
+    "lens",
+    "verify",
+    "{empty}",
+    "--application",
+    "{empty}",
+    "--receipt",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-restore-source",
+   "argv": [
+    "run.py",
+    "lens",
+    "restore",
+    "{deep}",
+    "--application",
+    "{empty}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "lens-restore-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "restore",
+    "{empty}",
+    "--application",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-apply-parameters",
+   "argv": [
+    "run.py",
+    "lens",
+    "apply",
+    "examples/order2.zal",
+    "--lens",
+    "sample",
+    "--parameters",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-apply-generators",
+   "argv": [
+    "run.py",
+    "lens",
+    "apply",
+    "examples/order2.zal",
+    "--lens",
+    "sample",
+    "--generators",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-check-parameters",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "examples/order2.zal",
+    "--lens",
+    "sample",
+    "--parameters",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-check-generators",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "examples/order2.zal",
+    "--lens",
+    "sample",
+    "--generators",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-check-candidates",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "examples/order2.zal",
+    "--candidates",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-check-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "check",
+    "examples/order2.zal",
+    "--application",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-verify-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "verify",
+    "examples/order2.zal",
+    "--application",
+    "{deep}",
+    "--receipt",
+    "{empty}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-verify-receipt",
+   "argv": [
+    "run.py",
+    "lens",
+    "verify",
+    "examples/order2.zal",
+    "--application",
+    "{empty}",
+    "--receipt",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "model-lens-restore-application",
+   "argv": [
+    "run.py",
+    "lens",
+    "restore",
+    "examples/order2.zal",
+    "--application",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-fit-left",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "fit",
+    "--left",
+    "{deep}",
+    "--right",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-fit-right",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "fit",
+    "--left",
+    "{empty}",
+    "--right",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-distinguish-left",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "distinguish",
+    "--left",
+    "{deep}",
+    "--right",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-distinguish-right",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "distinguish",
+    "--left",
+    "{empty}",
+    "--right",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-meet-left",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "meet",
+    "--left",
+    "{deep}",
+    "--right",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-meet-right",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "meet",
+    "--left",
+    "{empty}",
+    "--right",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-product-left",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "product",
+    "--left",
+    "{deep}",
+    "--right",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-product-right",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "product",
+    "--left",
+    "{empty}",
+    "--right",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-projection-left",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "projection",
+    "--left",
+    "{deep}",
+    "--mapping",
+    "{empty}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "finite-projection-mapping",
+   "argv": [
+    "run.py",
+    "finite-library",
+    "projection",
+    "--left",
+    "{empty}",
+    "--mapping",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-check-card",
+   "argv": [
+    "run.py",
+    "shift-check",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-check-candidates",
+   "argv": [
+    "run.py",
+    "shift-check",
+    "--candidates",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-check-cases",
+   "argv": [
+    "run.py",
+    "shift-check",
+    "examples/shifts/T1.json",
+    "--cases",
+    "{deep}",
+    "--witness-mode",
+    "cases",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-check-replay",
+   "argv": [
+    "run.py",
+    "shift-check",
+    "examples/shifts/T1.json",
+    "--replay",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-value-card",
+   "argv": [
+    "run.py",
+    "shift-value",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-value-candidates",
+   "argv": [
+    "run.py",
+    "shift-value",
+    "--candidates",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "simulate-map",
+   "argv": [
+    "run.py",
+    "simulate-check",
+    "examples/simulation/transfer.zal",
+    "examples/simulation/debit-credit.zal",
+    "--map",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "simulate-candidates",
+   "argv": [
+    "run.py",
+    "simulate-check",
+    "examples/simulation/transfer.zal",
+    "examples/simulation/debit-credit.zal",
+    "--candidates",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-instantiate",
+   "argv": [
+    "shift_family.py",
+    "instantiate",
+    "{deep}",
+    "--param",
+    "X=1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-card",
+   "argv": [
+    "shift_family.py",
+    "check",
+    "{deep}",
+    "--development",
+    "{dev}",
+    "--held-out",
+    "{held}",
+    "--budget-work",
+    "1",
+    "--machine-row-allowance",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-candidates",
+   "argv": [
+    "shift_family.py",
+    "check",
+    "--candidates",
+    "{deep}",
+    "--development",
+    "{dev}",
+    "--held-out",
+    "{held}",
+    "--budget-work",
+    "1",
+    "--machine-row-allowance",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-development",
+   "argv": [
+    "shift_family.py",
+    "check",
+    "{family}",
+    "--development",
+    "{deep}",
+    "--held-out",
+    "{held}",
+    "--budget-work",
+    "1",
+    "--machine-row-allowance",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-held-out",
+   "argv": [
+    "shift_family.py",
+    "check",
+    "{family}",
+    "--development",
+    "{dev}",
+    "--held-out",
+    "{deep}",
+    "--budget-work",
+    "1",
+    "--machine-row-allowance",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-cases",
+   "argv": [
+    "shift_family.py",
+    "check",
+    "{family}",
+    "--development",
+    "{dev}",
+    "--held-out",
+    "{held}",
+    "--cases",
+    "{deep}",
+    "--witness-mode",
+    "cases",
+    "--budget-work",
+    "1",
+    "--machine-row-allowance",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-search-plan",
+   "argv": [
+    "shift_family.py",
+    "search",
+    "{deep}",
+    "--plan"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-family-search-export",
+   "argv": [
+    "shift_family.py",
+    "search",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-joint-search-plan",
+   "argv": [
+    "shift_joint.py",
+    "search",
+    "{deep}",
+    "--plan"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-joint-search-export",
+   "argv": [
+    "shift_joint.py",
+    "search",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "shift-reason-check",
+   "argv": [
+    "shift_reason_check.py",
+    "--record",
+    "{deep}",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4c9af02143fbf6684cc83187ac845e11678cf9a76b4cc550ae2d7275117c7a99",
+    "bytes": 121,
+    "first_line": "refused: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string"
+   }
+  },
+  {
+   "route": "shift-reason-add",
+   "argv": [
+    "shift_reason_store.py",
+    "add",
+    "--record",
+    "{deep}",
+    "--store",
+    "{out}",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4c9af02143fbf6684cc83187ac845e11678cf9a76b4cc550ae2d7275117c7a99",
+    "bytes": 121,
+    "first_line": "refused: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string"
+   }
+  },
+  {
+   "route": "shift-reason-view",
+   "argv": [
+    "shift_reason_store.py",
+    "view",
+    "--store",
+    "{deep_jsonl}",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4c9af02143fbf6684cc83187ac845e11678cf9a76b4cc550ae2d7275117c7a99",
+    "bytes": 121,
+    "first_line": "refused: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string"
+   }
+  },
+  {
+   "route": "shift-reason-retrieve",
+   "argv": [
+    "shift_reason_store.py",
+    "retrieve",
+    "--card",
+    "{deep}",
+    "--store",
+    "{out}",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4c9af02143fbf6684cc83187ac845e11678cf9a76b4cc550ae2d7275117c7a99",
+    "bytes": 121,
+    "first_line": "refused: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string"
+   }
+  },
+  {
+   "route": "ladder-render",
+   "argv": [
+    "ladder.py",
+    "render",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-lower",
+   "argv": [
+    "ladder.py",
+    "lower",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-parse-context",
+   "argv": [
+    "ladder.py",
+    "parse",
+    "--rung",
+    "typed",
+    "true",
+    "--context",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-same-left",
+   "argv": [
+    "ladder.py",
+    "same",
+    "{deep}",
+    "{ladder}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-same-right",
+   "argv": [
+    "ladder.py",
+    "same",
+    "{ladder}",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-same-under-left",
+   "argv": [
+    "ladder.py",
+    "same-under",
+    "{deep}",
+    "{empty}",
+    "--interpretation",
+    "{empty}",
+    "--max-domain",
+    "1",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "c7dca04502f46796514dbdda1770e9d77b3e0b2d2bcb160cc28c4aee24f1b8f5",
+    "bytes": 180,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"same-under: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-same-under-right",
+   "argv": [
+    "ladder.py",
+    "same-under",
+    "{empty}",
+    "{deep}",
+    "--interpretation",
+    "{empty}",
+    "--max-domain",
+    "1",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "c7dca04502f46796514dbdda1770e9d77b3e0b2d2bcb160cc28c4aee24f1b8f5",
+    "bytes": 180,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"same-under: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-same-under-interpretation",
+   "argv": [
+    "ladder.py",
+    "same-under",
+    "{empty}",
+    "{empty}",
+    "--interpretation",
+    "{deep}",
+    "--max-domain",
+    "1",
+    "--budget-work",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "c7dca04502f46796514dbdda1770e9d77b3e0b2d2bcb160cc28c4aee24f1b8f5",
+    "bytes": 180,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"same-under: invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-find-subject",
+   "argv": [
+    "ladder.py",
+    "find",
+    "{deep}",
+    "--corpus",
+    "{corpus}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "ladder-find-corpus",
+   "argv": [
+    "ladder.py",
+    "find",
+    "{ladder}",
+    "--corpus",
+    "{deep_corpus}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a27fb2f3d283f0ce8f918b1fa42eff57353945cb13bac2b45f7df844326d6d6f",
+    "bytes": 40,
+    "first_line": "REFUSED: context: JSON nests too deeply"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "terminal-init-workspace",
+   "argv": [
+    "terminal.py",
+    "init",
+    "--workspace",
+    "{deep}",
+    "--json"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "dabcd4352e4c92c481cff8c42193434c6a20aab6afaabc79335cf1f437fc4e51",
+    "bytes": 115,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"diagnostic\": \"Workspace already exists; existing edits are preserved\"}"
+   }
+  },
+  {
+   "route": "terminal-init-source",
+   "argv": [
+    "terminal.py",
+    "init",
+    "--source",
+    "{object}",
+    "--workspace",
+    "{out}",
+    "--json"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "e270d7a1d1005906d07873bcd8f1ed35afabb98a80f737f6d628e8d8e4dd3936",
+    "bytes": 172,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"diagnostic\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\"}"
+   }
+  },
+  {
+   "route": "terminal-review-workspace",
+   "argv": [
+    "terminal.py",
+    "review",
+    "--workspace",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "d3a2f357100f88b8f7297b62863e490419e438a473b816bdcef5f01e1921dcef",
+    "bytes": 1486,
+    "first_line": "ZAL human review \u00b7 no production authority"
+   },
+   "stderr": {
+    "sha256": "059bee2d95ebde92cc64a66430baac3674638df8aaca7a262af91a4b9f71a805",
+    "bytes": 103,
+    "first_line": "{\"status\": \"refused\", \"authority\": \"none\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\"}"
+   }
+  },
+  {
+   "route": "terminal-review-propose",
+   "argv": [
+    "terminal.py",
+    "review",
+    "--workspace",
+    "{review_workspace}",
+    "--json"
+   ],
+   "actual_exit": 0,
+   "failures": [],
+   "stdout": {
+    "sha256": "7db2b886d7d8efe8b084e37ebc71c71d71dd8ff6466f0e23a3f01e89f591b8e5",
+    "bytes": 151,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "workspace-export",
+   "argv": [
+    "workspace.py",
+    "export",
+    "--workspace",
+    "{deep}",
+    "--revision",
+    "{revision}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4e09bb24152319bf5ee1bd6ebf01f50c93a8aeaf73714ba134b43fe70b673fdc",
+    "bytes": 103,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "workspace-verify",
+   "argv": [
+    "workspace.py",
+    "verify",
+    "--workspace",
+    "{deep}",
+    "--revision",
+    "{revision}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4e09bb24152319bf5ee1bd6ebf01f50c93a8aeaf73714ba134b43fe70b673fdc",
+    "bytes": 103,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "mcp-workspace",
+   "argv": [
+    "mcp.py",
+    "--workspace",
+    "{deep}"
+   ],
+   "actual_exit": 0,
+   "failures": [],
+   "stdout": {
+    "sha256": "39df53348b96c5a0f5086bc797755e6dd5acf7ba58cd7c9baa98be77ba580981",
+    "bytes": 131,
+    "first_line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Shared workspace JSON is nested too deeply\"}],\"isError\":true}}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "server-workspace",
+   "argv": [
+    "server.py",
+    "--workspace",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4e09bb24152319bf5ee1bd6ebf01f50c93a8aeaf73714ba134b43fe70b673fdc",
+    "bytes": 103,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-spec",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "init",
+    "--specification",
+    "{deep}",
+    "--workspace",
+    "{out}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "bfac8e3ec2de1a552d92c3d0bdceb4860c9f4371feaad09396bf6456be9c2c39",
+    "bytes": 81,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"invalid bounded JSON\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-learn",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "init",
+    "--learn",
+    "{deep}",
+    "--workspace",
+    "{out}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "d5dd1b956bdbd82e9284d24c770de7fa4eae1a7866bb7388cbf01e81a5102a34",
+    "bytes": 71,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"learn-json\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-policy",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "init",
+    "--contract",
+    "{policy_contract}",
+    "--workspace",
+    "{out}",
+    "--cli",
+    "{native}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "bf5c3b8c849d2c322938149f8a6e7e6fcfc8ec2aa2c56804464bf32e3d2a6742",
+    "bytes": 98,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"v2/policy.json: JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-instance",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "init",
+    "--contract",
+    "{instance_contract}",
+    "--workspace",
+    "{out}",
+    "--cli",
+    "{native}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "f8d6f959e40dbb78cb6d1ba26e54adadd8ac233c9d5ccb4605ec6c8b2d38268c",
+    "bytes": 143,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-import-negatives",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "init",
+    "--contract",
+    "{contract}",
+    "--import-negatives",
+    "{deep}",
+    "--workspace",
+    "{out}",
+    "--cli",
+    "{native}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-show",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "show",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-next",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "next",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-answer",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "answer",
+    "q1",
+    "1",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-say",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "say",
+    "rule example: where value == 0 -> reject at_zero;",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-stop",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "stop",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-negatives",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "negatives",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-loop-reopen",
+   "argv": [
+    "terminal.py",
+    "loop",
+    "reopen",
+    "--workspace",
+    "{deep}",
+    "--event",
+    "symmetry-accepted",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "cb4deb752088d70e572e6a47381bcbed7185912f7a52557bb5a7e495a0f5428e",
+    "bytes": 97,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Loop workspace JSON nests too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "terminal-capture-spec",
+   "argv": [
+    "terminal.py",
+    "capture",
+    "init",
+    "--workspace",
+    "{out}",
+    "--spec",
+    "{deep}",
+    "--reference",
+    "{empty}",
+    "--session",
+    "{session_out}",
+    "--cli",
+    "{native}"
+   ],
+   "actual_exit": 1,
+   "failures": [],
+   "stdout": {
+    "sha256": "682dda0a31d88b4e34f1aa1dc5a4050c7695c1f4f993e1e96e7efaa6d6114c1e",
+    "bytes": 316,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"capture-workspace-operation\", \"detail_reason\": \"capture-containment-unavailable\", \"message\": \"Capture cannot start because reference containment is unavailable. Use the systemd backend on a supported Linux h"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "terminal-capture-show",
+   "argv": [
+    "terminal.py",
+    "capture",
+    "show",
+    "--workspace",
+    "{deep}",
+    "--cli",
+    "{python}"
+   ],
+   "actual_exit": 1,
+   "failures": [],
+   "stdout": {
+    "sha256": "92431283656c89919b78001cd4d5e4c86ff744b4aedc79afb679a117a99ef753",
+    "bytes": 268,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"capture-workspace-operation\", \"detail_reason\": \"capture-workspace-json-too-deep\", \"message\": \"Capture setup was refused (capture-workspace-json-too-deep). Check the specification and reference files, then re"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "setup-settings",
+   "argv": [
+    "setup.py",
+    "--project",
+    "{setup_settings}",
+    "--harness",
+    "claude"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "f8d6f959e40dbb78cb6d1ba26e54adadd8ac233c9d5ccb4605ec6c8b2d38268c",
+    "bytes": 143,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "setup-workspace",
+   "argv": [
+    "setup.py",
+    "--project",
+    "{setup_workspace}",
+    "--harness",
+    "codex"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "4e09bb24152319bf5ee1bd6ebf01f50c93a8aeaf73714ba134b43fe70b673fdc",
+    "bytes": 103,
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Shared workspace JSON is nested too deeply\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "observations-game",
+   "argv": [
+    "observations.py",
+    "game",
+    "examples/order2.zal",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "846d8508941d94eea2c3e3c46612792626e2b0e3a82b44af1000998054898eb1",
+    "bytes": 139,
+    "first_line": "{\"status\": \"UNKNOWN\", \"authority\": \"none\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "observations-relational",
+   "argv": [
+    "observations.py",
+    "relational",
+    "examples/order2.zal",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "846d8508941d94eea2c3e3c46612792626e2b0e3a82b44af1000998054898eb1",
+    "bytes": 139,
+    "first_line": "{\"status\": \"UNKNOWN\", \"authority\": \"none\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "observations-verify-binding",
+   "argv": [
+    "observations.py",
+    "verify",
+    "examples/order2.zal",
+    "{empty}",
+    "--out",
+    "{observation_bundle}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "846d8508941d94eea2c3e3c46612792626e2b0e3a82b44af1000998054898eb1",
+    "bytes": 139,
+    "first_line": "{\"status\": \"UNKNOWN\", \"authority\": \"none\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-observation",
+   "argv": [
+    "relational_observation.py",
+    "examples/order2.zal",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "ce50398eb806f59f8c7e9a0e3f3bb7e2bed2ccbaa23977878343d9233ce486a5",
+    "bytes": 551,
+    "first_line": "{\"schema\": \"zal/relational-observation-report/1\", \"status\": \"UNKNOWN\", \"authority\": \"none\", \"scope\": \"All finite synchronized histories of this ZAL v2 transition model, from the declared initial secret alternatives; common events and equal "
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "observation-diagrams-game",
+   "argv": [
+    "observation_diagrams.py",
+    "examples/observations/delivery.zal",
+    "--profile",
+    "{deep}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "3df83984bb4ebfd1c97c33bbfa902ad83f37fcadd5c3a048fa682cc0554c5949",
+    "bytes": 139,
+    "first_line": "{\"status\": \"UNKNOWN\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "observation-diagrams-relational",
+   "argv": [
+    "observation_diagrams.py",
+    "examples/order2.zal",
+    "--profile",
+    "{deep}",
+    "--mode",
+    "relational",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "3df83984bb4ebfd1c97c33bbfa902ad83f37fcadd5c3a048fa682cc0554c5949",
+    "bytes": 139,
+    "first_line": "{\"status\": \"UNKNOWN\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "checked-macros-entry",
+   "argv": [
+    "checked_macros.py",
+    "--entry",
+    "{deep}",
+    "--receipt",
+    "{empty}",
+    "--receipt-sha256",
+    "{revision}",
+    "--arguments",
+    "[]"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "checked-macros-receipt",
+   "argv": [
+    "checked_macros.py",
+    "--entry",
+    "{empty}",
+    "--receipt",
+    "{deep}",
+    "--receipt-sha256",
+    "{deep_sha}",
+    "--arguments",
+    "[]"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "notation-classify",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "ontology-classify",
+    "--ontology",
+    "{deep}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "notation-handoff-ontology",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "arithmetic-handoff",
+    "--ontology",
+    "{deep}",
+    "--bindings",
+    "{empty}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "notation-handoff-bindings",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "arithmetic-handoff",
+    "--ontology",
+    "{empty}",
+    "--bindings",
+    "{deep}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "notation-browse",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "ontology-browse",
+    "--ontology",
+    "{deep}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "notation-discuss",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "discuss",
+    "--request",
+    "{deep}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "notation-replay",
+   "argv": [
+    "-m",
+    "zal_notation",
+    "ontology-replay",
+    "--directory",
+    "{ontology_packet}",
+    "--output",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "959246a79a50db2f20b84e926a4f6c541b074af424fb88a7c2e4e8b58793e166",
+    "bytes": 180,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "library-lens-export",
+   "argv": [
+    "-m",
+    "zal_notation.library_lens_browser",
+    "export",
+    "{deep}",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "library-lens-replay",
+   "argv": [
+    "-m",
+    "zal_notation.library_lens_browser",
+    "replay",
+    "{lens_packet}",
+    "--request-sha256",
+    "{deep_sha}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "library-lens-export-catalog",
+   "argv": [
+    "-m",
+    "zal_notation.library_lens_browser",
+    "export",
+    "{empty}",
+    "{out}",
+    "--category-evidence-catalog",
+    "{deep}",
+    "--category-evidence-sha256",
+    "{deep_sha}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "library-lens-replay-catalog",
+   "argv": [
+    "-m",
+    "zal_notation.library_lens_browser",
+    "replay",
+    "{lens_packet}",
+    "--request-sha256",
+    "{deep_sha}",
+    "--category-evidence-catalog",
+    "{deep}",
+    "--category-evidence-sha256",
+    "{deep_sha}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   }
+  },
+  {
+   "route": "ontology-readings-vocabulary",
+   "argv": [
+    "-m",
+    "zal_notation.ontology_readings",
+    "--source",
+    "{empty}",
+    "--vocabulary",
+    "{deep}",
+    "--from-precise",
+    "--json"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "26c29bbeee205a0888fdea4d4fe4df0818502b1809360a079b15152e7af50d00",
+    "bytes": 168,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-lower-context",
+   "argv": [
+    "-m",
+    "relational_profile",
+    "lower",
+    "--context",
+    "{deep}",
+    "--text",
+    "true",
+    "--domain-size",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "0292e80c0eceb1edfd8295becf729ac8534de2404e50f8f4b567fa039ef64b15",
+    "bytes": 107,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-run-ladder-context",
+   "argv": [
+    "-m",
+    "relational_profile",
+    "run-ladder",
+    "{out}",
+    "--context",
+    "{deep}",
+    "--text",
+    "true",
+    "--domain-size",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "4b67d05c21d47f788e21897e0d811938dc5956a46ec9f6c5ddc00413fba37e3b",
+    "bytes": 225,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-vendor-adapter-context",
+   "argv": [
+    "relational_profile/vendor/ladder_adapter.py",
+    "--native-root",
+    "{repo}",
+    "--context",
+    "{deep}",
+    "--text",
+    "true",
+    "--domain-size",
+    "1",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 1,
+   "failures": [
+    "expected exit 2, got 1",
+    "traceback",
+    "missing refusal output"
+   ],
+   "stdout": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   },
+   "stderr": {
+    "sha256": "1931a4f415babfd09279b4c545a3b80ca48e42b317ffd11099df9bf5c5a8938a",
+    "bytes": 1587,
+    "first_line": "Traceback (most recent call last):"
+   }
+  },
+  {
+   "route": "relational-provider-query",
+   "argv": [
+    "relational_profile/vendor/run.py",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "a819c2e082af4412eb05f61ffb2439f1bffc4e1716fff631a4f0196e3b03ca36",
+    "bytes": 67,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-run-request",
+   "argv": [
+    "-m",
+    "relational_profile",
+    "run",
+    "{relational_runtime}",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "cd43983f088968cd23312fe8e95b732dfc7d44276827fe91d07f40268ad9c770",
+    "bytes": 152,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-standalone-lower-context",
+   "argv": [
+    "-I",
+    "relational_profile/__main__.py",
+    "lower",
+    "--context",
+    "{deep}",
+    "--text",
+    "true",
+    "--domain-size",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "0292e80c0eceb1edfd8295becf729ac8534de2404e50f8f4b567fa039ef64b15",
+    "bytes": 107,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-standalone-run-ladder-context",
+   "argv": [
+    "-I",
+    "relational_profile/__main__.py",
+    "run-ladder",
+    "{out}",
+    "--context",
+    "{deep}",
+    "--text",
+    "true",
+    "--domain-size",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "4b67d05c21d47f788e21897e0d811938dc5956a46ec9f6c5ddc00413fba37e3b",
+    "bytes": 225,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "relational-standalone-run-request",
+   "argv": [
+    "-I",
+    "relational_profile/__main__.py",
+    "run",
+    "{relational_runtime}",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "cd43983f088968cd23312fe8e95b732dfc7d44276827fe91d07f40268ad9c770",
+    "bytes": 152,
+    "first_line": "{"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-host-request",
+   "argv": [
+    "-m",
+    "category_profile",
+    "call",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-host-runtime-config",
+   "argv": [
+    "-m",
+    "category_profile",
+    "call",
+    "{category_call}",
+    "--runtime-config",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-host-evidence-catalog",
+   "argv": [
+    "-m",
+    "category_profile",
+    "call",
+    "{category_call}",
+    "--evidence-catalog",
+    "{deep}",
+    "--evidence-sha256",
+    "{deep_sha}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-standalone-request",
+   "argv": [
+    "-I",
+    "category_profile/__main__.py",
+    "call",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-standalone-runtime-config",
+   "argv": [
+    "-I",
+    "category_profile/__main__.py",
+    "call",
+    "{category_call}",
+    "--runtime-config",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-standalone-evidence-catalog",
+   "argv": [
+    "-I",
+    "category_profile/__main__.py",
+    "call",
+    "{category_call}",
+    "--evidence-catalog",
+    "{deep}",
+    "--evidence-sha256",
+    "{deep_sha}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "163d24e00c39ab6289c54bb279233118635623228e064c2829ae5a84093ece07",
+    "bytes": 168,
+    "first_line": "{\"authority\": \"none\", \"reason\": \"invalid or over-budget JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-provider-run",
+   "argv": [
+    "-I",
+    "{category_runtime}/main.py",
+    "run",
+    "{category_runtime}",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e67719d20d318ed0b94735f0802843b5df395d58807d6c065324355081974058",
+    "bytes": 299,
+    "first_line": "{\"authority\": \"none\", \"message\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"schema\": \"zal/lens-category-receipt/1\", \"status\": \"UNKNOWN\", \"work_scope\": \"charged semantic visits; excludes bounded de"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "category-provider-verify",
+   "argv": [
+    "-I",
+    "{category_runtime}/main.py",
+    "verify",
+    "{category_runtime}",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "e08d7d5a79dd91b5844d2fcc6b509d5d0c0ba473bb3231664861b54213de13ce",
+    "bytes": 140,
+    "first_line": "{\"authority\": \"none\", \"message\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"status\": \"Invalid\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-verdict-issue",
+   "argv": [
+    "language_verdict/__main__.py",
+    "admission",
+    "--issue",
+    "{deep}",
+    "--language",
+    "{empty}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "40e0840cbefeeb681dffc8cf7bdc11ce82ed2fe076bee7d91d9777ca00a3f040",
+    "bytes": 1140,
+    "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode s"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-verdict-language",
+   "argv": [
+    "language_verdict/__main__.py",
+    "admission",
+    "--issue",
+    "{issue}",
+    "--language",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "f051e9b729a354f3a6f30a707ec1fffe7c78a6ff944d89baa348b43a6b53350e",
+    "bytes": 1140,
+    "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode s"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-verdict-candidate",
+   "argv": [
+    "language_verdict/__main__.py",
+    "admission",
+    "--issue",
+    "{issue}",
+    "--language",
+    "{language}",
+    "--candidate",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "4197e130b45efd70c13b4287653765488f718493dc4509f2e51e7d3540309352",
+    "bytes": 1016,
+    "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode s"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-plan",
+   "argv": [
+    "language_revise.py",
+    "plan",
+    "--issue",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-open",
+   "argv": [
+    "language_revise.py",
+    "open",
+    "--issue",
+    "{deep}",
+    "--plan-sha256",
+    "{revision}",
+    "--session",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-measure",
+   "argv": [
+    "language_revise.py",
+    "measure",
+    "--issue",
+    "{deep}",
+    "--language",
+    "{empty}",
+    "--task",
+    "task",
+    "--census-engine",
+    "{python}",
+    "--census-bytes",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-measure-language",
+   "argv": [
+    "language_revise.py",
+    "measure",
+    "--issue",
+    "{measure_issue}",
+    "--language",
+    "{deep}",
+    "--task",
+    "task",
+    "--census-engine",
+    "{python}",
+    "--census-bytes",
+    "1"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-candidate-file",
+   "argv": [
+    "language_revise.py",
+    "candidate",
+    "--session",
+    "{language_session}",
+    "--revision",
+    "0",
+    "--id",
+    "nested",
+    "--file",
+    "{deep}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "3f3246b7dadcfd27cdaa4c6f254cd8c6ce457428f8d92dfbb106603120f137f7",
+    "bytes": 166,
+    "first_line": "{\"phase\":\"development\",\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"revision\":0,\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-candidate-state",
+   "argv": [
+    "language_revise.py",
+    "candidate",
+    "--session",
+    "{deep_state_session}",
+    "--revision",
+    "0",
+    "--id",
+    "nested",
+    "--file",
+    "{empty}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-packet-state",
+   "argv": [
+    "language_revise.py",
+    "packet",
+    "--session",
+    "{deep_state_session}",
+    "--revision",
+    "0"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-status-state",
+   "argv": [
+    "language_revise.py",
+    "status",
+    "--session",
+    "{deep_state_session}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-render-state",
+   "argv": [
+    "language_revise.py",
+    "render",
+    "--session",
+    "{deep_state_session}",
+    "--language",
+    "{deep_sha}",
+    "--rung",
+    "typed"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-revise-seal-state",
+   "argv": [
+    "language_revise.py",
+    "seal",
+    "--session",
+    "{deep_state_session}",
+    "--revision",
+    "0"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-table-derive",
+   "argv": [
+    "language_table.py",
+    "derive",
+    "--issue",
+    "{deep}",
+    "--task",
+    "task",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "language-table-check",
+   "argv": [
+    "language_table.py",
+    "check",
+    "--issue",
+    "{deep}",
+    "--task",
+    "task"
+   ],
+   "actual_exit": 2,
+   "failures": [],
+   "stdout": {
+    "sha256": "b85518685245745a9ccdb295fb88eb29dcea2222f88e75d44288e11fc42f03f8",
+    "bytes": 131,
+    "first_line": "{\"reason\":\"invalid JSON: maximum recursion depth exceeded while decoding a JSON array from a unicode string\",\"status\":\"malformed\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-packet-binding",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "packet",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-search-binding",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "search",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-emit-binding",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "emit",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-candidate-binding",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "candidate",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}",
+    "--proposal",
+    "{empty}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-candidate-proposal",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "candidate",
+    "--session",
+    "{word_session}",
+    "--revision",
+    "{word_revision}",
+    "--proposal",
+    "{deep}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-packet-problem",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "packet",
+    "--session",
+    "{word_bad_problem}",
+    "--revision",
+    "{word_revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-replay-manifest",
+   "argv": [
+    "run.py",
+    "word-kernel",
+    "replay",
+    "--artifact",
+    "{word_bad_manifest}",
+    "--revision",
+    "{word_revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-packet-binding",
+   "argv": [
+    "word_kernel.py",
+    "packet",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-search-binding",
+   "argv": [
+    "word_kernel.py",
+    "search",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-emit-binding",
+   "argv": [
+    "word_kernel.py",
+    "emit",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}",
+    "--out",
+    "{out}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-candidate-binding",
+   "argv": [
+    "word_kernel.py",
+    "candidate",
+    "--session",
+    "{word_bad_binding}",
+    "--revision",
+    "{revision}",
+    "--proposal",
+    "{empty}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-candidate-proposal",
+   "argv": [
+    "word_kernel.py",
+    "candidate",
+    "--session",
+    "{word_session}",
+    "--revision",
+    "{word_revision}",
+    "--proposal",
+    "{deep}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-packet-problem",
+   "argv": [
+    "word_kernel.py",
+    "packet",
+    "--session",
+    "{word_bad_problem}",
+    "--revision",
+    "{word_revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  },
+  {
+   "route": "word-standalone-replay-manifest",
+   "argv": [
+    "word_kernel.py",
+    "replay",
+    "--artifact",
+    "{word_bad_manifest}",
+    "--revision",
+    "{word_revision}"
+   ],
+   "actual_exit": 65,
+   "failures": [],
+   "stdout": {
+    "sha256": "799b3dd45ec6ac0cfca32873074b6a472c0d215503e4b98467c5f7ec6ad52944",
+    "bytes": 139,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"maximum recursion depth exceeded while decoding a JSON array from a unicode string\", \"authority\": \"none\"}"
+   },
+   "stderr": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "first_line": ""
+   }
+  }
+ ]
+}
