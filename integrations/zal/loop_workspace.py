@@ -36,6 +36,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 
@@ -430,13 +431,25 @@ class LoopWorkspace:
                 source = Path(contract).absolute()
                 instance = source / "core-instance.json"
                 parameters_of = json.loads(instance.read_text())["parameters"] if instance.is_file() else {}
-                # Every judge reads the session's own copy, never the source directory, which may change.
-                contract = self._bind_subject(source)
-                original = self.data / "original.zcve"
-                report = doors.export_program(cli, contract, original)
+                # Every judge reads the session's own copy, never the source directory, which may change. The copy
+                # and the original program are staged in a fresh sibling, which becomes the workspace directory
+                # only after export-program succeeds; a refusal leaves no workspace behind.
+                stage = Path(tempfile.mkdtemp(prefix=f".{self.data.name}.stage-", dir=self.data.parent))
+                try:
+                    report = doors.export_program(cli, self._bind_subject(source, stage), stage / "original.zcve")
+                    os.rename(stage, self.data)
+                except BaseException:
+                    shutil.rmtree(stage)
+                    raise
+                contract, original = self.data / "subject", self.data / "original.zcve"
                 tag = re.sub(r"[^A-Za-z0-9_-]", "-", str(report.get("application") or source.name))[:64] or "core"
             session = self.data / "session"
-            opened = doors.open_session(cli, original, session)
+            try:
+                opened = doors.open_session(cli, original, session)
+            except BaseException:
+                if family is None:  # This call created the directory under the lock.
+                    shutil.rmtree(self.data)
+                raise
             view = opened["detail"]["view"]
             sha = opened["detail"]["request"]["original"]["sha256"]
             subject = describe(contract, view["original"]["program"], tag, sha, parameters_of, family)
@@ -818,9 +831,9 @@ class LoopWorkspace:
                    {"negative_trigger": {"kind": "law-accepted", "detail": {"question_id": a.id}}})
 
     # -- routed to the contract judges -------------------------------------------------------------------------
-    def _bind_subject(self, source: Path) -> Path:
-        """A read-only copy of the contract's ``project.zeno`` and ``v2/policy.json`` in the workspace: the
-        revision, the original program and every routed judge read these bytes."""
+    def _bind_subject(self, source: Path, root: Path | None = None) -> Path:
+        """A read-only copy of the contract's ``project.zeno`` and ``v2/policy.json`` in the workspace (or its
+        staging directory): the revision, the original program and every routed judge read these bytes."""
         files = {}
         for name in SUBJECT_FILES:
             with (source / name).open("rb") as stream:
@@ -829,7 +842,7 @@ class LoopWorkspace:
                 raise Refusal(f"The contract's {name} exceeds the workspace's size bound")
             files[name] = data
         _contract_policy(files["v2/policy.json"].decode("ascii"))
-        copy = self.data / "subject"
+        copy = (self.data if root is None else root) / "subject"
         for name, data in files.items():
             target = copy / name
             target.parent.mkdir(parents=True, exist_ok=True)
