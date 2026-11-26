@@ -149,10 +149,11 @@ def lower(source,binding_text, *, resource_policy=None):
         app_profile._text(entry['label'],'channel label')
         app_profile._keyed(entry['fields'],[f[0] for f in channel['fields']],'payload labels')
         for f,_,_ in channel['fields']: app_profile._label_unit(entry['fields'][f],'payload '+f)
-    for rule in model.rules:
-        if sends.get(rule.id): need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
     base_binding=json_value(binding_text);base_binding['model_revision']=model.revision;del base_binding['ui']['channels']
     files=app_profile.lower(base,dump(base_binding), resource_policy=resource_policy)
+    # app_profile.lower has now admitted ui.events: one {label, consequential} object per model event.
+    for rule in model.rules:
+        if sends.get(rule.id): need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
     mapping=json_value(files['zal-source-map.json']);policy=json_value(files['v2/policy.json'])
     ids={name:600+i for i,name in enumerate(sorted(channels))}
     # Each payload has distinct schema/field IDs; derive them from the declarations.

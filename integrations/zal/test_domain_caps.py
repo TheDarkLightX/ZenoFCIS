@@ -124,6 +124,37 @@ class DomainCapsTests(unittest.TestCase):
                     self.assertIn(reason, packet["reason"])
                     self.assertEqual(packet["authority"], "none")
 
+    def test_effect_app_refuses_wrong_event_binding_shapes_on_both_entry_points(self):
+        refund = HERE.parents[1] / "examples/zal-apps/refund"
+        shipped = (refund / "binding.json").read_text(encoding="utf-8")
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-events-")))
+        no_events = json.loads(shipped)
+        del no_events["ui"]["events"]
+        text_event = json.loads(shipped)
+        text_event["ui"]["events"]["approve"] = "x"
+        no_approve = json.loads(shipped)
+        del no_approve["ui"]["events"]["approve"]
+        routes = ((HERE / "run.py", "effect-app"), (HERE / "app_effects.py",))
+        for label, binding, reason in (
+            ("no-events", no_events, "ui must have exactly the declared keys"),
+            ("text-event", text_event, "event approve must have exactly the declared keys"),
+            ("no-approve", no_approve, "ui.events must name every declared item exactly once"),
+        ):
+            path = scratch / f"{label}.json"
+            path.write_text(json.dumps(binding, indent=2) + "\n", encoding="utf-8")
+            for route in routes:
+                with self.subTest(entry=route[0].name, binding=label):
+                    result = subprocess.run(
+                        [sys.executable, "-B", *map(str, route), "--source", str(refund / "model.zal"),
+                         "--binding", str(path), "--plan"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(json.loads(result.stderr), {
+                        "status": "refused", "reason": "app-binding: " + reason, "authority": "none",
+                    })
+
     def test_repeated_domain_flags_use_the_positive_minimum(self):
         order = EXAMPLES / "order2.zal"
         model = behavior2.parse(order.read_text(encoding="ascii"))
