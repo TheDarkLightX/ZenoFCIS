@@ -15,6 +15,7 @@ from check_shell_backend import source_closure, test_closure, digest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'integrations/zal'))
 import effects
+from finite_resources import parser_policy
 CATALOG=ROOT/'test-data/shell-factory/sqlite.json'
 AUTHORING=['effects.py','adt.py','behavior.py','constructs.py']
 REQUIRED={'common-model','production-boundaries','publication-binding','store-identity','ingress-recovery','ingress-durable','independent-protocol','generated-journey','ingress-dependencies','foreign-publication-restored','missing-pending-restored','exclusive-reopen-restored','exclusive-external-refusal'}
@@ -67,8 +68,10 @@ def select(description):
     relative=Path(choice['effects']);need(not relative.is_absolute() and '..' not in relative.parts,'effects path leaves description')
     need(set(catalog['authoring_sources'])=={str(Path('integrations/zal')/name) for name in AUTHORING},'missing authoring source binding')
     for path,sha in catalog['authoring_sources'].items():need(digest(ROOT/path)==sha,'qualified effect parser source changed')
-    with (description.parent/relative).open('rb') as stream:source=stream.read(effects.MAX_SOURCE+1)
-    need(len(source)<=effects.MAX_SOURCE,'effect source exceeds zal/effects/1 byte budget')
+    source_limit = parser_policy(None).source_bytes
+    with (description.parent / relative).open('rb') as stream:
+        source = stream.read(source_limit + 1)
+    need(len(source) <= source_limit, 'effect source exceeds zal/effects/1 byte budget')
     model=effects.parse(source.decode('ascii'));record=effects.lower(model)
     need(model.data()==catalog['signature'] and hashlib.sha256(record).hexdigest()==catalog['registry'],'ports, capabilities, footprints, frames or laws are not qualified')
     need(catalog['sources']==source_closure(),'qualified implementation source changed')
