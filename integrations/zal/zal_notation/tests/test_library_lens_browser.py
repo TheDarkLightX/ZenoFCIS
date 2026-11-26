@@ -194,9 +194,20 @@ class GenericBrowserTests(unittest.TestCase):
                 if mode != 'rb':
                     raise AssertionError('request must be read as bytes')
                 return BoundedStream(b'\xff' * (B.MAX_REQUEST + 20))
-        with patch.object(B, 'Path', InputPath), patch('sys.argv', ['lens-browser', 'export', 'oversized.json', 'unused-output']):
-            with self.assertRaisesRegex(core.NotationError, 'byte budget'):
-                B.main()
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(B, 'Path', InputPath), patch('sys.argv', ['lens-browser', 'export', 'oversized.json', 'unused-output']), \
+                patch('sys.stdout', stdout), patch('sys.stderr', stderr):
+            try:
+                code = B.main()
+            except core.NotationError as error:
+                self.fail(f'the export CLI raised instead of refusing: {error}')
+        # The CLI refuses with its structured packet and exit 2 before decoding.
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout.getvalue(), '')
+        refusal = json.loads(stderr.getvalue())
+        self.assertEqual(refusal['status'], 'refused')
+        self.assertEqual(refusal['authority'], 'none')
+        self.assertIn('byte budget', refusal['reason'])
         self.assertEqual(calls, [B.MAX_REQUEST + 1])
 
 
