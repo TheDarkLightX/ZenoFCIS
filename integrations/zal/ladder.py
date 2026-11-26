@@ -24,13 +24,21 @@ from string import Formatter
 import sys
 from types import MappingProxyType
 
-try:
-    import input_schema as S
-except ModuleNotFoundError:  # Isolated mode (python -I ladder.py) leaves the script's directory off sys.path.
-    from importlib.util import module_from_spec, spec_from_file_location
-    _spec = spec_from_file_location('input_schema', Path(__file__).resolve().with_name('input_schema.py'))
-    S = sys.modules.setdefault('input_schema', module_from_spec(_spec))
-    _spec.loader.exec_module(S)
+
+
+def _sibling_validator():
+    """The schema validator beside this file, compiled from its source bytes into a private module: ladder.py runs
+    as a script (python -I), as a module, and as captured bytes in the relational bridge, so it reads neither
+    sys.path, nor module caches, nor bytecode caches."""
+    from types import ModuleType
+    path = Path(__file__).resolve().with_name('input_schema.py')
+    module = ModuleType('_ladder_input_schema')
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)  # noqa: S102 - the sibling's own bytes
+    return module
+
+
+S = _sibling_validator()
 
 PROFILE = 'zal/ladder/0'
 TEMPORAL_PROFILE = 'zal/ladder-temporal/1'
@@ -283,8 +291,26 @@ class Context:
         object.__setattr__(self,'definitions',freeze(self.definitions))
 
     @classmethod
-    def from_data(cls, data):
-        data = freeze(check_context(data))
+    def from_data(cls, data, schema=None):
+        """Check data against its schema, then build the context. The schema decides a refusal; when it refuses, the
+        context's own checks run under a guard and, if they refuse too, their named reason is the refusal."""
+        try:
+            check_context(data, schema)
+        except ShapeRefusal as refusal:
+            try:
+                cls._build(data)
+            except ShapeRefusal:
+                pass
+            except Refusal as named:
+                raise named from refusal
+            except (RecursionError, KeyError, TypeError, AttributeError, IndexError, ValueError):
+                pass  # The walk the schema exists to prevent, or an unnamed shape error: the schema names it.
+            raise
+        return cls._build(data)
+
+    @classmethod
+    def _build(cls, data):
+        data = freeze(data)
         theory_info(data)
         expected_profile = TEMPORAL_PROFILE if data['theory'] == TEMPORAL_THEORY else PROFILE
         if 'profile' in data and data['profile'] != expected_profile:
@@ -577,11 +603,12 @@ def _number_hooks():
 
 
 # Measured walker limit for the free-form fields of a ladder context, a definition's or symbol's `choice`, which
-# admit_choice inspects and names, and `theory`, which theory_info names: the largest document depth at which every route that loads a context (ladder.py
-# render, lower, parse --context, same and find, and relational_profile lower) finishes without RecursionError.
-# Measured by work/calibrate_walkers.py ladder on ead1d6b6, CPython 3.12.3 (recursion limit 1000), x86_64 Linux,
-# 2026-11-26; test_input_schema_calibration rechecks it.
-WALKER_DEPTH = 992
+# admit_choice inspects and names, and `theory` and `profile`, which from_data names: the largest document depth at
+# which every route that loads a context (ladder.py render, lower, parse --context, same and find, and
+# relational_profile lower) finishes without RecursionError. Measured by work/calibrate_walkers.py ladder on the
+# round-15 candidate with this bound lifted (991; ead1d6b6 gave 992), CPython 3.12.3 (recursion limit 1000), x86_64
+# Linux, 2026-11-26; test_input_schema.CalibrationTests rechecks it.
+WALKER_DEPTH = 991
 _TEXT, _INT, _BOOL = S.STRING, S.INTEGER, S.BOOLEAN
 _VALUE = {'any_of': [_INT, _TEXT]}
 _CELL = {'any_of': [_BOOL, _INT, _TEXT]}
@@ -592,7 +619,8 @@ _CHOICE = {'type': 'json', 'max_depth': WALKER_DEPTH}
 # apart from `choice` and `theory`.
 CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
     'theory': _CHOICE,  # theory_info names every missing or non-string theory as unsupported-theory.
-    'id': _TEXT, 'profile': _TEXT, 'kind': _TEXT, 'scope': _TEXT, 'formula': _TEXT,
+    'profile': _CHOICE,  # from_data names every profile that is not its theory's as profile-theory-mismatch.
+    'id': _TEXT, 'kind': _TEXT, 'scope': _TEXT, 'formula': _TEXT,
     'authority': S.obj({}, {'status': _TEXT, 'source': _TEXT}),
     'domains': S.mapping(S.obj({}, {'member': _TEXT, 'plural': _TEXT, 'noun': _TEXT, 'article': _TEXT,
                                     'definition': _TEXT, 'values': S.array(_VALUE), 'integer': _BOOL,
@@ -624,9 +652,16 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
 }))
 
 
-def check_context(data):
-    """Check context or theory data against CONTEXT_SCHEMA before freezing or reading it."""
-    return S.validate(data, CONTEXT_SCHEMA, _refuse_context)
+# Context.from_data is also the library entry of the relational bridge, whose contexts may carry further scope keys
+# that it binds into its context identity (relational_profile test_scope_keeps_exact_json_number_tokens_and_types);
+# those keys are free-form, bounded by the same walker limit, and keep the bridge's own number tokens.
+DATA_SCHEMA = S.check_schema({**CONTEXT_SCHEMA, 'additional': {'type': 'json', 'max_depth': WALKER_DEPTH,
+                                                               'nonfinite': True}})
+
+
+def check_context(data, schema=None):
+    """Check context or theory data against its schema before freezing or reading it."""
+    return S.validate(data, DATA_SCHEMA if schema is None else schema, _refuse_context)
 
 
 class ShapeRefusal(Refusal):
@@ -644,11 +679,12 @@ def _file_json(path):
         text = Path(path).read_text()
     except UnicodeDecodeError as error:
         raise Refusal('context: file is not UTF-8') from error
-    return S.decode(text, CONTEXT_SCHEMA, _refuse_context, **_number_hooks())
+    return S.decode(text, {'type': 'json', 'max_depth': WALKER_DEPTH}, _refuse_context, **_number_hooks())
 
 
 def load(path):
-    return Context.from_data(_file_json(path))
+    """A context file: the closed CONTEXT_SCHEMA, since only in-memory callers carry further scope keys."""
+    return Context.from_data(_file_json(path), CONTEXT_SCHEMA)
 
 
 def expand(n, ctx, stack=(), derived=True):
@@ -1824,7 +1860,7 @@ def fixture_text(n,ctx,fixture):
 
 
 def file_theory(path):
-    name=_file_json(path).get('theory')
+    name=check_context(_file_json(path), CONTEXT_SCHEMA).get('theory')
     if not isinstance(name,str) or not name:
         raise Refusal('unsupported-theory: '+str(name))
     return name

@@ -123,7 +123,18 @@ def _admit_binding(model, channels, sends, revision, binding_text):
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     binding=json_value(binding_text)
-    app_profile.check_binding(binding,app_profile.EFFECT_BINDING_SCHEMA,'app-effects: ')
+    app_profile.check_binding(binding,app_profile.EFFECT_BINDING_SCHEMA,'app-effects: ',
+                              name=lambda value:_field_checks(model,channels,sends,revision,value))
+    base_binding=_field_checks(model,channels,sends,revision,binding)
+    # Preserve the profile's historical admission of the ASCII-rendered projection.
+    base_text = dump(base_binding)
+    need(len(base_text) <= app_profile.MAX_BINDING_BYTES,
+         'rendered app-profile binding exceeds the app profile byte budget')
+    return binding, base_text
+
+
+def _field_checks(model, channels, sends, revision, binding):
+    """The effects profile's own checks of a binding, in their order; none renders or walks the document."""
     app_profile._object(binding,{'format','model_revision','observations','ui'},'binding')
     need(binding.get('model_revision')==revision,'effect model revision differs')
     need(isinstance(binding['ui'],dict),'ui must be an object')
@@ -141,11 +152,7 @@ def _admit_binding(model, channels, sends, revision, binding_text):
     app_profile._validate_binding(model, base_binding)
     for rule in model.rules:
         if sends.get(rule.id):need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
-    # Preserve the profile's historical admission of the ASCII-rendered projection.
-    base_text = dump(base_binding)
-    need(len(base_text) <= app_profile.MAX_BINDING_BYTES,
-         'rendered app-profile binding exceeds the app profile byte budget')
-    return binding, base_text
+    return base_binding
 
 
 @model_work.bounded

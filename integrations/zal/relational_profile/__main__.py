@@ -12,7 +12,7 @@ if not __package__:
     # __init__.py files before the provider boundary could check anything.
     expected = {
         'profile': 'c9e65c94caed9a03c4b58e8d39c2fc99a720d25022c856965dd71e7085443133',
-        'bridge': '97110ed5f68946386256ccf2f63f9beaec603a5def0763721dcf536cb381028f',
+        'bridge': '47ddbf6571bff9204b97d9a3f802b3ede760f1bb628572be34ca258944625fd2',
     }
     try:
         root = Path(__file__).resolve().parent

@@ -414,7 +414,7 @@ embedded in ZenoFCIS values.
   surrogates and non-finite numbers. Each route keeps its own refusal type and
   exit. A non-recursive format's nesting bound is its schema's depth. The two
   free-form fields take measured walker limits: workspace evidence 496 levels,
-  ladder `choice` 992 levels (CPython 3.12.3). Coverage now exits 65 before
+  ladder `choice` 991 levels (CPython 3.12.3). Coverage now exits 65 before
   `--out` exists for a native `contract-invalid` policy. A refused `loop init`
   leaves no workspace. `server.py` refuses an unreadable workspace with
   exit 2, and a refused POST body gets a 400 response.

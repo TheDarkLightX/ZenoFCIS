@@ -276,7 +276,7 @@ class CalibrationTests(Routes):
     def test_ladder_walker_limit(self):
         limit = production("ladder", "WALKER_DEPTH")
         source = json.loads(LADDER.read_text())
-        for depth, expected in ((limit, "context:choice-shape"), (limit + 1, "nests deeper than")):
+        for depth, expected in ((limit, None), (limit + 1, "nests deeper than")):
             context = json.loads(json.dumps(source))
             # $ > definitions > [0] > choice: the choice value starts at level 4.
             context["definitions"][0]["choice"] = nested(depth - 3)
@@ -287,7 +287,11 @@ class CalibrationTests(Routes):
                          ("ladder.py", "same", path, LADDER), ("ladder.py", "find", path, "--corpus", LADDER.parent)):
                 with self.subTest(depth=depth, command=argv[:2]):
                     result = self.run_route(*argv)
-                    self.assertIn(expected, result.stdout + result.stderr)
+                    if expected is None:  # At the limit every walker finishes and a context check names the refusal.
+                        self.assertNotIn("nests deeper than", result.stdout + result.stderr)
+                        self.assertRegex(result.stdout, r"^REFUSED: context:")
+                    else:
+                        self.assertIn(expected, result.stdout + result.stderr)
 
 
 class EntryPointTests(Routes):
@@ -326,8 +330,9 @@ class EntryPointTests(Routes):
         from_data = production("ladder", "Context").from_data
         context = json.loads(LADDER.read_text())
         context["definitions"][0]["choice"] = nested(DEEP)
+        # from_data admits further scope keys for the relational bridge, free-form within the walker limit.
         for data, pattern in (({"theory": "steps-over-integers", "value": nested(CONTEXT_DEPTH)},
-                               r"^context: \$: unknown key 'value'"), (context, r"nests deeper than")):
+                               r"^context: \$\.value: JSON nests deeper than"), (context, r"nests deeper than")):
             try:
                 with self.assertRaisesRegex(Refusal, pattern):
                     from_data(data)

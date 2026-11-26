@@ -50,14 +50,20 @@ EFFECT_BINDING_SCHEMA = _binding_schema({**_PRESENTATION, "channels": S.mapping(
     S.obj({"label": S.STRING, "fields": S.mapping(_LABEL_UNIT)}))})
 
 
-def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: "):
-    """Check a decoded binding against its schema before any field validation reads it."""
-    def refuse(message):
-        path, _, problem = message.partition(": ")
-        if problem.startswith("expected string"):  # The field validators' own wording for a text field.
-            message = path.removeprefix("$.") + " must be visible text"
-        raise behavior2.Refusal(prefix + message)
-    return S.validate(binding, schema, refuse)
+def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: ", name=None):
+    """Check a decoded binding against its schema before any field validation reads it.
+
+    The schema decides the refusal. When it refuses, name(binding) may run the profile's own field checks, which
+    walk no deeper than the schema's fields and keep their pinned diagnostics; a refusal there names the refusal."""
+    try:
+        return S.validate(binding, schema, S.raising(behavior2.Refusal, prefix))
+    except behavior2.Refusal as refusal:
+        if name is not None:
+            try:
+                name(binding)
+            except (KeyError, TypeError, AttributeError, IndexError):
+                pass  # A shape the field checks cannot name keeps the schema's diagnostic.
+        raise refusal
 
 
 def _object(value, keys, where):
@@ -116,7 +122,7 @@ def _parse_binding(model, text):
         raise
     except (ValueError, RecursionError, UnicodeError) as error:
         raise behavior2.Refusal("app-binding: invalid JSON") from error
-    check_binding(binding)
+    check_binding(binding, name=lambda value: _validate_binding(model, value))
     return binding, _validate_binding(model, binding), raw
 
 

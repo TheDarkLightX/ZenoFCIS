@@ -22,8 +22,9 @@ MAX_SNAPSHOT = 32 * 1024 * 1024
 # Measured walker limit for the checker-produced fields of a shared workspace (evidence, cards, diffs, event data):
 # the largest document depth at which every route that loads a workspace (terminal review, workspace export and
 # verify, run.py ui, mcp.py and server.py) finishes without RecursionError. Measured by
-# work/calibrate_walkers.py workspace on ead1d6b6, CPython 3.12.3 (recursion limit 1000), x86_64 Linux,
-# 2026-11-26; test_input_schema_calibration rechecks it.
+# work/calibrate_walkers.py workspace on ead1d6b6 and again on the round-15 candidate with this bound lifted (496
+# both times, at v2 event data), CPython 3.12.3 (recursion limit 1000), x86_64 Linux, 2026-11-26;
+# test_input_schema.CalibrationTests rechecks it.
 WALKER_DEPTH = 496
 _FREE = {"type": "json", "max_depth": WALKER_DEPTH}
 _TEXT, _NAMES = S.STRING, S.array(S.STRING)

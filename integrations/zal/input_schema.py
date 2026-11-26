@@ -4,7 +4,8 @@ A schema is plain data (dicts, lists, strings and integers), kept once beside th
 node names one JSON type:
 
 - `{"type": "object", "properties": {KEY: SCHEMA}, "required": [KEY, ...]}`: exactly these keys may occur, the
-  required ones must; no other key is admitted.
+  required ones must; no other key is admitted. An in-memory library entry may name `"additional": SCHEMA` for
+  undeclared keys; no file reader does.
 - `{"type": "map", "values": SCHEMA, "keys": STRING_SCHEMA, "max_items": N}`: an object whose keys are data.
 - `{"type": "array", "items": SCHEMA, "min_items": N, "max_items": N}` and `{"type": "tuple", "items": [SCHEMA,
   ...]}` (a fixed-length array, position by position).
@@ -13,7 +14,7 @@ node names one JSON type:
   "null"}`.
 - `{"type": "json", "max_depth": N}`: any JSON value whose nodes sit at most N levels deep in the document. Only a
   recursive or checker-produced field takes this type, and its N is a measured walker limit recorded beside the
-  schema that uses it.
+  schema that uses it. `"nonfinite": true` admits overflowed decimals that a caller binds by their raw token.
 - `{"any_of": [SCHEMA, ...]}`: alternatives of distinct JSON types, so the value's type selects one without trial.
 
 Every string and object key must be Unicode scalar values (no lone surrogates), and every number must be finite;
@@ -94,6 +95,8 @@ def check_schema(schema):
             if not set(node.get("required", ())) <= set(node["properties"]):
                 raise TypeError("required keys must be declared properties")
             stack.extend(node["properties"].values())
+            if "additional" in node:
+                stack.append(node["additional"])
         elif kind == "map":
             stack.append(node["values"])
             if "keys" in node:
@@ -119,7 +122,8 @@ def max_depth(schema):
             deepest = max(deepest, node["max_depth"])
         elif kind == "object":
             deepest = max(deepest, depth)
-            stack.extend((child, depth + 1) for child in node["properties"].values())
+            stack.extend((child, depth + 1) for child in [*node["properties"].values(), *(
+                [node["additional"]] if "additional" in node else [])])
         elif kind == "map":
             deepest = max(deepest, depth)
             stack.append((node["values"], depth + 1))
@@ -134,14 +138,14 @@ def max_depth(schema):
     return deepest
 
 
-def _scalar(value, path, refuse):
+def _scalar(value, path, refuse, nonfinite=False):
     if type(value) is str and _SURROGATE.search(value):
         refuse(f"{_path(path)}: string contains a lone surrogate")
-    if type(value) is float and not math.isfinite(value):
+    if type(value) is float and not math.isfinite(value) and not nonfinite:
         refuse(f"{_path(path)}: number is not finite")
 
 
-def _free(value, path, depth, limit, refuse):
+def _free(value, path, depth, limit, refuse, nonfinite=False):
     """Check a free-form JSON value iteratively: depth within limit, scalar spellings admissible."""
     stack = [(value, depth)]
     while stack:
@@ -159,7 +163,7 @@ def _free(value, path, depth, limit, refuse):
         elif _json_type(item) is None:
             refuse(f"{_path(path)}: not a JSON value")
         else:
-            _scalar(item, path, refuse)
+            _scalar(item, path, refuse, nonfinite)
 
 
 def validate(value, schema, refuse):
@@ -179,7 +183,7 @@ def validate(value, schema, refuse):
             node = chosen
         kind = node["type"]
         if kind == "json":
-            _free(item, path, depth, node["max_depth"], refuse)
+            _free(item, path, depth, node["max_depth"], refuse, node.get("nonfinite", False))
             continue
         python = _KINDS[kind]
         if not isinstance(item, python) or (type(item) is bool and kind in {"integer", "number"}):
@@ -203,13 +207,16 @@ def validate(value, schema, refuse):
             refuse(f"{_path(path)}: {str(item).lower()} is not an admitted value")
         elif kind == "object":
             unknown = sorted(set(item) - set(node["properties"]), key=repr)
-            if unknown:
+            if unknown and "additional" not in node:
                 refuse(f"{_path(path)}: unknown key {_shown(unknown[0])!r}")
             missing = [key for key in node.get("required", ()) if key not in item]
             if missing:
                 refuse(f"{_path(path)}: missing key {missing[0]!r}")
             for key, child in item.items():
-                stack.append((child, node["properties"][key], (*path, key), depth + 1))
+                if type(key) is not str:
+                    refuse(f"{_path(path)}: object key is not a string")
+                _scalar(key, path, refuse)
+                stack.append((child, node["properties"].get(key, node.get("additional")), (*path, key), depth + 1))
         elif kind == "map":
             if "max_items" in node and len(item) > node["max_items"]:
                 refuse(f"{_path(path)}: more than {node['max_items']} entries")

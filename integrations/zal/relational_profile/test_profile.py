@@ -166,7 +166,7 @@ class ProviderControls(unittest.TestCase):
                 package = base / 'integrations/zal/relational_profile'
                 package.parent.mkdir(parents=True)
                 shutil.copytree(ROOT, package)
-                for name in ('ladder.py', 'ladder_en.json'):
+                for name in ('ladder.py', 'ladder_en.json', 'input_schema.py'):  # ladder.py loads its validator beside it.
                     shutil.copyfile(ROOT.parent / name, package.parent / name)
                 ancestor_markers = []
                 for parent in (base / 'integrations', base / 'integrations/zal'):
