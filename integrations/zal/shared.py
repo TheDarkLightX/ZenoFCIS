@@ -50,7 +50,8 @@ class SharedWorkspace:
         try:
             saved = json.loads(raw)
         except RecursionError as error:
-            raise Refusal("Shared workspace JSON nests too deeply") from error
+            # MCP clients already read "nested too deeply" for this workspace.
+            raise Refusal("Shared workspace JSON is nested too deeply") from error
         if isinstance(saved, dict) and set(saved) == {"schema", "session"} and saved["schema"] == "zal/shared-workspace/2":
             from extended_review import Session as ExtendedSession
             return ExtendedSession.restore(saved["session"])

@@ -55,11 +55,11 @@ class ClosureJsonDepthTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
         return result
 
-    def assert_packet(self, result, field="diagnostic"):
+    def assert_packet(self, result, diagnostic):
         packet = json.loads(result.stderr)
         self.assertEqual(packet["status"], "refused")
         self.assertEqual(packet["authority"], "none")
-        self.assertIn("nests too deeply", packet[field])
+        self.assertEqual(packet["diagnostic"], diagnostic)
         return packet
 
     def test_ladder_json_discriminator_refuses_nested_source(self):
@@ -70,12 +70,12 @@ class ClosureJsonDepthTests(unittest.TestCase):
             with self.subTest(command=argv[0]):
                 result = self.invoke("run.py", *argv)
                 self.assertEqual(result.stdout, "")
-                self.assert_packet(result)
+                self.assert_packet(result, "Source JSON nests too deeply")
 
     def test_story_trace_decoder_refuses_nested_trace(self):
         result = self.invoke("run.py", "story", "examples/order.zal", "--trace", self.deep)
         self.assertEqual(result.stdout, "")
-        self.assert_packet(result)
+        self.assert_packet(result, "input: JSON nests too deeply")
 
     def test_shared_workspace_decoder_refuses_nested_workspace(self):
         for argv in (("run.py", "ui", "examples/order.zal", "--workspace", self.deep),
@@ -89,7 +89,7 @@ class ClosureJsonDepthTests(unittest.TestCase):
                 result = self.invoke(*argv)
                 if argv[0] != "terminal.py":  # The interactive review prints its help before loading.
                     self.assertEqual(result.stdout, "")
-                self.assert_packet(result)
+                self.assert_packet(result, "Shared workspace JSON is nested too deeply")
 
     def test_ladder_context_and_theory_readers_refuse_nested_files(self):
         for argv in (("render", self.deep), ("lower", self.deep),
@@ -100,8 +100,7 @@ class ClosureJsonDepthTests(unittest.TestCase):
             with self.subTest(argv=[getattr(item, "name", item) for item in argv]):
                 result = self.invoke("ladder.py", *argv)
                 self.assertEqual(result.stderr, "")
-                self.assertTrue(result.stdout.startswith("REFUSED: "), result.stdout[:200])
-                self.assertIn("nests too deeply", result.stdout)
+                self.assertEqual(result.stdout, "REFUSED: context: JSON nests too deeply\n")
 
 
 if __name__ == "__main__":
