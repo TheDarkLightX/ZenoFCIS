@@ -233,7 +233,7 @@ def refusal_output(name, stdout, stderr, fixture='deep-30000'):
     if name == 'refine-policy' and isinstance(packet.get('contract_check'), dict):
         return True  # The pinned native refusal is nested in the refinement envelope.
     return str(packet.get('status', '')).lower() in {
-        'refused', 'unknown', 'invalid', 'malformed', 'no-verdict', 'error', 'incomplete', 'unsupported',
+        'refused', 'unknown', 'invalid', 'malformed', 'no-verdict', 'error', 'incomplete', 'unsupported', 'policy-refused',
     }
 
 

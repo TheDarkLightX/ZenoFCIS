@@ -10,9 +10,12 @@ character, a lone surrogate, a huge integer and NaN.
 Oracle, for every execution:
 - the candidate never prints a traceback;
 - an input the candidate accepts (exit 0) is accepted by the baseline tree too, with the same stdout, stderr and
-  written files once the source-bound checker identities are substituted;
+  written files once the checker identities are substituted and every other 64-hex digest is masked (source-bound
+  identities derive from changed sources; the byte gate verifies them, this oracle only locates them);
 - every other input gets the route's documented refusal: its registered exit (or the driver's recorded outcome),
   refusal output, and no written path.
+An execution that breaks the oracle is new when the candidate's outcome differs from the baseline's, pre-existing
+when both trees give the same outcome, and known on the vendored adapter row (decision 88a59be42375).
 
 The seed and the budget are the caller's and are recorded. The execution count is the remaining budget divided by
 the mean time of one execution (the candidate run, plus the baseline run for an accepted input), measured on one
@@ -256,39 +259,41 @@ def execute(tree, name, arguments, inputs, request, scratch):
     return (*outcome, digests, written)
 
 
-def judge(name, expected, arguments, candidate, baseline, substitutions, fixture):
-    exit_code, stdout, stderr, written, contents = candidate
+HEX64 = __import__("re").compile(r"\b[0-9a-f]{64}\b")
+KNOWN = {"relational-vendor-adapter-context"}  # Decision 88a59be42375: 2.8 known limitation.
+
+
+def same(candidate, baseline, substitutions):
+    """Equal outcomes across trees: exit, stdout, stderr and written files, identities substituted, digests masked."""
+    def norm(text):
+        for old, new in substitutions:
+            text = text.replace(old, new)
+        return HEX64.sub("<digest>", text)
+    return (candidate[0] == baseline[0] and norm(candidate[1]) == norm(baseline[1])
+            and norm(candidate[2]) == norm(baseline[2])
+            and {k: norm(v.decode("utf-8", "replace")) for k, v in candidate[4].items()} ==
+            {k: norm(v.decode("utf-8", "replace")) for k, v in baseline[4].items()})
+
+
+def judge(name, expected, candidate, fixture="fuzz"):
+    """Oracle failures of one candidate execution; 'accepted' means the baseline comparison decides."""
+    exit_code, stdout, stderr, written, _ = candidate
     failures = []
     if "Traceback (most recent call last)" in stdout + stderr:
         failures.append("traceback")
     if exit_code == "timeout":
-        failures.append("timeout")
-        return failures
+        return failures + ["timeout"], False
     want, outcome, _ = routes.OUTCOMES.get((fixture, name), (expected, "refused", None))
-    if exit_code == 0 and outcome != "verdict" and not (expected == 0 and routes.refusal_output(name, stdout, stderr)):
-        if baseline is None:
-            return failures
-        old_exit, old_out, old_err, _, old_contents = baseline
-        def norm(text):
-            for old, new in substitutions:
-                text = text.replace(old, new)
-            return text
-        if old_exit != 0:
-            failures.append(f"accepted here, baseline exit {old_exit}")
-        elif (norm(old_out), norm(old_err)) != (stdout, stderr) or \
-                {k: norm(v.decode("utf-8", "replace")) for k, v in old_contents.items()} != \
-                {k: v.decode("utf-8", "replace") for k, v in contents.items()}:
-            failures.append("accepted output differs from baseline")
-        return failures
-    if outcome == "verdict" and exit_code == 0:
-        return failures
-    if exit_code != expected and exit_code != want:
+    refused = routes.refusal_output(name, stdout, stderr, fixture)
+    if exit_code == 0 and not (expected == 0 and refused):
+        return failures, True
+    if exit_code not in (expected, want):
         failures.append(f"exit {exit_code}, documented {expected}")
     if written and outcome != "recorded":
         failures.append("refusal wrote " + ", ".join(sorted(written)))
-    if not routes.refusal_output(name, stdout, stderr, fixture):
+    if not refused:
         failures.append("missing refusal output")
-    return failures
+    return failures, False
 
 
 class Runner:
@@ -312,11 +317,17 @@ class Runner:
                 request = f"propose {inputs['object']}\nquit\n"
             compare = not any(slot in argument for slot in SESSION_INPUTS for argument in arguments)
             candidate = execute(ROOT, name, arguments, inputs, request, directory)
-            baseline = None
-            if compare and candidate[0] == 0:
-                baseline = execute(self.baseline, name, arguments, inputs, request, directory)
-            failures = judge(name, expected, arguments, candidate, baseline, self.substitutions, fixture)
-            return failures, candidate[0]
+            failures, accepted = judge(name, expected, candidate)
+            if not (failures or accepted) or not compare:
+                kind = "known" if failures and name in KNOWN else ("new" if failures else "ok")
+                return kind, failures, candidate[0]
+            baseline = execute(self.baseline, name, arguments, inputs, request, directory)
+            identical = same(candidate, baseline, self.substitutions)
+            if accepted and not failures:
+                return ("ok", [], 0) if identical else ("new", ["accepted outcome differs from baseline"], 0)
+            if name in KNOWN:
+                return "known", failures, candidate[0]
+            return ("pre-existing" if identical else "new"), failures, candidate[0]
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -327,8 +338,8 @@ def minimize(runner, name, payload, failures):
     spent = 0
     try:
         document = json.loads(payload)
-    except (ValueError, UnicodeError):
-        return payload, spent
+    except (ValueError, UnicodeError, RecursionError):
+        return payload, spent  # Undecodable or past the decoder: the payload is already its own class's minimum.
     changed = True
     while changed and spent < MINIMIZE_EXECUTIONS:
         changed = False
@@ -340,7 +351,7 @@ def minimize(runner, name, payload, failures):
                        else [v for i, v in enumerate(parent) if i != path[-1]])
             candidate = replace(document, path[:-1], smaller)
             spent += 1
-            got, _ = runner.run(name, encode(candidate))
+            _, got, _ = runner.run(name, encode(candidate))
             if sorted(f.split(" ")[0] for f in got) == signature:
                 document, changed = candidate, True
                 break
@@ -417,8 +428,9 @@ def main():
     if options.regressions and REGRESSIONS.is_dir():
         for path in sorted(REGRESSIONS.glob("*.json")):
             record = json.loads(path.read_text())
-            failures, code = runner.run(record["route"], base64.b64decode(record["payload_base64"]))
-            report["regressions"].append({"file": path.name, "route": record["route"], "failures": failures})
+            kind, failures, code = runner.run(record["route"], base64.b64decode(record["payload_base64"]))
+            report["regressions"].append({"file": path.name, "route": record["route"], "class": kind,
+                                          "failures": failures})
     rng = random.Random(options.seed)
     documents = {fmt: corpus(module, attribute) for fmt, (module, attribute, _) in FORMATS.items()}
     # The driver's fixtures as decoded documents; the 30,000-level array is past the decoder, so [] stands in for it.
@@ -429,39 +441,63 @@ def main():
     executions = []
     for name in names:
         payload, mutation = inputs_for(name, rng, documents)
-        failures, code = runner.run(name, payload)
-        executions.append((name, mutation, failures, code, payload))
+        kind, failures, code = runner.run(name, payload)
+        executions.append((name, mutation, kind, failures, code, payload))
     measured = (time.monotonic() - started) / len(names)
     remaining = max(0, int((options.budget_seconds - (time.monotonic() - started)) / measured))
     report.update(measured_seconds_per_execution=round(measured, 4), calibration_executions=len(names),
                   planned_executions=remaining)
+    journal = options.output.with_suffix(".failures.jsonl").open("x")
+    for name, mutation, kind, failures, code, payload in executions:
+        if failures:
+            journal.write(json.dumps({"route": name, "mutation": mutation, "class": kind, "failures": failures,
+                                      "payload_base64": base64.b64encode(payload).decode("ascii")}) + "\n")
     for index in range(remaining):
         name = names[index % len(names)]
         payload, mutation = inputs_for(name, rng, documents)
-        failures, code = runner.run(name, payload)
-        executions.append((name, mutation, failures, code, payload))
+        kind, failures, code = runner.run(name, payload)
+        executions.append((name, mutation, kind, failures, code, payload))
+        if failures:
+            journal.write(json.dumps({"route": name, "mutation": mutation, "class": kind, "failures": failures,
+                                      "payload_base64": base64.b64encode(payload).decode("ascii")}) + "\n")
+            journal.flush()
+    journal.close()
     counts = report["counts"]
-    for name, mutation, failures, code, payload in executions:
-        row = counts.setdefault(name, {"executions": 0, "accepted": 0, "refused": 0, "failures": 0})
+    for name, mutation, kind, failures, code, payload in executions:
+        row = counts.setdefault(name, {"executions": 0, "accepted": 0, "refused": 0, "new": 0, "pre-existing": 0,
+                                       "known": 0})
         row["executions"] += 1
         row["accepted" if code == 0 else "refused"] += 1
         if failures:
-            row["failures"] += 1
-            entry = {"route": name, "mutation": mutation, "failures": failures,
-                     "payload_sha256": hashlib.sha256(payload).hexdigest(), "payload_bytes": len(payload)}
-            if options.keep:
-                small, spent = minimize(runner, name, payload, failures)
-                entry.update(minimized_bytes=len(small), minimization_executions=spent,
-                             reproduction=str(keep(name, small, failures, options.seed, mutation).relative_to(ROOT)))
-            report["failures"].append(entry)
-    report.update(executions=len(executions), failing_executions=len(report["failures"]),
+            row[kind] += 1
+            report["failures"].append({"route": name, "mutation": mutation, "class": kind, "failures": failures,
+                                       "payload_sha256": hashlib.sha256(payload).hexdigest(),
+                                       "payload_bytes": len(payload),
+                                       "payload_base64": base64.b64encode(payload).decode("ascii")})
+    classes = [entry["class"] for entry in report["failures"]]
+    report.update(executions=len(executions), failing_executions=len(classes), new=classes.count("new"),
+                  pre_existing=classes.count("pre-existing"), known=classes.count("known"),
                   finished_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ"))
-    with options.output.open("x") as stream:
+    with options.output.open("x") as stream:  # The verdict is recorded before any minimization runs.
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    if options.keep:
+        # One minimized reproduction per route and failure signature; each costs at most MINIMIZE_EXECUTIONS.
+        kept = {}
+        for entry in report["failures"]:
+            signature = (entry["route"], entry["class"], tuple(sorted(f.split(" ")[0] for f in entry["failures"])))
+            if signature in kept:
+                entry["reproduction"] = kept[signature]
+                continue
+            payload = base64.b64decode(entry["payload_base64"])
+            small, spent = minimize(runner, entry["route"], payload, entry["failures"])
+            path = keep(entry["route"], small, entry["failures"], options.seed, entry["mutation"])
+            kept[signature] = str(path.relative_to(ROOT))
+            entry.update(minimized_bytes=len(small), minimization_executions=spent, reproduction=kept[signature])
+        options.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     shutil.rmtree(scratch, ignore_errors=True)
-    print(json.dumps({key: report[key] for key in ("seed", "routes", "executions", "failing_executions",
-                                                   "measured_seconds_per_execution")}))
-    return 1 if report["failures"] or any(row["failures"] for row in report["regressions"]) else 0
+    print(json.dumps({key: report[key] for key in ("seed", "routes", "executions", "failing_executions", "new",
+                                                   "pre_existing", "known", "measured_seconds_per_execution")}))
+    return 1 if report["new"] or any(row["class"] == "new" for row in report["regressions"]) else 0
 
 
 if __name__ == "__main__":
