@@ -30,9 +30,9 @@
    ]
   }
  },
- "commit": "7377cbd5d14dd1901acb1a52f1a64edbf681b168",
+ "commit": "58eba5795acbee21c7606f6a1b4df20b3d44e469",
  "driver": "integrations/zal/qa/deep_json_routes.py",
- "raw_log_sha256": "681b5cfc6a8c118d4fdc10bf9e952529f0173ce854c8c8817f407f4aa73bdc11",
+ "raw_log_sha256": "c8d8ac4faeb4cdc8feb654d2fd214977f1f1111455d1f7a6abfe0b4a6d2f044c",
  "rows": 760,
  "expected_outcomes": 756,
  "traceback_rows": 4,
@@ -396,7 +396,7 @@
    "actual_exit": 65,
    "failures": [],
    "stdout": {
-    "sha256": "c59cf44ef0dc3819f46b95fab92d556cb915fb709e0a5e9d54f74257374cbb7b",
+    "sha256": "79d718407a01d79b680329eb143c0f184f9d9d85f2b09216b6381ef52a06ee5b",
     "bytes": 624,
     "first_line": "{"
    },
@@ -4022,8 +4022,8 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "2d9e057ea2d1b8eae0f7f04ef009452b98e51272620bb7e8385960a391141eb7",
-    "bytes": 1840,
+    "sha256": "54e31303fcf4b6ecdf3bd8bd92254bb0fa93f07a45e1fd08b2926e4fb6cf9fd5",
+    "bytes": 1914,
     "first_line": "Traceback (most recent call last):"
    }
   },
@@ -5140,9 +5140,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "188f61bfff89be3086cbc021c6f3d64b3281e65fb7fbc1048758d8967d61bcb5",
-    "bytes": 92,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'value'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -5167,9 +5167,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "188f61bfff89be3086cbc021c6f3d64b3281e65fb7fbc1048758d8967d61bcb5",
-    "bytes": 92,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'value'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -5192,9 +5192,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "188f61bfff89be3086cbc021c6f3d64b3281e65fb7fbc1048758d8967d61bcb5",
-    "bytes": 92,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'value'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -5218,9 +5218,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "188f61bfff89be3086cbc021c6f3d64b3281e65fb7fbc1048758d8967d61bcb5",
-    "bytes": 92,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'value'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -5244,9 +5244,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "c31c9de4fa464136dc5d78bdbf6cd7ab1c6e3b0efd05242ab32711c373a9efa5",
-    "bytes": 130,
-    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: $: unknown key 'value'\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
+    "sha256": "74342014690cb296d74382ac95f17f01260d3803775631c143a101703ca9bfa8",
+    "bytes": 151,
+    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: binding must have exactly the declared keys\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
    }
   },
   {
@@ -5475,7 +5475,7 @@
    "actual_exit": 65,
    "failures": [],
    "stdout": {
-    "sha256": "b7a876f4cdf90f46f364142eb1c39d0d244a9444324035481e20e21aa2c25fb3",
+    "sha256": "2589af04bb9ee42a7f6c157661d0ec1e325317cb635c09dbc390a4b970ed06db",
     "bytes": 623,
     "first_line": "{"
    },
@@ -7646,9 +7646,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7668,9 +7668,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7694,9 +7694,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7717,9 +7717,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7740,9 +7740,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7851,9 +7851,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7875,9 +7875,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cf285f0336b7c63c134b5f3271f3d0cd4bef09a444ed34f09667511f317a89e4",
-    "bytes": 41,
-    "first_line": "REFUSED: context: $: unknown key 'value'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -9101,8 +9101,8 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "8722185af2c50b5fbd4c9b01c0a4bf1f3d6d1608513cbe2f74b6b7fa9b2fe0f0",
-    "bytes": 1247,
+    "sha256": "61239b9a7c4bc058d4433c8aeda0c80896f09b25299069a642a0c253c3fdfd53",
+    "bytes": 1493,
     "first_line": "Traceback (most recent call last):"
    }
   },
@@ -10219,9 +10219,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "1cf3ed5b507e02886bdea6ef0c74aebd39e5cf732f9bfe80bd08c4e315a2af69",
-    "bytes": 93,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'schema'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -10246,9 +10246,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "1cf3ed5b507e02886bdea6ef0c74aebd39e5cf732f9bfe80bd08c4e315a2af69",
-    "bytes": 93,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'schema'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -10271,9 +10271,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "1cf3ed5b507e02886bdea6ef0c74aebd39e5cf732f9bfe80bd08c4e315a2af69",
-    "bytes": 93,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'schema'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -10297,9 +10297,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "1cf3ed5b507e02886bdea6ef0c74aebd39e5cf732f9bfe80bd08c4e315a2af69",
-    "bytes": 93,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: unknown key 'schema'\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -10323,9 +10323,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "323928cbcc4c40ef9f167e6a411d6d2485459d13b863483cd72fae64f15aa63c",
-    "bytes": 131,
-    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: $: unknown key 'schema'\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
+    "sha256": "74342014690cb296d74382ac95f17f01260d3803775631c143a101703ca9bfa8",
+    "bytes": 151,
+    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: binding must have exactly the declared keys\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
    }
   },
   {
@@ -10554,7 +10554,7 @@
    "actual_exit": 65,
    "failures": [],
    "stdout": {
-    "sha256": "b7a876f4cdf90f46f364142eb1c39d0d244a9444324035481e20e21aa2c25fb3",
+    "sha256": "2589af04bb9ee42a7f6c157661d0ec1e325317cb635c09dbc390a4b970ed06db",
     "bytes": 623,
     "first_line": "{"
    },
@@ -10657,9 +10657,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10683,9 +10683,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10706,9 +10706,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10728,9 +10728,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10752,9 +10752,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10778,9 +10778,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10800,7 +10800,7 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "3169a1784fc4d89e6cf52231869b010eb7ccbcacf52cbc82f45040625f91308b",
+    "sha256": "c3181965835ec4b3e866dd34da1cb6f30d33a34e03d7ff496aa60be807226bcf",
     "bytes": 7438,
     "first_line": "{\"status\": \"refused\", \"diagnostic\": \"The guide command supports zal/effects/1 and zal/typed-fsm/1 sources\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"controlled-grammar\", \"reason\": \"The guide command supports zal/e"
    }
@@ -10822,9 +10822,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10846,9 +10846,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10870,9 +10870,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10895,9 +10895,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10919,9 +10919,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10941,9 +10941,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10963,9 +10963,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -10989,9 +10989,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -11015,9 +11015,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "4aa3269f4de9d7af2cf39d94c4e96ee9de9ebb21d3cf7373977367ad2270ebdb",
+    "sha256": "82c463b5dbbe3858d8497c17a716c0704ff1771bbe9e7e2de233b8fca07aa42c",
     "bytes": 7442,
-    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (58)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
+    "first_line": "{\"status\": \"refused\", \"diagnostic\": \"Statement 1: not in the controlled grammar; clarify this statement; identifier exceeds 32 characters (64)\", \"source_diagnostic\": {\"schema\": \"zal/source-diagnostic/1\", \"code\": \"identifier-too-long\", \"reas"
    }
   },
   {
@@ -12725,9 +12725,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12747,9 +12747,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12773,9 +12773,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12796,9 +12796,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12819,9 +12819,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12930,9 +12930,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -12954,9 +12954,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "bfc3f578ca0112a674eed7bd758524097a5e00854a3133e24146451294973a64",
-    "bytes": 42,
-    "first_line": "REFUSED: context: $: unknown key 'schema'"
+    "sha256": "c616c2a62dd0f93187e82f4e06bc8f89e90e3a5c954caa7f2890825a61c3bb73",
+    "bytes": 55,
+    "first_line": "REFUSED: context: $: JSON nests deeper than 991 levels"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -14180,8 +14180,8 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "ca850a992ce2a974629fe31a1b7f333e41ddcaf60a48c1d1f3325b12f5fd18a0",
-    "bytes": 1248,
+    "sha256": "61239b9a7c4bc058d4433c8aeda0c80896f09b25299069a642a0c253c3fdfd53",
+    "bytes": 1493,
     "first_line": "Traceback (most recent call last):"
    }
   },
@@ -14524,9 +14524,9 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "a256062377c78d42687ac2c372fa537a905f4459b81718af108ea4e951c61147",
+    "sha256": "c614ce6514ba3fa0741c561b0aea1197e96b8ddeb939dcfdaabdbb319dc6219a",
     "bytes": 1062,
-    "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"JSON depth ceiling\"},\"issue_sha256\":\"41470d9a280585ca807e907c53d3ad42ec23f1e0c5c5e8fa7c2946"
+    "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"JSON depth ceiling\"},\"issue_sha256\":\"bbd7b81b6c901e42607cd2883a828b99a377532d1522d2dee55b7b"
    },
    "stderr": {
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -14549,7 +14549,7 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cbe7370379c28817f493753870c9c06e8d09bbce105e016e2d405c4effefc08e",
+    "sha256": "f4d4180b9319fb15fcca2d9d9fe6dcc251d07997a2a06a291d704969507cce95",
     "bytes": 1062,
     "first_line": "{\"candidate_sha256\":null,\"check_sha256\":\"44dd56b5734b3dd8be02bd510cb0221c1cde2f5f9d479c56dc76bb3fd42f50ed\",\"evidence\":{\"class\":\"malformed\",\"reason\":\"JSON depth ceiling\"},\"issue_sha256\":\"90b4ceea9fe1f0d6c88fdd69efaa3663b2e81f040724926d1cfde9"
    },
@@ -15298,9 +15298,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "892541c28f94d481c75787a50508d0a0e5733a485d0e9d2c38550a103fcb720d",
-    "bytes": 99,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: expected object, got array\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -15325,9 +15325,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "892541c28f94d481c75787a50508d0a0e5733a485d0e9d2c38550a103fcb720d",
-    "bytes": 99,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: expected object, got array\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -15350,9 +15350,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "892541c28f94d481c75787a50508d0a0e5733a485d0e9d2c38550a103fcb720d",
-    "bytes": 99,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: expected object, got array\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -15376,9 +15376,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "892541c28f94d481c75787a50508d0a0e5733a485d0e9d2c38550a103fcb720d",
-    "bytes": 99,
-    "first_line": "{\"status\": \"refused\", \"reason\": \"app-effects: $: expected object, got array\", \"authority\": \"none\"}"
+    "sha256": "dc028a6ab54f6388594e3f9ce7dab55f328e4199c66e5223c555365a1c07d450",
+    "bytes": 113,
+    "first_line": "{\"status\": \"refused\", \"reason\": \"app-binding: binding must have exactly the declared keys\", \"authority\": \"none\"}"
    }
   },
   {
@@ -15402,9 +15402,9 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "88cffdcb134d8ce7befc2a77b1775b5431fc219e89072739a766701ec8d75f20",
-    "bytes": 137,
-    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: $: expected object, got array\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
+    "sha256": "74342014690cb296d74382ac95f17f01260d3803775631c143a101703ca9bfa8",
+    "bytes": 151,
+    "first_line": "{\"authority\": \"none\", \"detail\": \"app-binding: binding must have exactly the declared keys\", \"schema\": \"zal/app-binding-result/1\", \"status\": \"refused\"}"
    }
   },
   {
@@ -15531,7 +15531,7 @@
    "actual_exit": 0,
    "failures": [],
    "stdout": {
-    "sha256": "a0d26f7b4b6ae323098cec532de486b670edf1fdda95448b3e140ae1cf3e7871",
+    "sha256": "807b2da3d8589a8469e88b3d5a61e4bb9ef09fe6c6c58baf3e6a2811eb2c61d1",
     "bytes": 1395,
     "first_line": "{"
    },
@@ -15633,7 +15633,7 @@
    "actual_exit": 65,
    "failures": [],
    "stdout": {
-    "sha256": "7c654836d93824e3f0ba16d9b3f96926f9257afcbc64853cefc89c5050392f70",
+    "sha256": "2288c1c8209525b97465ef16820262babb9fdb218b4847f0d7a16077c3ef545c",
     "bytes": 597,
     "first_line": "{"
    },
@@ -19259,8 +19259,8 @@
     "first_line": ""
    },
    "stderr": {
-    "sha256": "d70e596dba76cedb25694f7154547858facf373058f89370d7ef2ff5a30710b9",
-    "bytes": 1273,
+    "sha256": "9301f8a3616f7f2c1bc11a74d5d4675a06d7d9a6ac82ad18ae0684cc1d761eba",
+    "bytes": 1272,
     "first_line": "Traceback (most recent call last):"
    }
   },
@@ -19327,8 +19327,8 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "3f14b8397f89dda5ba1a760483973587b232bb10775cb026cdc4f7e9cfb2e2af",
-    "bytes": 265,
+    "sha256": "a6d19e3cdf0195c952df9e0624f25b6aa9a2cf6a5a407745b2243f2dd0ab0497",
+    "bytes": 121,
     "first_line": "{"
    },
    "stderr": {
@@ -19356,8 +19356,8 @@
    "actual_exit": 2,
    "failures": [],
    "stdout": {
-    "sha256": "cadbe22170c4a007aec4c713b18501b97dc9c20d4e0aeb0fe4f4e55076d7ef77",
-    "bytes": 381,
+    "sha256": "96467a4c6ab29bff4c73753f9c5528f99e134c7045b8f2b8c7965960c95cf143",
+    "bytes": 239,
     "first_line": "{"
    },
    "stderr": {
