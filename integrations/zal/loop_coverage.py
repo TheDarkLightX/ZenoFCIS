@@ -583,7 +583,7 @@ def add_command(subparsers):
 def main(options):
     try:
         return run(options)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
         print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
         if isinstance(error, ModelRefusal):
             return 2

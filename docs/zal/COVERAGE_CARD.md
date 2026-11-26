@@ -49,11 +49,13 @@ Expected stdout (exit 2):
 Read `coverage.json`, `COVERAGE.md` and the referenced native packets. Review
 each kept law's reading, its closed witnesses and the residual witnesses.
 Disagreeing proposals remain findings and cause exit 1. A successful run adopts
-nothing. Unsupported contracts, malformed proposals and I/O failures retain
-their refusal codes. A `--zal` model that is over the source allowance, does not
-parse, or does not share the contract's profile-2 lowering fields and variants
+nothing. Unsupported contracts, malformed proposals or idioms, and malformed
+contract policy JSON exit 65. Filesystem failures exit 3. A `--zal` model that
+exceeds the source allowance, fails to parse, or lacks the contract's
+profile-2 lowering fields and variants
 is refused with exit 2 before any output is written. See the
 [loop reference](LOOPS.md#coverage-expansion).
+Optional `--proposals FILE` supplies one law or ZAL statement per line.
 Optional `--idioms FILE` supplies a JSON list of
 `zeno-fcis/design-idiom-instance/1` entries (`idiom`, `law`, `dimension`,
 `source`). Each is checked like a proposal and reported separately as `idiom`.
