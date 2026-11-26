@@ -7,7 +7,7 @@ import threading
 import types
 
 ROOT = Path(__file__).resolve().parent
-ADAPTER_SHA256 = '0a164d98d04e52b2f46922def4ba4be8d219ee11a236249e458a576c571e3b76'
+ADAPTER_SHA256 = '12196c60973712c30c413544d629ca12e9c0663821e1fd1e3ae2703b9c9a3e9c'
 _loaded = None
 _lock = threading.Lock()
 

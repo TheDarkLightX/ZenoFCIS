@@ -8,7 +8,7 @@ import types
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent
-HOST_SHA256 = '4b68dbbd4e7470e2d4a9785032034f3763a50e1afc7ba289fb60b24f6bef5f15'
+HOST_SHA256 = 'b4018ac4c933d93cbcefb32721cbeb36f5e7eca707d48264296a0699ad189c93'
 
 
 def captured_host():

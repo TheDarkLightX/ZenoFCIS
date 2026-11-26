@@ -63,7 +63,7 @@
     "zal_notation/tests/test_lens_integration.py": "7daecbadc688ea24ef1bd6773d52244437a8fc2854ba3ff24fcfc5b6ff64d5bf",
     "zal_notation/tests/test_lens_library.py": "b93cd49bfc7314616f62572864258c99b661f215f1d0e8e150eee1179fda128a",
     "zal_notation/tests/test_lenses.py": "559797e9bd34a38ec076ebc26082bac711ba7684e85e14610f29bd60bd60a234",
-    "zal_notation/tests/test_library_lens_browser.py": "34d6cc7c359137b0d2bc1479bf99d22654388d376da62ee3ca6a6e587d28b75e",
+    "zal_notation/tests/test_library_lens_browser.py": "bd4fae535cb34e9e9867aca2b30d55907e65e5354b725c97d40013cca9c2e0f3",
     "zal_notation/tests/test_meaning_integration.py": "31db8585ae35473641aec243487be000c5154ec3a8cdd23ab238e1dfa993435e",
     "zal_notation/tests/test_normalizer_exact.py": "7bfee2b426cfd1fca43d977b96904b7a1945254d64a92c987582c4194f203fce",
     "zal_notation/tests/test_reasoning.py": "a0ede4b233ad706ac153c18bb6a2deeebdc7a97f6894f8fa599346b1839abd7b",

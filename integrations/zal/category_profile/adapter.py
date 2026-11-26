@@ -15,7 +15,7 @@ import types
 
 PROFILE = Path(__file__).resolve().parent
 ZAL_ROOT = PROFILE.parent
-DEPENDENCIES_SHA256 = '8dae0b708abcb513d4e0920b233fe034fcda3516dbceb0cd7c3f647eda7c00f3'
+DEPENDENCIES_SHA256 = 'b6ba5e6f76737e50718b078deaef09e3d67a6c6606bee1dc41ebe0c35ffe1aa7'
 PROVIDER_MANIFEST = '1af25e109a192ccef313741820e5d0e7c0628d3a7128bdfe0f3f2c713a8bf71c'
 FORMAL_PROFILE = 'zal/finite-category-source/1'
 OPERATIONS = ('check-category', 'compose-path', 'invertible', 'check-functor', 'compose-functors', 'compose-symbolic')
