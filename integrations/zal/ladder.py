@@ -628,7 +628,7 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
     'symbols': S.mapping(S.obj({}, {
         'args': S.array(_TEXT), 'arity': _INT, 'kind': _TEXT, 'clause': _TEXT, 'noun': _TEXT, 'article': _TEXT,
         'definition': _TEXT, 'observation': _TEXT, 'version': _TEXT, 'state': _BOOL, 'choice': _CHOICE,
-        'native': S.array(S.obj({}, {'before': _TEXT, 'after': _TEXT, 'args': S.array(_TEXT)}))})),
+        'native': S.array(S.obj({}, {'before': _TEXT, 'after': _TEXT, 'args': S.array(_VALUE)}))})),
     'definitions': S.array(S.obj({}, {
         'name': _TEXT, 'body': _TEXT, 'clause': _TEXT, 'noun': _TEXT, 'article': _TEXT, 'version': _TEXT,
         'params': S.array(S.obj({}, {'name': _TEXT, 'domain': _TEXT})), 'choice': _CHOICE})),

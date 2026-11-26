@@ -150,6 +150,18 @@ class ValidatorTests(unittest.TestCase):
             with self.subTest(schema=schema), self.assertRaises(TypeError):
                 S.check_schema(schema)
 
+    def test_ladder_native_arguments_accept_integer_and_string_values(self):
+        schema = production("ladder", "CONTEXT_SCHEMA")
+        context = {"symbols": {"f": {"native": [{"args": [-1, "alice"], "before": "pre.100.120"}]}}}
+        self.assertEqual(self.S.decode(json.dumps(context), schema, self.refuse), context)
+
+    def test_ladder_native_arguments_refuse_other_json_types(self):
+        schema = production("ladder", "CONTEXT_SCHEMA")
+        for value in (True, 1.5, None, [], {}):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, r"\$\.symbols\.f\.native\[0\]\.args\[0\]:"):
+                context = {"symbols": {"f": {"native": [{"args": [value]}]}}}
+                self.S.decode(json.dumps(context), schema, self.refuse)
+
     def test_decoder_failures_refuse_with_the_readers_type(self):
         S = self.S
         schema = S.check_schema(S.obj({"v": S.INTEGER}))
