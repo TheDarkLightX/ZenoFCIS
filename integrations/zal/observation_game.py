@@ -10,7 +10,6 @@ import sys
 
 from behavior import Model, Refusal, canonical
 import behavior2
-import input_schema as S
 
 TRACE_TOOLS = Path(__file__).resolve().parents[2] / "tools" / "trace_game"
 if str(TRACE_TOOLS) not in sys.path:
@@ -74,23 +73,7 @@ class Profile:
         return hashlib.sha256(canonical(self.wire()).encode()).hexdigest()
 
 
-# The observation game profile (zal/observation-game/1 and /2), from Profile.wire and parse_profile below, which
-# checks every value against the model; the version-2 resource policy is resource_policy.ResourcePolicy.wire. The
-# format is not recursive, so its depth is the schema's own.
-_NAMES = S.array(S.STRING)
-PROFILE_SCHEMA = S.check_schema(S.obj(
-    {"schema": S.STRING, "model_revision": S.STRING, "observation": S.STRING, "bad_states": _NAMES,
-     "states": S.array(S.obj({"state": S.STRING, "owner": S.INTEGER, "observation": S.STRING, "events": _NAMES})),
-     "costs": S.array(S.obj({"event": S.STRING, "units": S.INTEGER})), "max_cost": S.nullable(S.INTEGER),
-     "service_states": _NAMES, "response_bound": S.nullable(S.INTEGER)},
-    {"resource_policy": S.obj({"schema": S.STRING, **{name: S.INTEGER for name in (
-        "max_states", "max_edges", "max_work", "max_response", "max_cost", "max_label_chars", "max_source_bytes",
-        "max_artifact_bytes", "component_steps")}, "solver_seconds": {"type": "number"},
-        "checker_seconds": {"type": "number"}})}))
-
-
 def parse_profile(value, model):
-    S.validate(value, PROFILE_SCHEMA, S.raising(Refusal, "observation profile: "))
     need(type(model) in {Model, behavior2.Machine} and not model.facts and not model.obligations,
          "observation games require context-free finite machines without unresolved obligations")
     if type(model) is behavior2.Machine:

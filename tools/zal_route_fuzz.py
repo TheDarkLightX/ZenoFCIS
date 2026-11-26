@@ -78,7 +78,7 @@ FORMATS = {
                                                             "table-policy", "terminal-loop-policy")),
     "idioms": ("loop_coverage", "IDIOMS_SCHEMA", ("coverage-idioms",)),
     "capture workspace": ("capture_workspace", "WORKSPACE_SCHEMA", ("terminal-capture-show",)),
-    "observation game profile": ("observation_game", "PROFILE_SCHEMA", ("observations-game",
+    "observation game profile": ("observations", "GAME_PROFILE_SCHEMA", ("observations-game",
                                                                          "observation-diagrams-game")),
     "relational profile": ("relational_observation", "PROFILE_SCHEMA", ("observations-relational",
                                                                         "relational-observation",

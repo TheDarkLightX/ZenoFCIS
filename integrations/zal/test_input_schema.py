@@ -163,7 +163,7 @@ class ValidatorTests(unittest.TestCase):
 # Each registered user-input format: (module, schema attribute).
 FORMATS = (("shared", "WORKSPACE_SCHEMAS"), ("ladder", "CONTEXT_SCHEMA"), ("behavior", "TRACE_SCHEMA"),
            ("loop_workspace", "POLICY_SCHEMA"), ("loop_coverage", "IDIOMS_SCHEMA"),
-           ("capture_workspace", "WORKSPACE_SCHEMA"), ("observation_game", "PROFILE_SCHEMA"),
+           ("capture_workspace", "WORKSPACE_SCHEMA"), ("observations", "GAME_PROFILE_SCHEMA"),
            ("relational_observation", "PROFILE_SCHEMA"), ("app_profile", "BINDING_SCHEMA"),
            ("app_profile", "EFFECT_BINDING_SCHEMA"), ("server", "POST_SCHEMAS"))
 
@@ -193,7 +193,7 @@ class CorpusTests(unittest.TestCase):
         context = production("ladder", "CONTEXT_SCHEMA")
         binding = production("app_profile", "BINDING_SCHEMA")
         effects = production("app_profile", "EFFECT_BINDING_SCHEMA")
-        game = production("observation_game", "PROFILE_SCHEMA")
+        game = production("observations", "GAME_PROFILE_SCHEMA")
         relational = production("relational_observation", "PROFILE_SCHEMA")
         files = [path for path in ROOT.rglob("*.json") if "node_modules" not in path.parts and ".git" not in path.parts]
         counts = dict(policy=0, context=0, binding=0, game=0, relational=0)
