@@ -383,25 +383,24 @@ def main():
         command.add_argument('--category-evidence-catalog', type=Path, help='trusted operator approval file, never loaded from request/packet')
         command.add_argument('--category-evidence-sha256', help='operator-approved raw catalog SHA256')
     args = parser.parse_args()
-    try:
-        category_host = None
-        if args.category_evidence_catalog is not None or args.category_evidence_sha256 is not None:
-            from category_profile.host import operator_context
-            category_host = operator_context(evidence_catalog=args.category_evidence_catalog,
-                                             evidence_sha256=args.category_evidence_sha256)
-        if args.action == "export":
-            with Path(args.request).open("rb") as stream:
-                raw = stream.read(MAX_REQUEST + 1)
-            core.need(len(raw) <= MAX_REQUEST, "browser request byte budget exceeded")
-            result = export(core.loads(raw.decode("utf-8")), args.output, category_host=category_host)
-        else:
-            result = replay(args.directory, args.request_sha256, category_host=category_host)
-        print(json.dumps(result, sort_keys=True))
-        return 0
-    except (ValueError, OSError) as error:
-        print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
-        return 2
+    category_host = None
+    if args.category_evidence_catalog is not None or args.category_evidence_sha256 is not None:
+        from category_profile.host import operator_context
+        category_host = operator_context(evidence_catalog=args.category_evidence_catalog,
+                                         evidence_sha256=args.category_evidence_sha256)
+    if args.action == "export":
+        with Path(args.request).open("rb") as stream:
+            raw = stream.read(MAX_REQUEST + 1)
+        core.need(len(raw) <= MAX_REQUEST, "browser request byte budget exceeded")
+        result = export(core.loads(raw.decode("utf-8")), args.output, category_host=category_host)
+    else:
+        result = replay(args.directory, args.request_sha256, category_host=category_host)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+        raise SystemExit(2)
