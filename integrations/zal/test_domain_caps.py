@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import StringIO
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,9 @@ from pathlib import Path
 from runpy import run_path
 from unittest.mock import patch
 
+import adt
 import behavior2
+import effects
 from behavior import Refusal
 from finite_resources import LEGACY_PARSER, parser_caps
 
@@ -99,6 +102,80 @@ class DomainCapsTests(unittest.TestCase):
                         "authority": "none",
                     })
 
+    def assert_effect_refusal(self, result, diagnostic):
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        packet = json.loads(result.stderr)
+        self.assertEqual(packet["status"], "refused")
+        self.assertEqual(packet["diagnostic"], diagnostic)
+        self.assertEqual(packet["source_diagnostic"]["reason"], diagnostic)
+        self.assertEqual(packet["authority"], "none")
+
+    def test_effect_signature_default_input_refusal_names_64_kib(self):
+        limit = LEGACY_PARSER.source_bytes
+        raw = (EXAMPLES / "shell_effects.zal").read_bytes()
+        exact = raw + b"#" + b" " * (limit - len(raw) - len(b"#\n")) + b"\n"
+        self.assertEqual(len(exact), limit)
+        source = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-input-"))) / "shell.zal"
+        source.write_bytes(exact)
+        control = self.run_cli("check", source)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        self.assertEqual(json.loads(control.stdout)["status"], "pass-with-scope")
+        source.write_bytes(exact + b" ")
+        self.assertEqual(source.stat().st_size, limit + 1)
+        for args in (("check", source), ("render", source, "--to", "english")):
+            with self.subTest(command=args[0]):
+                self.assert_effect_refusal(self.run_cli(*args), "Source must be ASCII text at most 64 KiB")
+
+    def effect_source_with_english_bytes(self, english_bytes):
+        """shell_effects.zal plus padding statements whose canonical English rendering has english_bytes bytes.
+
+        Each statement renders on its own line, so the measured growths add; fixed-width names keep each
+        growth independent of its position. The callers check the resulting size through the CLI.
+        """
+        base = (EXAMPLES / "shell_effects.zal").read_text(encoding="ascii")
+        start = len(effects.parse(base).render(True))
+
+        def growth(line):
+            return len(effects.parse(base + line + "\n").render(True)) - start
+
+        def record(index, fields):
+            members = ", ".join(f"f{field:02d}: list ..=1 of int 0..=1" for field in range(fields))
+            return f"type Pad{index:02d} = {{{members}}};"
+
+        def law(statement):
+            return f'law 65535 pad: "{statement}";'
+
+        full = growth(record(0, adt.MAX_MEMBERS))
+        law_overhead = growth(law("s")) - len("s")
+        count = (english_bytes - start - law_overhead) // full
+        rest = english_bytes - start - law_overhead - count * full
+        for fields in range(adt.MAX_MEMBERS + 1):
+            last = [record(count, fields)] if fields else []
+            statement = rest - sum(map(growth, last))
+            if statement > 0 and re.fullmatch(effects.STATEMENT_TEXT, "s" * statement):
+                break
+        else:
+            self.fail(f"no padding reaches {english_bytes} English bytes")
+        lines = [record(index, adt.MAX_MEMBERS) for index in range(count)] + last + [law("s" * statement)]
+        return base + "".join(line + "\n" for line in lines)
+
+    def test_effect_signature_default_canonical_refusal_names_64_kib(self):
+        limit = LEGACY_PARSER.source_bytes
+        source = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-canonical-"))) / "shell.zal"
+        source.write_text(self.effect_source_with_english_bytes(limit), encoding="ascii")
+        self.assertLessEqual(source.stat().st_size, limit)
+        control = self.run_cli("render", source, "--to", "english")
+        self.assertEqual(control.returncode, 0, control.stderr)
+        self.assertEqual(len(control.stdout.encode("ascii")), limit)
+        source.write_text(self.effect_source_with_english_bytes(limit + 1), encoding="ascii")
+        # The input fits the default; only the canonical English rendering is one byte over it.
+        self.assertLessEqual(source.stat().st_size, limit)
+        for args in (("check", source), ("render", source, "--to", "english")):
+            with self.subTest(command=args[0]):
+                self.assert_effect_refusal(self.run_cli(*args),
+                                           "Canonical symbolic or English source exceeds 64 KiB")
+
     def test_effect_app_input_errors_are_structured_on_both_entry_points(self):
         refund = HERE.parents[1] / "examples/zal-apps/refund"
         scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-input-")))
@@ -123,6 +200,37 @@ class DomainCapsTests(unittest.TestCase):
                     self.assertEqual(packet["status"], "refused")
                     self.assertIn(reason, packet["reason"])
                     self.assertEqual(packet["authority"], "none")
+
+    def test_effect_app_refuses_wrong_event_binding_shapes_on_both_entry_points(self):
+        refund = HERE.parents[1] / "examples/zal-apps/refund"
+        shipped = (refund / "binding.json").read_text(encoding="utf-8")
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-events-")))
+        no_events = json.loads(shipped)
+        del no_events["ui"]["events"]
+        text_event = json.loads(shipped)
+        text_event["ui"]["events"]["approve"] = "x"
+        no_approve = json.loads(shipped)
+        del no_approve["ui"]["events"]["approve"]
+        routes = ((HERE / "run.py", "effect-app"), (HERE / "app_effects.py",))
+        for label, binding, reason in (
+            ("no-events", no_events, "ui must have exactly the declared keys"),
+            ("text-event", text_event, "event approve must have exactly the declared keys"),
+            ("no-approve", no_approve, "ui.events must name every declared item exactly once"),
+        ):
+            path = scratch / f"{label}.json"
+            path.write_text(json.dumps(binding, indent=2) + "\n", encoding="utf-8")
+            for route in routes:
+                with self.subTest(entry=route[0].name, binding=label):
+                    result = subprocess.run(
+                        [sys.executable, "-B", *map(str, route), "--source", str(refund / "model.zal"),
+                         "--binding", str(path), "--plan"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(json.loads(result.stderr), {
+                        "status": "refused", "reason": "app-binding: " + reason, "authority": "none",
+                    })
 
     def test_repeated_domain_flags_use_the_positive_minimum(self):
         order = EXAMPLES / "order2.zal"
@@ -372,13 +480,17 @@ class DomainCapsTests(unittest.TestCase):
         control = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
         self.assertEqual(json.loads(control.stdout)["status"], "pass-with-scope")
-        source.write_bytes(exact + b" ")
-        result = subprocess.run(command, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertEqual(result.stderr, "")
-        packet = json.loads(result.stdout)
-        self.assertEqual(packet["status"], "refused")
-        self.assertIn(f"Source exceeds {limit} source bytes", packet["message"])
+        # The second input is one byte over the cap and not valid UTF-8: the cap decides before decoding.
+        for over in (exact + b" ", exact + b"\xff"):
+            with self.subTest(malformed=over.endswith(b"\xff")):
+                source.write_bytes(over)
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, "")
+                packet = json.loads(result.stdout)
+                self.assertEqual(packet["status"], "refused")
+                self.assertEqual(packet["code"], "choice-source")
+                self.assertIn(f"Source exceeds {limit} source bytes", packet["message"])
 
     def test_coverage_caps_raw_model_bytes_before_utf8_decode(self):
         import factory
@@ -457,6 +569,32 @@ class DomainCapsTests(unittest.TestCase):
                 self.assertEqual(packet["status"], "refused")
                 self.assertIn(reason, packet["reason"])
                 self.assertEqual(packet["authority"], "none")
+                self.assertFalse(out.exists())
+
+    def test_coverage_refuses_a_zal_model_with_other_lowering_as_a_model_refusal(self):
+        import factory
+
+        order = EXAMPLES / "order2.zal"
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-coverage-mismatch-")))
+        contract = scratch / "contract"
+        factory.write_new(factory.lower(behavior2.parse(order.read_text(encoding="ascii"))), contract)
+        # Extra context facts lower to observation fields the order contract does not declare.
+        five_facts = scratch / "five-facts.zal"
+        five_facts.write_text(order.read_text(encoding="ascii").replace(
+            "context authorized;", "context authorized, flag_a, flag_b, flag_c, flag_d;"), encoding="ascii")
+        for model, part in ((EXAMPLES / "withdrawal_game2.zal", "variants"), (five_facts, "fields")):
+            with self.subTest(model=model.name):
+                behavior2.parse(model.read_text(encoding="ascii"))
+                out = scratch / ("out-" + part)
+                with patch.dict(os.environ, {"ZENO_FCIS_BIN": sys.executable}):
+                    result = self.run_cli("coverage", contract, "--zal", model, "--out", out)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(json.loads(result.stderr), {
+                    "status": "refused",
+                    "reason": f"ZAL model and contract do not share the profile-2 lowering {part}",
+                    "authority": "none",
+                })
                 self.assertFalse(out.exists())
 
     def test_shift_endpoints_cap_raw_model_bytes_before_ascii_decode(self):
