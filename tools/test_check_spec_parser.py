@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from check_spec_parser import (
     accepted_kernel, accepted_native, binding_snapshot, dependency_closure,
-    main, mutated_source, native_configuration, native_spec_unchanged, sha, snapshot_tree,
+    main, mutated_source, native_configuration, native_spec_unchanged,
+    run_statement_self_tests, sha, snapshot_tree, statement_self_test_sources,
 )
 from check_verus import ConfigurationRefused, check_native_configuration
 
@@ -345,6 +346,153 @@ class MutationBinding(unittest.TestCase):
             with self.subTest(suffix=suffix), self.assertRaisesRegex(RuntimeError, "unsupported signature"):
                 mutated_source("fn accept" + suffix + " { true }\n",
                                {"function": "accept", "old": "true", "new": "false"})
+
+
+class ContractMutation(unittest.TestCase):
+    SOURCE = ("#[cfg_attr(verus_keep_ghost, verus_spec(r =>\n    ensures r == strong(1),\n))]\n"
+              "pub fn first() -> bool { strong(1) }\n"
+              "/// The second function.\n"
+              "#[cfg_attr(verus_keep_ghost, verus_spec(r =>\n    ensures r == strong(1),\n))]\n"
+              "pub(crate) fn second<'a>(values: &'a [usize]) -> bool { strong(1) }\n")
+
+    def test_contract_region_changes_only_that_functions_contract(self):
+        mutant = {"function": "second", "region": "contract", "old": "strong(1)", "new": "weak(1)"}
+        changed = mutated_source(self.SOURCE, mutant)
+        first, second = self.SOURCE.split("/// The second function.\n")
+        self.assertEqual(changed, first + "/// The second function.\n"
+                         + second.replace("ensures r == strong(1)", "ensures r == weak(1)"))
+        self.assertIn("bool { strong(1) }\n", changed.split("/// The second function.\n")[1])
+
+    def test_body_region_stays_the_default_and_excludes_the_contract(self):
+        changed = mutated_source(self.SOURCE, {"function": "first", "old": "{ strong(1) }", "new": "{ weak(1) }"})
+        self.assertEqual(changed, self.SOURCE.replace("pub fn first() -> bool { strong(1) }",
+                                                      "pub fn first() -> bool { weak(1) }"))
+
+    def test_function_without_its_own_contract_is_refused(self):
+        # The last contract before `second` is a loop invariant inside `first`.
+        source = ("pub fn first() {\n"
+                  "    #[cfg_attr(verus_keep_ghost, verus_spec(invariant strong(1)))]\n"
+                  "    while go() {}\n}\n"
+                  "pub fn second() -> bool { strong(1) }\n")
+        for name in ("first", "second"):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "no verus_spec contract"):
+                mutated_source(source, {"function": name, "region": "contract",
+                                        "old": "strong(1)", "new": "weak(1)"})
+
+    def test_unknown_region_and_ambiguous_contract_anchor_are_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "unknown mutation region"):
+            mutated_source(self.SOURCE, {"function": "first", "region": "signature",
+                                         "old": "strong(1)", "new": "weak(1)"})
+        source = self.SOURCE.replace("ensures r == strong(1),", "ensures r == strong(1) && strong(1),")
+        with self.assertRaisesRegex(RuntimeError, "not unique"):
+            mutated_source(source, {"function": "second", "region": "contract",
+                                    "old": "strong(1)", "new": "weak(1)"})
+
+
+class StatementSelfTests(unittest.TestCase):
+    """A control must verify once the statement clause it guards is removed."""
+
+    SUBJECT = ("#[cfg_attr(verus_keep_ghost, verus_spec(r =>\n    ensures r == true && strong,\n))]\n"
+               "pub fn accept() -> bool {\n    true\n}\n")
+
+    def kernel(self):
+        return {
+            "name": "toy", "files": ["src/subject.rs"], "expected_verified": 3,
+            "target_functions": ["runtime::accept"],
+            "mutations": [{"name": "flip", "function": "accept", "subject": "src/subject.rs",
+                           "old": "    true\n", "new": "    false\n",
+                           "target_functions": ["runtime::accept"]}],
+            "statement_self_tests": [{
+                "name": "drop-strong", "control": "flip",
+                "weakening": {"function": "accept", "region": "contract", "subject": "src/subject.rs",
+                              "old": " && strong", "new": ""},
+            }],
+        }
+
+    def report(self, verified=3, errors=0):
+        return {
+            "verus": {"version": "pin", "commit": "revision", "toolchain": "rust"},
+            "func-details": {"runtime::accept": {}},
+            "verification-results": {
+                "success": errors == 0, "errors": errors, "verified": verified,
+                "encountered-error": errors > 0, "encountered-vir-error": False,
+                "is-verifying-entire-crate": True,
+            },
+        }
+
+    def run_with(self, returncode, stdout, stderr="", kernel=None):
+        pin = {"version": "pin", "commit": "revision", "rust_toolchain": "rust"}
+        seen = []
+
+        def fake_execute(command, cwd, environment, log):
+            seen.append((Path(cwd) / "src/subject.rs").read_text())
+            return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "src").mkdir()
+            (root / "src/subject.rs").write_text(self.SUBJECT)
+            with patch("check_spec_parser.execute", side_effect=fake_execute) as execute:
+                try:
+                    return run_statement_self_tests(kernel or self.kernel(), ["verus"], {}, pin,
+                                                    root / "out", root), seen
+                finally:
+                    self.executed = execute.call_count
+
+    def test_weakening_then_control_is_what_the_verifier_runs(self):
+        entries, seen = self.run_with(0, json.dumps(self.report()))
+        self.assertEqual(seen, [self.SUBJECT.replace(" && strong", "").replace("    true\n", "    false\n")])
+        self.assertEqual([(entry["name"], entry["control"], entry["status"]) for entry in entries],
+                         [("drop-strong", "flip", "control-verified")])
+
+    def test_only_a_complete_verified_run_counts(self):
+        rlimit = "error: Resource limit (rlimit) exceeded\n  --> src/subject.rs:5:5\n"
+        semantic = "error: postcondition not satisfied\n  --> src/subject.rs:2:5\n"
+        for returncode, stdout, stderr, status in [
+                (1, json.dumps(self.report(2, 1)), rlimit, "non-semantic"),
+                (1, json.dumps(self.report(2, 1)), semantic, "control-refused"),
+                (0, json.dumps(self.report(verified=2)), "", "incomplete"),
+                (0, "not json", "", "incomplete")]:
+            with self.subTest(status=status), self.assertRaisesRegex(RuntimeError, status):
+                self.run_with(returncode, stdout, stderr)
+
+    def test_unregistered_control_unbound_subject_and_no_op_weakening_are_refused(self):
+        unknown = self.kernel()
+        unknown["statement_self_tests"][0]["control"] = "missing"
+        unbound = self.kernel()
+        unbound["statement_self_tests"][0]["weakening"]["subject"] = "src/other.rs"
+        no_op = self.kernel()
+        no_op["statement_self_tests"][0]["weakening"]["new"] = " && strong"
+        duplicate = self.kernel()
+        duplicate["statement_self_tests"].append(duplicate["statement_self_tests"][0])
+        for kernel, message in [(unknown, "no registered control"), (unbound, "not a bound kernel file"),
+                                (no_op, "does not change"), (duplicate, "duplicate")]:
+            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
+                self.run_with(0, json.dumps(self.report()), kernel=kernel)
+            self.assertEqual(self.executed, 0)
+
+    def test_registered_helper_frontier_weakenings_apply_through_the_gate_producer(self):
+        import check_spec_parser as gate
+        profile = json.loads(gate.PROFILE.read_text())
+        kernel = next(k for k in profile["kernels"] if k["name"] == "helper-frontier")
+        checks = {check["name"]: check for check in kernel["statement_self_tests"]}
+        self.assertEqual({name: check["control"] for name, check in checks.items()}, {
+            "S7-cyclic-error-names-node": "cyclic-error-names-visit-count",
+            "S12-uncertified-visit-bound": "full-budget-reports-max-visits",
+            "R2-nonhelper-range-unchecked": "nonhelper-range-checked",
+        })
+        controls = {mutant["name"]: mutant for mutant in kernel["mutations"]}
+        for name, check in checks.items():
+            with self.subTest(name=name):
+                weakening, control = check["weakening"], controls[check["control"]]
+                original = (gate.ROOT / weakening["subject"]).read_text()
+                # The producer's region holds the only occurrence in the file.
+                self.assertEqual(original.count(weakening["old"]), 1)
+                sources = statement_self_test_sources(kernel, check)
+                expected = {weakening["subject"]: original.replace(weakening["old"], weakening["new"])}
+                expected[control["subject"]] = mutated_source(
+                    expected.get(control["subject"], (gate.ROOT / control["subject"]).read_text()), control)
+                self.assertEqual(sources, expected)
 
 
 if __name__ == "__main__":

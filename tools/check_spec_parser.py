@@ -21,7 +21,7 @@ import time
 import tomllib
 
 from check_verus import (
-    check_native_configuration, prepare_tools, proof_succeeded, semantic_refusal,
+    NON_SEMANTIC, check_native_configuration, prepare_tools, proof_succeeded, semantic_refusal,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -280,11 +280,42 @@ def native_spec_unchanged(record, environment):
             and record["artifact_sha256"] == snapshot_tree(Path(record["target_directory"])))
 
 
+CONTRACT_ATTRIBUTE = re.compile(r"#\[\s*cfg_attr\(\s*verus_keep_ghost\s*,\s*verus_spec\(")
+# What may stand between a function's contract attribute and its `fn` keyword.
+CONTRACT_TO_FUNCTION = re.compile(
+    r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?"
+    r"(?:(?:const|async|unsafe|open|closed|spec|proof|exec)\s+)*")
+
+
+def contract_span(original, function_start):
+    """The `verus_spec` attribute attached to the function starting here.
+
+    The attribute is the last one before the function, delimited by balanced
+    parentheses, and followed only by attributes and qualifiers. A function
+    without its own contract is refused, never given an earlier item's.
+    """
+    attributes = list(CONTRACT_ATTRIBUTE.finditer(original, 0, function_start))
+    require(attributes, "mutation function has no verus_spec contract")
+    start = attributes[-1].start()
+    depth, at = 0, original.index("(", start)
+    while at < function_start:
+        depth += {"(": 1, ")": -1}.get(original[at], 0)
+        if depth == 0:
+            break
+        at += 1
+    require(depth == 0 and original[at + 1:at + 2] == "]"
+            and CONTRACT_TO_FUNCTION.fullmatch(original, at + 2, function_start) is not None,
+            "mutation function has no verus_spec contract")
+    return start, at + 2
+
+
 def mutated_source(original, mutant):
     """Mutate one ordinary or single-lifetime function in reviewed source.
 
     This is a narrow mutation producer, not a Rust parser. Type, const,
-    multiple-lifetime and bounded generic parameters are unsupported.
+    multiple-lifetime and bounded generic parameters are unsupported. The
+    default region is the function from `fn` to the next function; region
+    `contract` is the function's own `verus_spec` attribute instead.
     """
     matches = list(re.finditer(r"\bfn\s+" + re.escape(mutant["function"]) + r"\b", original))
     require(len(matches) == 1, "mutation function must occur exactly once")
@@ -294,17 +325,103 @@ def mutated_source(original, mutant):
     )
     require(signature is not None, "mutation function has an unsupported signature")
     signature_end = matches[0].end() + signature.end()
-    start = matches[0].start()
-    # The mutation must stay after this signature and before the next function.
-    following = re.search(
-        r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?"
-        r"(?:(?:const|async|unsafe|open|closed|spec|proof|exec)\s+)*fn\s+",
-        original[signature_end:],
-    )
-    end = signature_end + following.start() if following else len(original)
+    region = mutant.get("region", "body")
+    if region == "contract":
+        start, end = contract_span(original, matches[0].start())
+    else:
+        require(region == "body", f"unknown mutation region: {region}")
+        start = matches[0].start()
+        # The mutation must stay after this signature and before the next function.
+        following = re.search(
+            r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?"
+            r"(?:(?:const|async|unsafe|open|closed|spec|proof|exec)\s+)*fn\s+",
+            original[signature_end:],
+        )
+        end = signature_end + following.start() if following else len(original)
     body = original[start:end]
     require(body.count(mutant["old"]) == 1, "mutation anchor is not unique in its function")
     return original[:start] + body.replace(mutant["old"], mutant["new"]) + original[end:]
+
+
+def specimen_run(kernel, sources, command, environment, log, root=ROOT):
+    """Run the kernel's verifier command on a copy of its files with `sources` substituted."""
+    with tempfile.TemporaryDirectory(prefix="spec-parser-control-") as temporary:
+        specimen = Path(temporary)
+        for path in kernel["files"]:
+            dest = specimen / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if Path(path).as_posix() in sources:
+                dest.write_text(sources[Path(path).as_posix()])
+            else:
+                shutil.copyfile(root / path, dest)
+        outcome = execute(command, specimen, environment, log)
+        try:
+            parsed = json.loads(outcome.stdout)
+        except (TypeError, ValueError):
+            parsed = None
+        return outcome, parsed, specimen
+
+
+def statement_self_test_sources(kernel, check, root=ROOT):
+    """Apply one recorded statement weakening, then its named control, both through mutated_source."""
+    controls = {mutant["name"]: mutant for mutant in kernel["mutations"]}
+    require(check.get("control") in controls,
+            f'{kernel["name"]}/{check.get("name")}: self-test names no registered control')
+    weakening = check["weakening"]
+    require(weakening["old"] != weakening["new"],
+            f'{kernel["name"]}/{check["name"]}: weakening does not change the source')
+    sources = {}
+    for change in (weakening, controls[check["control"]]):
+        subject = Path(change["subject"]).as_posix()
+        require(subject in {Path(path).as_posix() for path in kernel["files"]},
+                f'{kernel["name"]}/{check["name"]}: {subject} is not a bound kernel file')
+        original = sources[subject] if subject in sources else (root / subject).read_text()
+        sources[subject] = mutated_source(original, change)
+    return sources
+
+
+def self_test_status(outcome, parsed, pin, kernel):
+    """Classify a control run under a weakening. Only a complete verified run passes."""
+    if (isinstance(parsed, dict) and isinstance(parsed.get("func-details"), dict)
+            and accepted_kernel(outcome, parsed, pin, kernel)):
+        return "control-verified"
+    if NON_SEMANTIC.search(outcome.stderr or ""):
+        return "non-semantic"
+    results = parsed.get("verification-results") if isinstance(parsed, dict) else None
+    if (outcome.returncode == 1 and isinstance(results, dict)
+            and type(results.get("errors")) is int and results["errors"] > 0):
+        return "control-refused"
+    return "incomplete"
+
+
+def run_statement_self_tests(kernel, command, environment, pin, prefix, root=ROOT):
+    """Require each registered control to verify once the clause it guards is removed.
+
+    A control refused on the shipped statement shows the clause rules it out; this
+    shows the refusal comes from that clause. A semantic refusal, an rlimit, a
+    timeout or a partial run under the weakening fails the gate.
+    """
+    checks = kernel.get("statement_self_tests", [])
+    require(type(checks) is list, f'{kernel["name"]}: statement_self_tests must be a list')
+    names = [check.get("name") for check in checks]
+    require(len(set(names)) == len(names) and all(type(name) is str and name for name in names),
+            f'{kernel["name"]}: duplicate or unnamed statement self-test')
+    prepared = [(check, statement_self_test_sources(kernel, check, root)) for check in checks]
+    entries = []
+    for check, sources in prepared:
+        outcome, parsed, _ = specimen_run(kernel, sources, command, environment,
+                                          prefix / ("self-test-" + check["name"] + ".json"), root)
+        status = self_test_status(outcome, parsed, pin, kernel)
+        require(status == "control-verified",
+                f'{kernel["name"]}/self-test {check["name"]}: control {check["control"]} gave '
+                f'{status} under the recorded weakening, not a verified run')
+        entries.append({
+            "name": check["name"], "control": check["control"], "status": status,
+            "specimen_sources_sha256": {path: hashlib.sha256(text.encode()).hexdigest()
+                                        for path, text in sorted(sources.items())},
+            "verification_results": parsed["verification-results"],
+        })
+    return entries
 
 
 def main():
@@ -378,29 +495,22 @@ def main():
             subject = Path(mutant["subject"])
             original = (ROOT / subject).read_text()
             changed = mutated_source(original, mutant)
-            with tempfile.TemporaryDirectory(prefix="spec-parser-control-") as temporary:
-                specimen = Path(temporary)
-                for path in kernel["files"]:
-                    dest = specimen / path
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    if Path(path) == subject:
-                        dest.write_text(changed)
-                    else:
-                        shutil.copyfile(ROOT / path, dest)
-                outcome = execute(command, specimen, env, prefix / (mutant["name"] + ".json"))
-                parsed = json.loads(outcome.stdout)
-                require(semantic_refusal(outcome, parsed, pin, subject, specimen,
-                                         target_functions=mutant["target_functions"]),
-                        f'{name}/{mutant["name"]}: not an intended semantic proof failure')
-                controls.append({"name": mutant["name"], "status": "semantic-refusal",
-                                 "mutated_source_sha256": hashlib.sha256(changed.encode()).hexdigest(),
-                                 "verification_results": parsed["verification-results"]})
+            outcome, parsed, specimen = specimen_run(kernel, {subject.as_posix(): changed}, command, env,
+                                                     prefix / (mutant["name"] + ".json"))
+            require(semantic_refusal(outcome, parsed, pin, subject, specimen,
+                                     target_functions=mutant["target_functions"]),
+                    f'{name}/{mutant["name"]}: not an intended semantic proof failure')
+            controls.append({"name": mutant["name"], "status": "semantic-refusal",
+                             "mutated_source_sha256": hashlib.sha256(changed.encode()).hexdigest(),
+                             "verification_results": parsed["verification-results"]})
+        self_tests = run_statement_self_tests(kernel, command, env, pin, prefix)
         results.append({"kernel": name, "verification_results": report["verification-results"],
                         "verus": report["verus"], "native_tests": kernel["expected_native_tests"],
                         "native_rust_toolchain": pin["rust_toolchain"] if arguments else rust,
-                        "negative_controls": controls})
+                        "negative_controls": controls, "statement_self_tests": self_tests})
         print(f'{name}: {kernel["expected_verified"]} verified; '
-              f'{kernel["expected_native_tests"]} native tests; {len(controls)} semantic controls', flush=True)
+              f'{kernel["expected_native_tests"]} native tests; {len(controls)} semantic controls; '
+              f'{len(self_tests)} statement self-tests', flush=True)
     require(bound == binding_snapshot(profile, ROOT),
             "bound source changed during this run")
     require(PIN.read_bytes() == pin_bytes and PROFILE.read_bytes() == profile_bytes

@@ -1163,6 +1163,43 @@
             "spec_helper_frontier::helper_frontier::helper_frontier"
           ]
         }
+      ],
+      "statement_self_tests": [
+        {
+          "name": "S7-cyclic-error-names-node",
+          "reason": "Drops the Err clause that a cyclic-scaffolding refusal names the requested node.",
+          "weakening": {
+            "function": "helper_frontier",
+            "region": "contract",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+            "old": "            Err(error) => !model::frontier_fits(nodes@, children@, names@, node as int)\n                && (error.kind == ErrorKind::CyclicScaffolding ==> error.node == node),\n",
+            "new": "            Err(error) => !model::frontier_fits(nodes@, children@, names@, node as int),\n"
+          },
+          "control": "cyclic-error-names-visit-count"
+        },
+        {
+          "name": "S12-uncertified-visit-bound",
+          "reason": "Drops the uncertified Flattened clause visits <= nodes.len().",
+          "weakening": {
+            "function": "helper_frontier",
+            "region": "contract",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+            "old": "            Ok(Frontier::Flattened { visits }) => visits <= nodes.len()\n                && model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),\n",
+            "new": "            Ok(Frontier::Flattened { visits }) =>\n                model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),\n"
+          },
+          "control": "full-budget-reports-max-visits"
+        },
+        {
+          "name": "R2-nonhelper-range-unchecked",
+          "reason": "Weakens the Err clause: walk_fits also requires a valid child range for each visited non-helper.",
+          "weakening": {
+            "function": "walk_fits",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier_model.rs",
+            "old": "        } else {\n            walk_fits(nodes, edges, names, rest, (budget - 1) as nat)\n        }\n",
+            "new": "        } else {\n            child_range(nodes, edges, child)\n                && walk_fits(nodes, edges, names, rest, (budget - 1) as nat)\n        }\n"
+          },
+          "control": "nonhelper-range-checked"
+        }
       ]
     }
   ],
