@@ -30,7 +30,8 @@ class Inputs(dict):
     def __init__(self, scratch, native):
         self.scratch = scratch
         self.update(python=sys.executable, native=native, out=scratch / 'out',
-                    session_out=scratch / 'session-out', revision='0' * 64,
+                    session_out=scratch / 'session-out', revision='0' * 64, repo=ROOT,
+                    deep_sha=hashlib.sha256(NESTED).hexdigest(),
                     deep=self.file('deep.json', NESTED), object=self.file('object.json', b'{"value":' + NESTED + b'}'),
                     empty=self.file('empty.json', b'{}'), refund=ROOT / 'examples/zal-apps/refund/model.zal',
                     ladder=ZAL / 'examples/ladders/dex_k.json', family='examples/shift-families/identity.json',
@@ -39,6 +40,7 @@ class Inputs(dict):
         # Stateful tools take a lock beside an existing workspace. Keep the
         # lock in the fixture so the snapshot checks publication and mutations.
         self.file('deep.json.lock', b'')
+        self.file('out.lock', b'')
 
     def file(self, name, data):
         file = self.scratch / name
@@ -64,19 +66,27 @@ class Inputs(dict):
 
     def __missing__(self, key):
         match key:
-            case 'contract' | 'policy_contract' | 'map_contract':
+            case 'contract' | 'policy_contract' | 'map_contract' | 'instance_contract':
                 self[key] = self.lower_contract(key)
                 if key != 'contract':
-                    file = 'v2/policy.json' if key == 'policy_contract' else 'zal-source-map.json'
+                    file = {'policy_contract': 'v2/policy.json', 'map_contract': 'zal-source-map.json',
+                            'instance_contract': 'core-instance.json'}[key]
                     self.file(f'{key}/{file}', NESTED)
             case 'source_sidecar':
                 self[key] = self.file('sidecar.zal', (ZAL / 'examples/order2.zal').read_bytes())
                 self.file('sidecar.zal.source-map.json', NESTED)
-            case 'deep_corpus' | 'setup_settings' | 'setup_workspace' | 'observation_bundle':
+            case 'deep_corpus' | 'setup_settings' | 'setup_workspace' | 'observation_bundle' | 'lens_packet' | 'ontology_packet':
                 filename = {'deep_corpus': 'deep.json', 'setup_settings': '.mcp.json',
-                            'setup_workspace': '.zeno-fcis/zal/workspace.json', 'observation_bundle': 'binding.json'}[key]
+                            'setup_workspace': '.zeno-fcis/zal/workspace.json', 'observation_bundle': 'binding.json',
+                            'lens_packet': 'request.json', 'ontology_packet': 'ontology.json'}[key]
                 self.file(f'{key}/{filename}', NESTED)
                 self[key] = self.scratch / key
+            case 'program_source':
+                from test_program_synthesis import SOURCE
+
+                self[key] = self.file('program.zal', SOURCE)
+            case 'category_call':
+                self[key] = self.file('category-call.json', b'{"tool":"toolkit","arguments":{}}')
             case 'word_bad_binding':
                 self[key] = self.scratch / key
                 self.file(f'{key}/binding.json', NESTED)
@@ -122,8 +132,9 @@ def refusal_output(name, stdout, stderr):
     if not isinstance(packet, dict):
         return False
     if name == 'mcp-workspace':
-        error = packet.get('error', {})
-        return packet.get('id') == 1 and 'nested too deeply' in error.get('message', '')
+        error = packet.get('result', {})
+        return (packet.get('id') == 1 and error.get('isError') is True
+                and any('nested too deeply' in item.get('text', '') for item in error.get('content', [])))
     if name == 'refine-policy' and isinstance(packet.get('contract_check'), dict):
         return True  # The pinned native refusal is nested in the refinement envelope.
     return str(packet.get('status', '')).lower() in {

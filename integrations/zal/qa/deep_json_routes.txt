@@ -2,13 +2,14 @@
 # {deep} is the 30,000-level JSON array. {object} adds an object wrapper
 # for run.py's ladder-JSON recognizer, which only runs for an opening brace.
 # Exit 65: coverage input format and word-kernel malformed JSON. Other rows
-# use the command's refusal exit 2, or exit 0 for a JSON-RPC error response.
+# use the command's refusal exit 2, exit 1 for capture and program synthesis,
+# or exit 0 for an MCP tool error carried over JSON-RPC.
 effect-app-plan 2 run.py effect-app --source {refund} --binding {deep} --plan
 effect-app-export 2 run.py effect-app --source {refund} --binding {deep} --out {out}
 app-effects-plan 2 app_effects.py --source {refund} --binding {deep} --plan
 app-effects-export 2 app_effects.py --source {refund} --binding {deep} --out {out}
 app-profile 2 app_profile.py --source examples/order2.zal --binding {deep} --out {out}
-program-synthesis 2 program_synthesis.py --source examples/order2.zal --binding {deep} --event cancel --out {out}
+program-synthesis 1 program_synthesis.py --source {program_source} --binding {deep} --event begin --out {out}
 coverage-idioms 65 run.py coverage {contract} --zal examples/order2.zal --idioms {deep} --out {out}
 coverage-proposals 65 run.py coverage {contract} --zal examples/order2.zal --proposals {deep} --out {out}
 coverage-policy 65 run.py coverage {policy_contract} --zal examples/order2.zal --out {out}
@@ -114,15 +115,17 @@ server-workspace 2 server.py --workspace {deep}
 terminal-loop-spec 2 terminal.py loop init --specification {deep} --workspace {out} --cli {python}
 terminal-loop-learn 2 terminal.py loop init --learn {deep} --workspace {out} --cli {python}
 terminal-loop-policy 2 terminal.py loop init --contract {policy_contract} --workspace {out} --cli {native}
+terminal-loop-instance 2 terminal.py loop init --contract {instance_contract} --workspace {out} --cli {native}
+terminal-loop-import-negatives 2 terminal.py loop init --contract {contract} --import-negatives {deep} --workspace {out} --cli {native}
 terminal-loop-show 2 terminal.py loop show --workspace {deep} --cli {python}
 terminal-loop-next 2 terminal.py loop next --workspace {deep} --cli {python}
 terminal-loop-answer 2 terminal.py loop answer q1 1 --workspace {deep} --cli {python}
-terminal-loop-say 2 terminal.py loop say statement --workspace {deep} --cli {python}
+terminal-loop-say 2 terminal.py loop say 'rule example: where value == 0 -> reject at_zero;' --workspace {deep} --cli {python}
 terminal-loop-stop 2 terminal.py loop stop --workspace {deep} --cli {python}
 terminal-loop-negatives 2 terminal.py loop negatives --workspace {deep} --cli {python}
 terminal-loop-reopen 2 terminal.py loop reopen --workspace {deep} --event symmetry-accepted --cli {python}
-terminal-capture-spec 2 terminal.py capture init --workspace {out} --spec {deep} --reference {empty} --session {session_out} --cli {native}
-terminal-capture-show 2 terminal.py capture show --workspace {deep} --cli {python}
+terminal-capture-spec 1 terminal.py capture init --workspace {out} --spec {deep} --reference {empty} --session {session_out} --cli {native}
+terminal-capture-show 1 terminal.py capture show --workspace {deep} --cli {python}
 setup-settings 2 setup.py --project {setup_settings} --harness claude
 setup-workspace 2 setup.py --project {setup_workspace} --harness codex
 observations-game 2 observations.py game examples/order2.zal {deep} --out {out}
@@ -132,19 +135,24 @@ relational-observation 2 relational_observation.py examples/order2.zal {deep} --
 observation-diagrams-game 2 observation_diagrams.py examples/order2.zal --profile {deep} --out {out}
 observation-diagrams-relational 2 observation_diagrams.py examples/order2.zal --profile {deep} --mode relational --out {out}
 checked-macros-entry 2 checked_macros.py --entry {deep} --receipt {empty} --receipt-sha256 {revision} --arguments []
+checked-macros-receipt 2 checked_macros.py --entry {empty} --receipt {deep} --receipt-sha256 {deep_sha} --arguments []
 notation-classify 2 -m zal_notation ontology-classify --ontology {deep} --output {out}
 notation-handoff-ontology 2 -m zal_notation arithmetic-handoff --ontology {deep} --bindings {empty} --output {out}
 notation-handoff-bindings 2 -m zal_notation arithmetic-handoff --ontology {empty} --bindings {deep} --output {out}
 notation-browse 2 -m zal_notation ontology-browse --ontology {deep} --output {out}
 notation-discuss 2 -m zal_notation discuss --request {deep} --output {out}
+notation-replay 2 -m zal_notation ontology-replay --directory {ontology_packet} --output {out}
 library-lens-export 2 -m zal_notation.library_lens_browser export {deep} {out}
+library-lens-replay 2 -m zal_notation.library_lens_browser replay {lens_packet} --request-sha256 {deep_sha}
 ontology-readings-vocabulary 2 -m zal_notation.ontology_readings --source {empty} --vocabulary {deep} --from-precise --json
 relational-lower-context 2 -m relational_profile lower --context {deep} --text true --domain-size 1
 relational-run-ladder-context 2 -m relational_profile run-ladder {out} --context {deep} --text true --domain-size 1
-relational-vendor-adapter-context 2 relational_profile/vendor/ladder_adapter.py --context {deep} --text true --domain-size 1 --out {out}
+relational-vendor-adapter-context 2 relational_profile/vendor/ladder_adapter.py --native-root {repo} --context {deep} --text true --domain-size 1 --out {out}
 relational-provider-query 2 relational_profile/vendor/run.py {deep}
 relational-run-request 2 -m relational_profile run {relational_runtime} {deep}
 category-host-request 2 -m category_profile call {deep}
+category-host-runtime-config 2 -m category_profile call {category_call} --runtime-config {deep}
+category-host-evidence-catalog 2 -m category_profile call {category_call} --evidence-catalog {deep} --evidence-sha256 {deep_sha}
 language-verdict-issue 2 language_verdict/__main__.py admission --issue {deep} --language {empty}
 language-verdict-language 2 language_verdict/__main__.py admission --issue {issue} --language {deep}
 language-verdict-candidate 2 language_verdict/__main__.py admission --issue {issue} --language {language} --candidate {deep}
