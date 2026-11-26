@@ -82,7 +82,7 @@ shift-value-card 2 run.py shift-value {deep} --budget-work 1 --out {out}
 shift-value-candidates 2 run.py shift-value --candidates {deep} --budget-work 1 --out {out}
 simulate-map 2 run.py simulate-check examples/simulation/transfer.zal examples/simulation/debit-credit.zal --map {deep} --budget-work 1 --out {out}
 simulate-candidates 2 run.py simulate-check examples/simulation/transfer.zal examples/simulation/debit-credit.zal --candidates {deep} --budget-work 1 --out {out}
-shift-family-instantiate 2 shift_family.py instantiate {deep} --param x=1 --out {out}
+shift-family-instantiate 2 shift_family.py instantiate {deep} --param X=1 --out {out}
 shift-family-card 2 shift_family.py check {deep} --development {dev} --held-out {held} --budget-work 1 --machine-row-allowance 1 --out {out}
 shift-family-candidates 2 shift_family.py check --candidates {deep} --development {dev} --held-out {held} --budget-work 1 --machine-row-allowance 1 --out {out}
 shift-family-development 2 shift_family.py check {family} --development {deep} --held-out {held} --budget-work 1 --machine-row-allowance 1 --out {out}
@@ -94,7 +94,7 @@ shift-joint-search-plan 2 shift_joint.py search {deep} --plan
 shift-joint-search-export 2 shift_joint.py search {deep} --out {out}
 shift-reason-check 2 shift_reason_check.py --record {deep} --budget-work 1
 shift-reason-add 2 shift_reason_store.py add --record {deep} --store {out} --budget-work 1
-shift-reason-view 2 shift_reason_store.py view --store {deep} --budget-work 1
+shift-reason-view 2 shift_reason_store.py view --store {deep_jsonl} --budget-work 1
 shift-reason-retrieve 2 shift_reason_store.py retrieve --card {deep} --store {out} --budget-work 1
 ladder-render 2 ladder.py render {deep}
 ladder-lower 2 ladder.py lower {deep}
@@ -134,7 +134,7 @@ observations-game 2 observations.py game examples/order2.zal {deep} --out {out}
 observations-relational 2 observations.py relational examples/order2.zal {deep} --out {out}
 observations-verify-binding 2 observations.py verify examples/order2.zal {empty} --out {observation_bundle}
 relational-observation 2 relational_observation.py examples/order2.zal {deep} --out {out}
-observation-diagrams-game 2 observation_diagrams.py examples/order2.zal --profile {deep} --out {out}
+observation-diagrams-game 2 observation_diagrams.py examples/observations/delivery.zal --profile {deep} --out {out}
 observation-diagrams-relational 2 observation_diagrams.py examples/order2.zal --profile {deep} --mode relational --out {out}
 checked-macros-entry 2 checked_macros.py --entry {deep} --receipt {empty} --receipt-sha256 {revision} --arguments []
 checked-macros-receipt 2 checked_macros.py --entry {empty} --receipt {deep} --receipt-sha256 {deep_sha} --arguments []

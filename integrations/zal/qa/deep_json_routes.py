@@ -34,6 +34,7 @@ class Inputs(dict):
                     session_out=scratch / 'session-out', revision='0' * 64, repo=ROOT,
                     deep_sha=hashlib.sha256(NESTED).hexdigest(),
                     deep=self.file('deep.json', NESTED), object=self.file('object.json', b'{"value":' + NESTED + b'}'),
+                    deep_jsonl=self.file('deep.jsonl', NESTED + b'\n'),
                     empty=self.file('empty.json', b'{}'), refund=ROOT / 'examples/zal-apps/refund/model.zal',
                     ladder=ZAL / 'examples/ladders/dex_k.json', family='examples/shift-families/identity.json',
                     dev='examples/shift-families/development.json', held='examples/shift-families/held-out.json',
