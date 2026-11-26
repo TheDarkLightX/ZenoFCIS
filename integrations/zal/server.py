@@ -388,7 +388,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     try:
         serve(options.source.read_text(), Path.cwd(), options.port, options.workspace)
-    except Refusal as error:
+    except (Refusal, ValueError, OSError) as error:
         # A refused shared store stops the launcher before it listens, as run.py ui reports it.
         import sys
         print(json.dumps({"status": "refused", "diagnostic": str(error), "authority": "none"}), file=sys.stderr)
