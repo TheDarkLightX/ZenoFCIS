@@ -232,8 +232,11 @@ def refusal_output(name, stdout, stderr, fixture='deep-30000'):
                 and any(wording in item.get('text', '') for item in error.get('content', [])))
     if name == 'refine-policy' and isinstance(packet.get('contract_check'), dict):
         return True  # The pinned native refusal is nested in the refinement envelope.
+    from language_revise import REFUSALS as LANGUAGE_REFUSALS  # language_revise's documented refusal statuses.
+
     return str(packet.get('status', '')).lower() in {
-        'refused', 'unknown', 'invalid', 'malformed', 'no-verdict', 'error', 'incomplete', 'unsupported', 'policy-refused',
+        'refused', 'unknown', 'invalid', 'malformed', 'no-verdict', 'error', 'incomplete', 'unsupported',
+        *LANGUAGE_REFUSALS,
     }
 
 

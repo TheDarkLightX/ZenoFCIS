@@ -300,7 +300,8 @@ class Runner:
     def __init__(self, baseline, native, scratch):
         self.baseline, self.native, self.scratch = baseline, native, scratch
         old, new = identities(baseline), identities(ROOT)
-        self.substitutions = list(zip(old, new))
+        # Checker identities, then the two trees' own paths, which outputs that name a source file carry.
+        self.substitutions = [*zip(old, new), (str(baseline.resolve()), str(ROOT)), (str(baseline), str(ROOT))]
         self.registered = {row[0]: (int(row[1]), row[2:]) for row in routes.registered_routes()}
 
     def run(self, name, payload, fixture="fuzz"):
@@ -318,7 +319,7 @@ class Runner:
             compare = not any(slot in argument for slot in SESSION_INPUTS for argument in arguments)
             candidate = execute(ROOT, name, arguments, inputs, request, directory)
             failures, accepted = judge(name, expected, candidate)
-            if not (failures or accepted) or not compare:
+            if not (failures or accepted) or (accepted and not compare):
                 kind = "known" if failures and name in KNOWN else ("new" if failures else "ok")
                 return kind, failures, candidate[0]
             baseline = execute(self.baseline, name, arguments, inputs, request, directory)
