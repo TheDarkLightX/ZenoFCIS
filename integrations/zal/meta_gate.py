@@ -51,6 +51,7 @@ import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
+import json_numbers
 from meta_gate_registry import (HARD_RECORD, CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _FROZEN_UNSCORED_VERIFIERS,
                                 _score_producer, _unscored_verifier)
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
@@ -457,7 +458,12 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     if zero_gap_bound and move['evidence'] != 'exact':
         raise MetaMoveRefused('label-refused', checker, question)
     if entry['zero_budget_only']:
-        budgets = json.loads(canonical_scope).get('world_budgets') if canonical_scope else None
+        decoded_scope = json.loads(
+            canonical_scope,
+            **json_numbers.integer_only(json_numbers.raising(ValueError),
+                                        (-MAX_SCOPE_INTEGER, MAX_SCOPE_INTEGER)),
+        ) if canonical_scope else {}
+        budgets = decoded_scope.get('world_budgets')
         if type(budgets) is not list or not budgets or any(budget != '0' for budget in budgets):
             raise MetaMoveRefused('zero-world-budgets-required', checker, question)
     admission = {'checker': checker, 'family': family, **move}
