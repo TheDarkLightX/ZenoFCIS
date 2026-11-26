@@ -8,7 +8,7 @@
     "Actual nongeneric ValueExpr arithmetic and division constructors preserve operator, policy and ordered operands; exact division-name mapping; bounded binary-height transfer.",
     "The actual lexer finalization body preserves its entire candidate token vector, appends exactly one supplied-span EOF, and on success binds the preceding tokens to the complete source with no internal EOF; an earlier failed scan cannot be admitted.",
     "The actual surface_lexer::lex body has an unconditional diagnostic-free-success contract: its output prefix independently validates against the entire original source, remains within the token budget, contains no internal EOF, and ends with exactly one empty-spelling EOF with the span supplied by the scan. Actual SourceLimits and Diagnostic representations are shared with the harness.",
-    "The actual helper_frontier walk shared by Lowerer::parts and the resource preflight's parts terminates on every input. It counts at most nodes.len() visits and refuses as cyclic scaffolding before counting a further visit. The Err postcondition rules out refusal if the direct scan succeeds and any needed expansion has valid visited names and helper ranges and fits that budget. The budget counts each pending occurrence, including repeated edges, so acyclicity alone gives no bound of nodes.len(). On a valid forest and an in-range nonterminal the walk never refuses and returns exactly the ordered non-helper frontier of the node's children (a recursive specification descending through '_' rules in source order), which covers the node's token range, with at most node - first_node visits. Complete derivations with grammar names covering every production imply the forest premise. Both grammars check that name premise at compile time with the verified grammar_names_fit."
+    "Exact, verified: the actual helper_frontier walk shared by Lowerer::parts and the resource preflight's parts terminates on every input, and a flattened success reports at most nodes.len() counted visits. The Err postcondition rules out refusal if the direct scan succeeds and any needed expansion has valid visited names and helper ranges and fits that budget. The budget counts each pending occurrence, including repeated edges, so acyclicity alone gives no bound of nodes.len(). On a valid forest and an in-range nonterminal the walk never refuses and returns exactly the ordered non-helper frontier of the node's children (a recursive specification descending through '_' rules in source order), which covers the node's token range, with at most node - first_node visits. Complete derivations with grammar names covering every production imply the forest premise. Both grammars check that name premise at compile time with the verified grammar_names_fit. Bounded, native tests (the malformed census variants, the cycle test and X1; in the harness shared_walk_matches_old_lowerer_refusals_on_malformed_trees, malformed_helper_cycle_still_hits_the_guard and reviewer_repeated_helper_edge_exceeds_budget_without_cycle): on arbitrary input the walk refuses as cyclic scaffolding before counting a further visit, and it checks each name and helper child range it visits. The shipped postcondition states neither."
   ],
   "unproved": [
     "Grammar JSON to generated-table equivalence is reproducibility-checked, not formally proved.",
@@ -1045,7 +1045,7 @@
         "verification/verus/spec_helper_frontier_tests.rs"
       ],
       "expected_verified": 75,
-      "expected_native_tests": 19,
+      "expected_native_tests": 21,
       "target_functions": [
         "spec_helper_frontier::helper_frontier::grammar_names_fit",
         "spec_helper_frontier::helper_frontier::is_helper",
@@ -1132,6 +1132,73 @@
           "target_functions": [
             "spec_helper_frontier::helper_frontier::extend_reversed"
           ]
+        },
+        {
+          "name": "cyclic-error-names-visit-count",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "if visited == nodes.len() {\n            return Err(Error {\n                node,\n",
+          "new": "if visited == nodes.len() {\n            return Err(Error {\n                node: visited,\n",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "full-budget-reports-max-visits",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "Ok(Frontier::Flattened { visits: visited })",
+          "new": "Ok(Frontier::Flattened { visits: if visited == nodes.len() { usize::MAX } else { visited } })",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "nonhelper-range-checked",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "} else {\n            output.push(child);\n",
+          "new": "} else {\n            let _ = raw_children(nodes, children, child)?;\n            output.push(child);\n",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        }
+      ],
+      "statement_self_tests": [
+        {
+          "name": "S7-cyclic-error-names-node",
+          "reason": "Drops the Err clause that a cyclic-scaffolding refusal names the requested node.",
+          "weakening": {
+            "function": "helper_frontier",
+            "region": "contract",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+            "old": "            Err(error) => !model::frontier_fits(nodes@, children@, names@, node as int)\n                && (error.kind == ErrorKind::CyclicScaffolding ==> error.node == node),\n",
+            "new": "            Err(error) => !model::frontier_fits(nodes@, children@, names@, node as int),\n"
+          },
+          "control": "cyclic-error-names-visit-count"
+        },
+        {
+          "name": "S12-uncertified-visit-bound",
+          "reason": "Drops the uncertified Flattened clause visits <= nodes.len().",
+          "weakening": {
+            "function": "helper_frontier",
+            "region": "contract",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+            "old": "            Ok(Frontier::Flattened { visits }) => visits <= nodes.len()\n                && model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),\n",
+            "new": "            Ok(Frontier::Flattened { visits }) =>\n                model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),\n"
+          },
+          "control": "full-budget-reports-max-visits"
+        },
+        {
+          "name": "R2-nonhelper-range-unchecked",
+          "reason": "Weakens the Err clause: walk_fits also requires a valid child range for each visited non-helper.",
+          "weakening": {
+            "function": "walk_fits",
+            "subject": "crates/zeno-fcis-spec/src/helper_frontier_model.rs",
+            "old": "        } else {\n            walk_fits(nodes, edges, names, rest, (budget - 1) as nat)\n        }\n",
+            "new": "        } else {\n            child_range(nodes, edges, child)\n                && walk_fits(nodes, edges, names, rest, (budget - 1) as nat)\n        }\n"
+          },
+          "control": "nonhelper-range-checked"
         }
       ]
     }
