@@ -490,6 +490,32 @@ class DomainCapsTests(unittest.TestCase):
                 self.assertEqual(packet["authority"], "none")
                 self.assertFalse(out.exists())
 
+    def test_coverage_refuses_a_zal_model_with_other_lowering_as_a_model_refusal(self):
+        import factory
+
+        order = EXAMPLES / "order2.zal"
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-coverage-mismatch-")))
+        contract = scratch / "contract"
+        factory.write_new(factory.lower(behavior2.parse(order.read_text(encoding="ascii"))), contract)
+        # Extra context facts lower to observation fields the order contract does not declare.
+        five_facts = scratch / "five-facts.zal"
+        five_facts.write_text(order.read_text(encoding="ascii").replace(
+            "context authorized;", "context authorized, flag_a, flag_b, flag_c, flag_d;"), encoding="ascii")
+        for model, part in ((EXAMPLES / "withdrawal_game2.zal", "variants"), (five_facts, "fields")):
+            with self.subTest(model=model.name):
+                behavior2.parse(model.read_text(encoding="ascii"))
+                out = scratch / ("out-" + part)
+                with patch.dict(os.environ, {"ZENO_FCIS_BIN": sys.executable}):
+                    result = self.run_cli("coverage", contract, "--zal", model, "--out", out)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(json.loads(result.stderr), {
+                    "status": "refused",
+                    "reason": f"ZAL model and contract do not share the profile-2 lowering {part}",
+                    "authority": "none",
+                })
+                self.assertFalse(out.exists())
+
     def test_shift_endpoints_cap_raw_model_bytes_before_ascii_decode(self):
         import factory
         import shift_check

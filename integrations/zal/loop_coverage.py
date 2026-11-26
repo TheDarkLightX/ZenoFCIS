@@ -313,13 +313,13 @@ def _admit_model(path, project):
     fields = {(int(i), int(root), name) for i, root, name in
               re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
     if not expected <= fields:
-        raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
+        raise ModelRefusal("ZAL model and contract do not share the profile-2 lowering fields")
     variants = {(int(i), int(t), name) for i, t, name in
                 re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
     expected_variants = {(150 + i, 105, "state_" + n) for i, n in enumerate(model.states)}
     expected_variants |= {(120 + i, 101, "event_" + n) for i, n in enumerate(model.events)}
     if not expected_variants <= variants:
-        raise ValueError("ZAL model and contract do not share the profile-2 lowering variants")
+        raise ModelRefusal("ZAL model and contract do not share the profile-2 lowering variants")
     return model
 
 
