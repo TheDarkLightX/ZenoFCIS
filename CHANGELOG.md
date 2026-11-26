@@ -11,6 +11,12 @@ embedded in ZenoFCIS values.
   node-count budget when valid pending work needs it, even with shared children.
   The SQLite catalog re-seal refreshes the helper-frontier source bindings and
   includes the authorized repair of catalog drift that predated this change.
+  On arbitrary input, the walk refuses as cyclic scaffolding before counting a
+  further visit, and it checks each name and helper child range it visits.
+  These are Bounded, native tests (the malformed census variants, the cycle
+  test and X1, the repeated-edge test), not clauses of the verified theorem.
+  The parser gate now repeats three recorded statement weakenings on every run
+  and requires each clause's control to verify once its clause is removed.
 
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
