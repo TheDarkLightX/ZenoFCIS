@@ -18,6 +18,7 @@ GATE = "test_language_verdict.Gate.test_"
 PUB = "test_language_publication.Decisions.test_"
 READ = "test_language_readings.Readings.test_"
 PROD = "test_language_revise.Production.test_"
+SELECT = "test_language_selection.SelectionTests.test_"
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,45 @@ ASTRA_12 = (
         'return bool(instances) and all(i["verdict"] == "Found"',
         'return bool(instances) and any(i["verdict"] == "Found"',
         PUB + "replay_only_refutation_and_later_task_refusal",
+    ),
+)
+
+SELECTION = (
+    Fault(
+        "selection-body-bound-short",
+        "language_synthesis.py",
+        '"copy_sync": (8, 2)',
+        '"copy_sync": (7, 2)',
+        SELECT + "derived_body_bound_preserves_copy_gain",
+    ),
+    Fault(
+        "selection-formal-dropped",
+        "language_synthesis.py",
+        '"copy_sync": (8, 2)',
+        '"copy_sync": (8, 1)',
+        SELECT + "formal_cap_preserves_two_formal_word",
+    ),
+    Fault(
+        "selection-reads-held-out-draw",
+        "language_synthesis.py",
+        "def _score_library(templates, definitions):\n",
+        'def _score_library(templates, definitions):\n'
+        '    SOURCE.with_name("held-out.json").read_bytes()\n',
+        SELECT + "selection_digests_inputs_and_refuses_held_out_reads",
+    ),
+    Fault(
+        "selection-input-order-ties",
+        "language_synthesis.py",
+        "rank = (-gain, size, canonical(library))",
+        "rank = (-gain, size, b'')",
+        SELECT + "equal_gain_and_size_use_canonical_order",
+    ),
+    Fault(
+        "selection-counts-base",
+        "language_synthesis.py",
+        '_reachable(profile["ports"], profile["surface_nodes"], definitions, wanted)',
+        '_reachable(profile["ports"], profile["surface_nodes"], (), wanted)',
+        SELECT + "scores_extended_coverage_on_the_declared_keys",
     ),
 )
 
@@ -500,17 +540,17 @@ def run_case(zal, case, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", action="store_true", help="Gemini rounds 10 and 12")
-    parser.add_argument("--astra-seeds", action="store_true", help="Astra round 12")
+    seed_family = parser.add_mutually_exclusive_group()
+    seed_family.add_argument("--seeds", action="store_true", help="Gemini rounds 10 and 12")
+    seed_family.add_argument("--astra-seeds", action="store_true", help="Astra round 12")
+    seed_family.add_argument("--selection-seeds", action="store_true", help="Family-template selection")
     parser.add_argument("--only", nargs="+")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not os.environ.get("PLG_NATIVE"):
         parser.error("set PLG_NATIVE to the executable used by the qualification suite")
-    if args.seeds and args.astra_seeds:
-        parser.error("select one seed family")
     faults = (GEMINI_10 + GEMINI_12 if args.seeds else ASTRA_12
-              if args.astra_seeds else DEFECTS)
+              if args.astra_seeds else SELECTION if args.selection_seeds else DEFECTS)
     if args.only:
         faults = [f for f in faults if f.name in args.only]
         if len(faults) != len(set(args.only)):
@@ -564,7 +604,9 @@ def main():
                     and "ERROR:" not in msg
                     and "Ran 1 test" in msg
                 )
-            except (ValueError, SyntaxError) as error:
+            except SyntaxError as error:
+                row["error"] = f"did not build: {error}"
+            except ValueError as error:
                 row["error"] = str(error)
             finally:
                 path.write_bytes(original)
