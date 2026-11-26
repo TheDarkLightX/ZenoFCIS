@@ -715,7 +715,7 @@ class GameTableTests(unittest.TestCase):
 
         binary = os.environ.get("ZENO_FCIS_BIN")
         if binary:
-            checked = subprocess.run([binary, "check", "--expand", str(withdrawal_project)],
+            checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(withdrawal_project)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=120)
             self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
@@ -790,7 +790,7 @@ class GameTableTests(unittest.TestCase):
         self.assertIn(" goal1 ", project_text)
         self.assertEqual(project_text.count("law 510 stable on commit = stable[0];"), 1)
         if binary:
-            checked = subprocess.run([binary, "check", "--expand", str(multi_project)],
+            checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(multi_project)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=120)
             self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
@@ -834,7 +834,7 @@ class GameTableTests(unittest.TestCase):
                 path = Path(temporary) / f"game-{case:03}.zeno"
                 path.write_text(project, encoding="ascii")
                 if binary:
-                    checked = subprocess.run([binary, "check", "--expand", str(path)], text=True,
+                    checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(path)], text=True,
                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
                     self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
                     stable = re.findall(r"^law 510 stable on commit = (true|false);$",
@@ -908,7 +908,7 @@ class GameTableTests(unittest.TestCase):
                 project = b._game_table_project(game)
                 path = Path(temporary) / f"multi-{case:03}.zeno"
                 path.write_text(project, encoding="ascii")
-                checked = subprocess.run([binary, "check", "--expand", str(path)], text=True,
+                checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(path)], text=True,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
                 self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
                 stable = re.findall(r"^law 510 stable on commit = (true|false);$",
@@ -943,6 +943,40 @@ class GameTableTests(unittest.TestCase):
                                 "one fewer outer stratum must make stable false")
             return
         self.fail("random campaign found no game requiring more than one outer stratum")
+
+    def test_cli_refuses_gr1_without_its_final_middle_repeat(self):
+        binary = os.environ.get("ZENO_FCIS_BIN")
+        if not binary:
+            self.skipTest("ZENO_FCIS_BIN is unset; native GR(1) expansion was not run")
+        # The one state satisfies both goal and assumption forever. Z stays
+        # at {0}, but Y changes from empty to {0} on its first update. The
+        # truncated proposal has the right answer and one missing repeat.
+        graph = b._GameGraph(((0,),), (0,), (True,), ((True,),),
+                             (("configuration", "loop", ()),), (0,), 0, False)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "project.zeno"
+            path.write_text(b._game_table_project(graph, (1, {1: (1,)})), encoding="ascii")
+            command = [binary, "check", "--expand", "--require-stable", "--format", "json", str(path)]
+            refused = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+            refusal = json.loads(refused.stdout)
+            self.assertEqual(refusal["error"]["code"], "unstable-table-game")
+            self.assertNotIn("expansion", refusal)
+
+            diagnostic = subprocess.run(command + ["--show-unstable"], capture_output=True, text=True)
+            self.assertEqual(diagnostic.returncode, 0, diagnostic.stdout + diagnostic.stderr)
+            provisional = json.loads(diagnostic.stdout)
+            self.assertEqual(provisional["status"], "provisional-expansion")
+            self.assertIn("law 510 stable on commit = false;", provisional["expansion"])
+            self.assertIn("law 600 from_loop on commit = true;", provisional["expansion"])
+
+            path.write_text(b._game_table_project(graph), encoding="ascii")
+            accepted = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+            checked = json.loads(accepted.stdout)
+            self.assertEqual(checked["status"], "expanded")
+            self.assertIn("law 510 stable on commit = true;", checked["expansion"])
+            self.assertIn("law 600 from_loop on commit = true;", checked["expansion"])
 
     def test_export_names_and_comments_follow_model_shape(self):
         simple, count = b.export_game_project(b.parse(GAME_SOURCE), "reaches")

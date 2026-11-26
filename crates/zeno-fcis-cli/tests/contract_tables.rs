@@ -116,6 +116,30 @@ fn contract_tables_expand_prints_the_checked_project() {
 }
 
 #[test]
+fn an_ordinary_fee_law_named_stable_expands_normally() {
+    let dir = scratch("fee-stable");
+    let project = dir.join("project.zeno");
+    let source = include_str!("../../../examples/contract-tables/fee-tiers/project.zeno");
+    std::fs::write(
+        &project,
+        format!("{source}\nlaw 502 stable on commit = post.100.130 == post.100.130;\n"),
+    )
+    .unwrap_or_else(|error| panic!("write fee fixture: {error}"));
+    let output = cli(&["check", "--expand", "--format", "json"], &[&project]);
+    std::fs::remove_dir_all(dir).unwrap_or_else(|error| panic!("remove fee fixture: {error}"));
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let packet: Value = serde_json::from_slice(&output.stdout).expect("expansion JSON");
+    assert_eq!(packet["status"], "expanded");
+    assert_eq!(packet["canonical_match"], true);
+    assert!(
+        packet["expansion"]
+            .as_str()
+            .expect("ordinary expansion")
+            .contains("law 502 stable on commit = post.100.130 == post.100.130;")
+    );
+}
+
+#[test]
 fn table_expansion_reports_typed_cardinality_without_enumerating() {
     let dir = scratch("typed-cardinality");
     let project = dir.join("project.zeno");

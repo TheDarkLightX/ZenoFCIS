@@ -4,12 +4,21 @@ Six declared games and two questions. Each game question has a variant that fixe
 answers it under a fairness assumption about the other side. See
 [docs/TABLE_GAMES.md](../../../docs/TABLE_GAMES.md) for the model and the scope.
 
-```
-zeno-fcis check --expand examples/contract-tables/games/<example>/project.zeno
+The `from_<state>` laws print `true` where the controller (mover 0) can force the goal, and `false` where it cannot.
+For the Büchi and fairness examples (`withdrawal-window`, `withdrawal-window-auto-resume`,
+`withdrawal-window-fair`, and `release-pipeline-fair`), use:
+
+```sh
+zeno-fcis check --expand --require-stable examples/contract-tables/games/<example>/project.zeno
 ```
 
-The `from_<state>` laws print `true` where the controller (mover 0) can force the goal, and `false` where it cannot.
-In the fairness examples, read the `stable` law first: the answers count only when it prints `true`.
+The selected check requires a `stable` law that expands to literal `true`.
+Add `--show-unstable` to inspect a provisional expansion.
+For the reachability and some-run examples, use:
+
+```sh
+zeno-fcis check --expand examples/contract-tables/games/<example>/project.zeno
+```
 
 The `recurrence` example asks whether **some run** visits a good state infinitely often, using a binary nonempty
 path table. Its answers are true from entry, good and return, and false from the isolated good state.

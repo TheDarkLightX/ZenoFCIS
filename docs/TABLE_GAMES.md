@@ -3,16 +3,45 @@
 ## Journey
 "Can the maintainer always get a change released, however reviews go?" or "Can a user keep withdrawing forever,
 whatever the operator does?" Often the honest answer is "only if the other side is fair": "Can users keep
-withdrawing, provided the operator reopens the window now and then?" These are questions about what one party can *force* while others choose freely. In
-ZenoFCIS you declare the game as tables, and a recursive derived table computes the answer, exactly, over the
-declared game. Then `check --expand` prints the answer for every state, and laws can state it.
+withdrawing, provided the operator reopens the window now and then?" These are questions about what one party
+can *force* while others choose freely. In ZenoFCIS you declare the game as tables and use derived tables to
+compute the winning region. The `check --expand` command prints the expanded project. For a reachability
+game, read the `from_<state>` laws in that expansion.
 
 ```
 zeno-fcis check --expand examples/contract-tables/games/release-pipeline/project.zeno
 ```
 
-Each `from_<state>` law expands to `true` where the controller wins and `false` where it does not. In the
-fairness examples, read the `stable` law first: the answers count only when it expands to `true`.
+Each `from_<state>` law expands to `true` where the controller wins and `false` elsewhere.
+For Büchi and GR(1) answers, select `--require-stable`. The project must declare
+a law named `stable` that expands to literal `true`. Compute equality of the
+final two strata of each required chain in a derived table and read that table
+from the law. Successful expansion checks the supplied law. The answer depends
+on the fixed-point equations and on comparing the correct strata.
+If the law is missing or fails the literal check, the command exits 2 with
+`unstable-table-game` in JSON and omits the expansion.
+
+Plain expansion still succeeds when a law named `stable` expands to `false` or a
+nonliteral formula. Both output formats warn on stderr, and JSON also includes
+the warning in its `warnings` field.
+
+```sh
+zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window/project.zeno
+```
+
+For the GR(1) workflow, declare the arena and its recurring goals and assumptions,
+then expand the project and read the `from_<state>` laws after a successful check.
+The following example asks whether withdrawals recur under the assumption that the
+operator reopens the window infinitely often.
+
+```sh
+zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window-fair/project.zeno
+```
+
+Add `--show-unstable` to inspect provisional strata while debugging.
+Human output warns on stderr and JSON reports `provisional-expansion`.
+For explicit priorities and replayable positional strategies, use the
+[parity arena workflow](TRACE_GAME.md#explicit-omega-objectives).
 
 ## Recurrence table: some run
 
@@ -73,9 +102,9 @@ The controllable predecessor of a set X holds at state i when one of these holds
   `OPre(W) = ¬CPre(¬W)` is what the environment can force. The two outer chains settle in a few steps, so a solver
   proposes how many strata each needs and the tables build exactly those. The `stable` law checks that the last
   stratum of each chain equals the one before it: an iteration that repeats has reached its fixed point, so the
-  answer is exact when `stable` expands to `true`. `check --expand` prints `stable` but does not refuse when it is
-  `false`: read `stable` first, and use the `from_` answers only when it is `true` (the guide test and ZAL's
-  `export-game` both enforce this). The complements of the
+  answer is exact when the declared fixed-point iterations follow these equations and `stable` expands to
+  `true`. An unstable result can need another outer or middle stratum even if the current winning region
+  already matches the final one. The complements of the
   outer strata are positive in the `w` tables, so no recursive table negates another. A last, non-recursive `win`
   table negates the top stratum.
 
@@ -102,8 +131,9 @@ of the reviewer. Here the table language computes the exact winning region. It i
 evaluation and judges as every other table, and the table itself is the certificate.
 
 ## Scope
-- The game is declared finite data. Turns follow the declared movers; an alternating honest and adversary schedule
-  is a fairness assumption, and must be stated.
+- The game is finite, explicit and perfect-information. Each player can see the current state and its legal
+  moves. A finite arena can describe infinite plays, so recurring goals and assumptions are about the entire
+  play. Turns follow the declared movers. An alternating schedule must be stated if the game depends on it.
 - Every state has at least one move; a game with dead ends needs its own terminal convention.
 - An assumption is a set of states the environment visits infinitely often (justice). A single "if asked
   infinitely often, answered infinitely often" is exactly this form (assumption: asked; goal: answered). Several
@@ -120,7 +150,10 @@ evaluation and judges as every other table, and the table itself is the certific
 - Expansion grows with the size of the game. One table over every state, with nested quantifiers, reaches the
   expansion limit (10^6 formula nodes) at a few dozen states. Split a game into components that cannot reach each
   other.
-- Results are exact over the declared game, and say nothing about behaviour outside it.
+- Results are exact over the declared arena and recurring state predicates. Correspondence to a runtime
+  or a monitor product is a separate premise.
+- Partial-observation parity and quantitative objectives such as mean payoff, energy and discounted
+  rewards are outside the table-game workflow.
 
 ## Background
 - Acceptance of infinite sequences: J. R. Büchi, "On a Decision Method in Restricted Second Order Arithmetic",

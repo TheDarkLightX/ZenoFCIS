@@ -1,0 +1,21 @@
+zeno 1;
+project 1 withdrawal_pause;
+
+type 100 state State;
+type 101 command Command;
+type 102 context Context;
+type 105 int Count;
+// The largest positive capacity is the upper endpoint of signed i128.
+type 106 int Capacity in 1..=170141183460469231731687303715884105727;
+field 110 100 C 106;
+field 111 100 pause 105;
+variant 120 101 Tick none;
+
+law 400 keep_capacity on commit = post.100.110 == pre.100.110;
+law 401 tick on commit =
+  (pre.100.111 > 0 -> post.100.111 == pre.100.111 - 1) &&
+  (pre.100.111 == 0 -> post.100.111 == pre.100.111);
+
+// Exact genesis premise supplied by the application: 1 <= C and pause == C.
+claim 600 pause_within_capacity lean inductive assume [400, 401] =
+  1 <= pre.100.110 && 0 <= pre.100.111 && pre.100.111 <= pre.100.110;

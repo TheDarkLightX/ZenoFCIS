@@ -13,21 +13,24 @@ use std::path::Path;
 
 use serde_json::json;
 use zeno_fcis_spec::{
-    DiagnosticSet, ProjectLimits, ProjectSpec, ProjectionPath, ProjectionRoot, SourceLimits,
-    StableId, TableExpansion, TypeKind, declared_table_index_range, elaborate_project,
-    expand_tables, parse_project,
+    DiagnosticSet, ProjectLimits, ProjectSpec, ProjectionPath, ProjectionRoot, RelExpr,
+    SourceLimits, StableId, TableExpansion, TypeKind, declared_table_index_range,
+    elaborate_project, expand_tables, parse_project,
 };
 
-use crate::{FAILURE, INVALID, JSON_SCHEMA, OK, OutputFormat, print_json};
+use crate::{BLOCKED, FAILURE, INVALID, JSON_SCHEMA, OK, OutputFormat, print_json};
 
 /// The input tuples a finite contract check enumerates at most by default.
 const FINITE_CHECK_CAP: u128 = 1 << 20;
+const UNSTABLE_GAME_CODE: &str = "unstable-table-game";
 
 struct CheckedExpansion {
     expansion: TableExpansion,
     inputs: Vec<(String, Option<u128>)>,
     domain: Option<u128>,
     entries: u32,
+    stability_issue: Option<&'static str>,
+    plain_warning_formula: Option<&'static str>,
 }
 
 enum ExpansionError {
@@ -38,6 +41,7 @@ enum ExpansionError {
 fn checked_expansion(
     source: &str,
     limits: SourceLimits,
+    require_stable: bool,
 ) -> Result<CheckedExpansion, ExpansionError> {
     let elaborated = |text: &str| {
         parse_project(text, limits)
@@ -56,15 +60,35 @@ fn checked_expansion(
         .iter()
         .try_fold(1u128, |product, (_, size)| product.checked_mul((*size)?));
     let entries = expansion.tables.iter().map(|table| table.size).sum();
+    // The elaborated project already contains the expanded law formulas.
+    let stable = original
+        .laws()
+        .iter()
+        .find(|law| law.name().as_str() == "stable")
+        .map(|law| law.formula());
+    let (stability_issue, plain_warning_formula) = match (stable, require_stable) {
+        (Some(RelExpr::Bool(true)), _) | (None, false) => (None, None),
+        (Some(_), true) => (Some("the stable law must expand to true"), None),
+        (None, true) => (Some("the required stable law is missing"), None),
+        (Some(RelExpr::Bool(false)), false) => (None, Some("`false`")),
+        (Some(_), false) => (None, Some("a nonliteral formula")),
+    };
     Ok(CheckedExpansion {
         expansion,
         inputs,
         domain,
         entries,
+        stability_issue,
+        plain_warning_formula,
     })
 }
 
-pub(crate) fn expand(path: &Path, format: OutputFormat) -> u8 {
+pub(crate) fn expand(
+    path: &Path,
+    format: OutputFormat,
+    require_stable: bool,
+    show_unstable: bool,
+) -> u8 {
     let limits = SourceLimits::default();
     let source =
         match fs::File::open(path).and_then(|file| crate::read_project_source(file, limits)) {
@@ -75,7 +99,7 @@ pub(crate) fn expand(path: &Path, format: OutputFormat) -> u8 {
                 return FAILURE;
             }
         };
-    let checked = match checked_expansion(&source, limits) {
+    let checked = match checked_expansion(&source, limits, require_stable) {
         Ok(checked) => checked,
         Err(ExpansionError::Diagnostics(set)) => {
             crate::print_diagnostics(path, &set, format);
@@ -92,9 +116,29 @@ pub(crate) fn expand(path: &Path, format: OutputFormat) -> u8 {
         inputs,
         domain,
         entries,
+        stability_issue,
+        plain_warning_formula,
     } = checked;
+    if let Some(reason) = stability_issue
+        && !show_unstable
+    {
+        let message = format!("table game refused: {reason}");
+        crate::print_command_error(path, UNSTABLE_GAME_CODE, &message, format);
+        return BLOCKED;
+    }
+    let plain_warning = plain_warning_formula.map(|formula| {
+        format!(
+            "The law named `stable` expands to {formula}. Use --require-stable to require literal `true` for game answers."
+        )
+    });
+    if let Some(message) = &plain_warning {
+        eprintln!("warning: {message}");
+    }
     match format {
         OutputFormat::Human => {
+            if let Some(reason) = stability_issue {
+                eprintln!("provisional table-game expansion: {reason}");
+            }
             print!("{}", expansion.text);
             eprintln!(
                 "expanded {}: tables={} entries={entries} inputs={} domain={}",
@@ -124,7 +168,8 @@ pub(crate) fn expand(path: &Path, format: OutputFormat) -> u8 {
                 );
             }
         }
-        OutputFormat::Json => print_json(&json!({
+        OutputFormat::Json => {
+            let mut result = json!({
             "schema": JSON_SCHEMA, "status": "expanded", "authority": "none",
             "runtime_admission": "not-run", "path": path.display().to_string(),
             "tables": expansion.tables.iter().map(|table| json!({
@@ -144,7 +189,20 @@ pub(crate) fn expand(path: &Path, format: OutputFormat) -> u8 {
             "finite_check_cap": FINITE_CHECK_CAP.to_string(),
             "canonical_match": true,
             "expansion": expansion.text,
-        })),
+            });
+            if let Some(reason) = stability_issue {
+                result["status"] = json!("provisional-expansion");
+                result["warning"] = json!({
+                    "code": UNSTABLE_GAME_CODE, "message": reason,
+                });
+            }
+            if let Some(message) = plain_warning {
+                result["warnings"] = json!([{
+                    "code": "stable-law-not-literal-true", "message": message,
+                }]);
+            }
+            print_json(&result);
+        }
     }
     OK
 }

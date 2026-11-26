@@ -1,4 +1,5 @@
 """Evidence binding, entrypoint and model-boundary checks."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -17,6 +18,38 @@ def run(*args):
 
 
 class ArenaCLI(unittest.TestCase):
+    def test_common_checker_refuses_odd_subcycle_in_even_component(self):
+        # Both nodes are environment-owned. The edge back from priority 1
+        # makes one SCC, and its odd self-loop can be followed forever.
+        arena = game([1, 1], [[('to_odd', 1)], [('to_even', 0), ('stay_odd', 1)]], partial=False)
+        value = arena.wire()
+        value['objective'] = {'kind': 'parity', 'priorities': [2, 1]}
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            source, out = base / 'game.json', base / 'evidence'
+            source.write_text(json.dumps(value))
+            built = run(ROOT/'tools/trace_game/arena.py', 'solve', '--game', source, '--out', out)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            command = (ROOT/'tools/trace_game/certificate_check.py', out, 'certificate.json')
+            checked = run(*command)
+            with self.subTest(certificate='honest losing region'):
+                self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
+            self.assertEqual(json.loads(checked.stdout)['losing_concrete_roots'], [0, 1])
+
+            certificate_path = out / 'certificate.json'
+            packet = json.loads(certificate_path.read_text())
+            packet['certificate'].update(winning=[0, 1], strategy=[], counterstrategy=[])
+            bad_certificate = json.dumps(packet).encode()
+            certificate_path.write_bytes(bad_certificate)
+            binding_path = out / 'arena-binding.json'
+            binding = json.loads(binding_path.read_text())
+            # Exercise the semantic checker after artifact identity matches.
+            binding['artifacts']['certificate.json'] = hashlib.sha256(bad_certificate).hexdigest()
+            binding_path.write_text(json.dumps(binding))
+            refused = run(*command)
+            self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+            self.assertIn('adverse parity cycle', refused.stderr)
+
     def test_bound_cli_and_common_checker(self):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder); source=base/'game.json'; out=base/'evidence'
