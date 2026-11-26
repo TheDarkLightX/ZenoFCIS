@@ -152,11 +152,13 @@ def snapshot(directory):
 
 
 def refusal_output(name, stdout, stderr):
+    import json_numbers
+
     output = (stderr or stdout).strip()
     if output.lower().startswith(('refused:', 'refusal:')):
         return True
     try:
-        packet = json.loads(output)
+        packet = json.loads(output, **json_numbers.hooks(json_numbers.raising(ValueError)))
     except ValueError:
         return False
     if not isinstance(packet, dict):
