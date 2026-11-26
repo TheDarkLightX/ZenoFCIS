@@ -406,6 +406,16 @@ embedded in ZenoFCIS values.
   exhaustive search results under the footprint pruning rules, which are
   argued exact and tested only on small grammars; they are not proofs.
 
+### Known limitations
+
+- The optional vendored relational ladder adapter,
+  `integrations/zal/relational_profile/vendor/ladder_adapter.py`, which
+  `run.py` does not expose, has no refusal handler. Any ladder refusal,
+  including an empty `{}` context or a deeply nested context file, exits 1
+  with a traceback and writes no output. The adapter stays byte-identical
+  to its pinned upstream capsule in 2.8. The next ZAL release adds the
+  handler with a capsule re-pin.
+
 ## 2.7.0 - 2026-10-31
 
 - All workspace packages are version 2.7.0. The release has open
