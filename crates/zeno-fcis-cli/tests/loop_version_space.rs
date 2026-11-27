@@ -116,20 +116,36 @@ fn a_single_meaning_checks_every_requirement_and_replays_every_receipt() {
     }
 }
 #[test]
-fn budget_stops_exit_two_without_count_question_candidate_or_attempt() {
+fn budget_boundaries_report_no_count_question_candidate_or_attempt() {
     let d = Directory::new();
     let p = d.json("spec.json", &spec(json!(["?c"]), json!([])));
-    for flag in [
-        "--max-work",
-        "--max-domain",
-        "--max-meanings",
-        "--max-cells",
+    for (flag, limit, exit, status, reason) in [
+        (
+            "--max-domain",
+            "0",
+            1,
+            "refused",
+            Some("version-space-domain-must-be-positive"),
+        ),
+        (
+            "--max-domain",
+            "1",
+            2,
+            "inconclusive",
+            Some("domain-budget"),
+        ),
+        ("--max-work", "0", 2, "inconclusive", None),
+        ("--max-meanings", "0", 2, "inconclusive", None),
+        ("--max-cells", "0", 2, "inconclusive", None),
     ] {
-        let (code, r) = run(&["loop", "question", "--specification", &p, flag, "0"]);
-        assert_eq!(code, Some(2), "{r}");
-        assert_eq!(r["status"], "inconclusive");
+        let (code, r) = run(&["loop", "question", "--specification", &p, flag, limit]);
+        assert_eq!(code, Some(exit), "{flag} {limit}: {r}");
+        assert_eq!(r["status"], status, "{r}");
+        if let Some(reason) = reason {
+            assert_eq!(r["detail"]["reason"], reason, "{r}");
+        }
         for key in ["count", "question", "candidate"] {
-            assert!(r["detail"][key].is_null(), "{r}");
+            assert_eq!(r["detail"].get(key), Some(&Value::Null), "{r}");
         }
         assert_eq!(r["detail"]["attempts_spent"], 0);
     }
@@ -157,7 +173,11 @@ fn conflicts_are_minimum_relative_to_the_sketch_and_unknown_fields_refuse() {
         "0",
     ]);
     assert_eq!(code, Some(2), "{r}");
-    assert!(r["detail"]["count"].is_null());
+    assert_eq!(r["status"], "inconclusive", "{r}");
+    for key in ["count", "question", "candidate"] {
+        assert_eq!(r["detail"].get(key), Some(&Value::Null), "{r}");
+    }
+    assert_eq!(r["detail"]["attempts_spent"], 0, "{r}");
     let duplicate = d.file("duplicate.json", "{\"schema\":\"a\",\"schema\":\"b\"}");
     let (code, r) = run(&["loop", "question", "--specification", &duplicate]);
     assert_ne!(code, Some(0));

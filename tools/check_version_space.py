@@ -91,11 +91,22 @@ def controls(cli, directory):
         row = {"case": label, "passed": ok, "status": report.get("status")}
         rows.append(row)
         if not ok: failures.append(row)
-    for flag in ("--max-work", "--max-domain", "--max-meanings", "--max-cells"):
-        code, r = execute(cli, spec, directory, (flag, "0"))
+    budgets = [
+        ("--max-work", "0", 2, "inconclusive", None),
+        ("--max-domain", "0", 1, "refused", "version-space-domain-must-be-positive"),
+        ("--max-domain", "1", 2, "inconclusive", "domain-budget"),
+        ("--max-meanings", "0", 2, "inconclusive", None),
+        ("--max-cells", "0", 2, "inconclusive", None),
+    ]
+    for flag, limit, exit_code, status, reason in budgets:
+        code, r = execute(cli, spec, directory, (flag, limit))
         detail = r.get("detail", {})
-        ok = code == 2 and r.get("status") == "inconclusive" and all(detail.get(k) is None for k in ("count", "question", "candidate")) and detail.get("attempts_spent") == 0
-        row = {"case": "budget", "flag": flag, "passed": ok}
+        ok = (code == exit_code and r.get("status") == status
+              and (reason is None or detail.get("reason") == reason)
+              and all(k in detail and detail[k] is None for k in ("count", "question", "candidate"))
+              and detail.get("attempts_spent") == 0)
+        row = {"case": "budget", "flag": flag, "limit": limit, "exit": code,
+               "status": r.get("status"), "passed": ok}
         rows.append(row)
         if not ok:
             failures.append(row)

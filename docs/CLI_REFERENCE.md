@@ -2907,7 +2907,7 @@ proposal. Fixture replay and generated-app tests do not establish a live owner
 interaction or correct automatic translation of prose.
 
 
-### Requirements-only version-space questions (2.6.0)
+### Requirements-only version-space questions
 
 For `loop question --specification`, `determined` exits 0,
 `no-completion` exits 1, and a remaining `question` exits 2. The latter
@@ -2924,6 +2924,18 @@ The specification mode reads no prior core and refuses `--contract` or
 apply to specification mode; contract mode accepts but ignores them and uses
 its own 131,072-tuple and 4,000,000-admissibility-check limits.
 
+Current specification mode requires a positive `--max-domain` and defaults
+to 4,096 input tuples. Passing 0 returns `refused` (exit 1) with reason
+`version-space-domain-must-be-positive`. A positive allowance smaller than
+the declared input domain returns `inconclusive` (exit 2). For example,
+`--max-domain 1` stops a search over a single Boolean input, which has two
+tuples. Both outcomes carry null count, question and candidate and spend zero
+attempts. Work, meaning, cell and conflict-subset budgets can be zero.
+
+The following table records the historical 2.6.0 limits. Current releases
+retain the defaults and the other four hard caps. The input-tuple allowance
+no longer has the 65,536 hard cap.
+
 | Specification flag | Default | Hard cap |
 | --- | ---: | ---: |
 | --max-work | 2,000,000 | 100,000,000 |
@@ -2931,6 +2943,7 @@ its own 131,072-tuple and 4,000,000-admissibility-check limits.
 | --max-meanings | 4,096 | 16,384 |
 | --max-cells | 1,000,000 | 8,000,000 |
 | --max-conflict-subsets | 10,000 | 1,000,000 |
+
 The bounded ASCII JSON document has at most 64 KiB and unique properties.
 Int domain bounds and integer example coordinates are signed-64-bit JSON
 integers; Boolean coordinates accept booleans or 0/1. It has exactly these fields:

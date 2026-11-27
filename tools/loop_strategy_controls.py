@@ -72,8 +72,11 @@ def campaign(cli, work):
         if status=="refuted":passed=passed and detail.get("best_check",{}).get("verdict")=="counterexample" and not (output/"candidate.zcve").exists()
         if status=="qualified":
             receipt=output/"independent-receipt.json"
-            check_code,check=run("transform","check","--original",reference_path,"--candidate",output/"candidate.zcve","--receipt",receipt)
-            replay_code,replay=run("transform","replay","--original",reference_path,"--candidate",output/"candidate.zcve","--receipt",receipt)
+            # The tuple allowance is part of the receipt and must match the strategy's check.
+            transform_args = ("--original", reference_path, "--candidate", output/"candidate.zcve",
+                              "--receipt", receipt, "--max-input-tuples", detail["limits"]["max_tuples"])
+            check_code,_=run("transform","check",*transform_args)
+            replay_code,_=run("transform","replay",*transform_args)
             passed=passed and check_code==replay_code==0 and hashlib.sha256(receipt.read_bytes()).hexdigest()==detail["best_check"]["receipt_sha256"]
         rows.append({"name":name,"applied":True,"passed":bool(passed),"exit":code,"problem":problem,"report":report,"reference":failures})
         return detail
@@ -84,7 +87,9 @@ def campaign(cli, work):
     rare=deepcopy(cases);rare["learn"]["original_sha256"]=hashlib.sha256(rare_bytes).hexdigest()
     rare["learn"]["integers"]=[{**rare_program,"nodes":[["Int",str(v)]],"roots":[0]} for v in (5,7,9)]
     rare["learn"]["predicates"]=[{**rare_program,"outputs":[{"kind":"Bool"}],"nodes":[["Input",0],["Int",str(v)],[op,0,1]],"roots":[2]} for v,op in ((4,"Lt"),(2,"Eq"))]
-    trial("cases-region-exception","split-by-cases",rare,"qualified",reference_path=rare_path)
+    rare_tuples = int(rare_program["inputs"][0]["max"]) - int(rare_program["inputs"][0]["min"]) + 1
+    trial("cases-region-exception","split-by-cases",rare,"qualified",
+          ("--max-tuples", str(rare_tuples)), reference_path=rare_path)
     sampled=deepcopy(cases);sampled["config"]["initial"]=1
     trial("sample-fit-refuted","split-by-cases",sampled,"refuted")
     incomplete=deepcopy(cases);incomplete["learn"]={"schema":"zeno-fcis/learn-terms/1","original_sha256":cases["learn"]["original_sha256"],"status":"inconclusive"}
