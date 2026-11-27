@@ -34,5 +34,5 @@ law 541 acceptance_eligibility on accept = (((true) && !(context.102.130 == 0)) 
 law 542 no_committed_failure on failure = false;
 // Core seed versioned-register/1; parameters {"C": 2}.
 // Instance source-set SHA256 3c1ba2480d016a696da5f015922d2b3fdd0c5a09232606f150c3246d138f0c0d.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/versioned-register.json SHA256 d3bc9560eee0704d73cf1e6f4d0b82d80cd931e2ed29dba96a545985b22f233a; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/versioned-register.json SHA256 2f264e4948dbfd3add1be1e3815ae5a12804c7a57d7103aea37ebf8c4e9df9ec; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
