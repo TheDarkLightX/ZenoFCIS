@@ -22,10 +22,15 @@ SKIP = (
 )
 COMMAND = (
     "cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked",
-    "contract::review::numeric_symbolic::", "--", "--ignored", "--test-threads=1",
+    "--offline", "--", "--ignored", "--exact", "--test-threads=1",
 )
 PASSED = re.compile(r"^test result: ok\. (\d+) passed;", re.MULTILINE)
-PINNED = re.compile(r'^#\[ignore = "requires both qualification solver binaries"\]$', re.MULTILINE)
+PINNED = re.compile(r'^\s*#\[ignore = "requires both qualification solver binaries"\]$', re.MULTILINE)
+PINNED_NAME = re.compile(PINNED.pattern + r'\s+fn (\w+)\(', re.MULTILINE)
+SOLVER_MODULES = {
+    "tests.rs": "contract::review::numeric_symbolic::tests",
+    "lemma_tests.rs": "contract::review::numeric_symbolic::tests::lemma_tests",
+}
 
 
 def configured(environment: dict[str, str]) -> bool:
@@ -37,6 +42,12 @@ def expected_tests() -> int:
     """The number of solver-gated tests the review sources declare."""
     return sum(len(PINNED.findall(path.read_text(encoding="utf-8")))
                for path in sorted(TESTS.rglob("*.rs")))
+
+
+def solver_tests() -> tuple[str, ...]:
+    """Exact libtest names for the marked qualification tests."""
+    return tuple(f"{module}::{name}" for file, module in SOLVER_MODULES.items()
+                 for name in PINNED_NAME.findall((TESTS / file).read_text(encoding="utf-8")))
 
 
 def passed(output: str) -> int:
@@ -52,7 +63,11 @@ def main() -> int:
     if expected == 0:
         print("numeric-symbolic-solver-tests: no solver-gated tests are declared", file=sys.stderr)
         return 1
-    completed = subprocess.run(COMMAND, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=False)
+    tests = solver_tests()
+    if len(set(tests)) != expected:
+        print("numeric-symbolic-solver-tests: selection does not cover every marked test", file=sys.stderr)
+        return 1
+    completed = subprocess.run((*COMMAND, *tests), cwd=ROOT, stdout=subprocess.PIPE, text=True, check=False)
     sys.stdout.write(completed.stdout)
     sys.stdout.flush()
     if completed.returncode != 0:

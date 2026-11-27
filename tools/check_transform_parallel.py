@@ -22,6 +22,7 @@ import json
 import os
 import platform
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import tempfile
@@ -174,13 +175,21 @@ def serial_runs(cli, work, subject):
     vector = subject.get('vector')
     if vector:
         bare = invoke(cli, work, subject, 'serial-bare', [], receipt=False)
-        expected = json.loads((VECTORS / vector['expected']).read_text())
+        answers = VECTORS
+        if 'receipt' in vector:
+            evaluator = bare['report'].get('detail', {}).get('receipt', {}).get('checker', {}).get('evaluator_identity')
+            require(isinstance(evaluator, str) and re.fullmatch(r'[0-9a-f]{64}', evaluator),
+                    f'{subject["name"]}: missing or invalid evaluator identity')
+            rebound = VECTORS / evaluator
+            if rebound.is_dir():
+                answers = rebound
+        expected = json.loads((answers / vector['expected']).read_text())
         require(bare['report'] == expected, f'{subject["name"]}: serial report differs from its known answer')
         require(bare['exit'] == vector['exit'], f'{subject["name"]}: serial exit differs from its known answer')
         require(serial['exit'] == vector['exit'] and comparable(serial['report']) == comparable(expected),
                 f'{subject["name"]}: serial run with a receipt differs from its known answer')
         if 'receipt' in vector:
-            require(serial['receipt'] == sha(VECTORS / vector['receipt']),
+            require(serial['receipt'] == sha(answers / vector['receipt']),
                     f'{subject["name"]}: receipt differs from its known-answer bytes')
         else:
             require(serial['receipt'] is None, f'{subject["name"]}: unexpected receipt')

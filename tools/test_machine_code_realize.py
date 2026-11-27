@@ -439,6 +439,13 @@ class RealizeCrossCheck(unittest.TestCase):
                                  seeds=[((0, 0), {}, None)], groups=2)
         self.assertEqual(record["status"], "inconclusive", record)
         self.assertTrue(all(e["status"] == "inconclusive" for e in record["lengths"]), record)
+        # Coverage and settlement are independent conditions. Even if the geometry check were
+        # to report a complete cover, an undecided worker result must still bar a negative verdict.
+        with mock.patch.object(realize, "_covers", return_value=True):
+            record = realize.realize(NO_PROGRAM, None, QUERY_MS, deadline_ms=DEADLINE_MS, max_rounds=1,
+                                     seeds=[((0, 0), {}, None)], groups=2)
+        self.assertEqual(record["status"], "inconclusive", record)
+        self.assertTrue(all(e["status"] == "inconclusive" for e in record["lengths"]), record)
 
     def test_a_missing_palette_form_is_caught_by_the_cross_check(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -557,6 +564,20 @@ class RealizeReplay(unittest.TestCase):
         # The known solution the forged claim denies.
         fresh = realize.realize(LEA_ONLY, 2, QUERY_MS, deadline_ms=DEADLINE_MS)
         self.assertEqual((fresh["status"], fresh["lengths"][-1]["code_hex"]), ("realizable", "488d0437c3"))
+
+        # A nonempty but incomplete cover passes shape admission. Every retained query must
+        # still replay as unsat, leaving coverage as the only reason to reject the record.
+        full = realize.realize(NO_PROGRAM, 2, QUERY_MS, deadline_ms=DEADLINE_MS, groups=2)
+        self.assertEqual(realize.replay(NO_PROGRAM, full, QUERY_MS)["status"], "replayed")
+        incomplete = json.loads(json.dumps(full))
+        incomplete["lengths"][-1]["subspaces"].pop()
+        incomplete["lengths"][-1]["subspace_count"] -= 1
+        self.assertEqual(realize.record_shape(incomplete), [])
+        result = realize.replay(NO_PROGRAM, incomplete, QUERY_MS)
+        self.assertEqual(result["status"], "failed", result)
+        self.assertEqual(result["failures"], ["length 1: subspaces do not cover the palette space exactly once"])
+        self.assertTrue(all(row["query_hash_matches"] and row["answer"] == "unsat"
+                            for row in result["replayed"]), result)
 
     def test_replay_binds_the_whole_record(self):
         problem = read_json(DATA / "umin-x86.json")

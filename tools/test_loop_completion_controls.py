@@ -33,13 +33,17 @@ def flow_guard(learn, split, pipeline, doors):
     learner = function_body(learn, 'run')
     strategy = function_body(split, 'command')
     capture = function_body(pipeline, 'capture_and_gate')
-    exact = function_body(doors, 'checked')
+    gate = function_body(pipeline, 'gate')
+    wrapper = function_body(doors, 'checked')
+    exact = function_body(doors, 'checked_with_limit')
     return all((bool(re.search(r'\.capture_and_gate\s*\(', learner)),
                 bool(re.search(r'\.capture_and_gate\s*\(', strategy)),
                 bool(re.search(r'ReferenceTable::from_program\s*\(', capture)),
                 bool(re.search(r'\.program\s*\(', capture)),
                 len(re.findall(r'self\.gate\s*\(', capture)) == 2,
                 bool(re.search(r'accepted\s*\(\s*&capture_check\s*\)', capture)),
+                bool(re.search(r'\bchecked_with_limit\s*\(', gate)),
+                bool(re.search(r'\bchecked_with_limit\s*\(', wrapper)),
                 bool(re.search(r'crate::transform::check\s*\(', exact)),
                 bool(re.search(r'crate::transform::replay\s*\(', exact))))
 
@@ -61,6 +65,15 @@ class CompletionControls(unittest.TestCase):
         mutant = sources.copy()
         mutant[2] = mutant[2].replace('ReferenceTable::from_program(', 'unchecked_table(')
         mutant[2] += '\n// ReferenceTable::from_program(&reference, max_tuples)\n'
+        self.assertFalse(flow_guard(*mutant))
+        mutant = sources.copy()
+        mutant[2] = mutant[2].replace('let mut report = checked_with_limit(', 'let mut report = unchecked(')
+        self.assertFalse(flow_guard(*mutant))
+        mutant = sources.copy()
+        mutant[3] = mutant[3].replace('checked_with_limit(stages,', 'unchecked(stages,')
+        self.assertFalse(flow_guard(*mutant))
+        mutant = sources.copy()
+        mutant[3] = mutant[3].replace('crate::transform::check(', 'unchecked_transform(')
         self.assertFalse(flow_guard(*mutant))
         mutant = sources.copy()
         mutant[3] = mutant[3].replace('crate::transform::replay(', 'unchecked_replay(')
