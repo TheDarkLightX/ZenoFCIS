@@ -206,7 +206,27 @@ class CorpusTests(unittest.TestCase):
                 S.check_schema(schema)
                 self.assertLess(S.max_depth(schema), DEEP, "the right-shape fixture must exceed every bound")
 
+    def pinned_corpus(self):
+        path = HERE / "qa/input_corpus.json"
+        self.assertTrue(path.is_file(), "pin the exact fixture membership")
+        return json.loads(path.read_bytes())
+
+    def test_historical_workspaces_from_the_predecessor_writer_round_trip(self):
+        shared = production("shared", "SharedWorkspace")
+        directory = HERE / "test-data/historical-workspaces"
+        self.assertEqual({path.name for path in directory.glob("*.json")}, {"v1-proposal.json", "v2-current.json"})
+        v1 = shared(directory / "v1-proposal.json").load()
+        self.assertIsNotNone(v1.proposal)
+        rule = next(rule for rule in v1.proposal["model"].rules if rule.id == "blocked")
+        self.assertIsNone(rule.target)
+        self.assertEqual(rule.reason, "blocked")
+        v2_file = directory / "v2-current.json"
+        v2 = shared(v2_file).load()
+        self.assertEqual(v2.view()["freshness"], {"checks": {"status": "stale"}})
+        self.assertEqual(v2.evidence, json.loads(v2_file.read_bytes())["session"]["evidence"])
+
     def test_shipped_files_pass_their_schemas(self):
+        expected = self.pinned_corpus()["files"]
         S = production("input_schema")
         refuse = S.raising(ValueError)
         policy = production("loop_workspace", "POLICY_SCHEMA")
@@ -216,7 +236,7 @@ class CorpusTests(unittest.TestCase):
         game = production("observations", "GAME_PROFILE_SCHEMA")
         relational = production("relational_observation", "PROFILE_SCHEMA")
         files = [path for path in ROOT.rglob("*.json") if "node_modules" not in path.parts and ".git" not in path.parts]
-        counts = dict(policy=0, context=0, binding=0, game=0, relational=0)
+        membership = dict(policy=[], context=[], binding=[], game=[], relational=[])
         for path in files:
             try:
                 value = json.loads(path.read_text(encoding="utf-8"))
@@ -236,26 +256,31 @@ class CorpusTests(unittest.TestCase):
                 kind, schema = "relational", relational
             else:
                 continue
-            counts[kind] += 1
+            membership[kind].append(path.relative_to(ROOT).as_posix())
             with self.subTest(path=str(path.relative_to(ROOT))):
                 S.validate(value, schema, refuse)
-        # The corpus measured on 2026-11-26: 172 policies, 16 contexts, 2 bindings, 4 game and 2 relational profiles.
-        self.assertTrue(all(counts.values()), counts)
+        self.assertEqual({kind: sorted(paths) for kind, paths in membership.items()}, expected)
 
     def test_written_workspaces_pass_their_schemas(self):
+        expected = self.pinned_corpus()["workspace_writers"]
         validate = production("shared", "validate_workspace")
+        shared = production("shared", "SharedWorkspace")
         with tempfile.TemporaryDirectory() as directory:
-            written = 0
-            for source in sorted((HERE / "examples").rglob("*.zal")):
-                path = Path(directory) / f"{written}.json"
-                try:
-                    workspace(path, source.relative_to(HERE / "examples"))
-                except ValueError:
-                    continue  # Not a reviewable model; initialize refuses it before writing.
-                written += 1
-                with self.subTest(source=source.name):
-                    validate(path.read_text(encoding="ascii"))
-            self.assertGreaterEqual(written, 2)
+            examples = HERE / "examples"
+            sources = sorted(path.relative_to(examples).as_posix() for path in examples.rglob("*.zal"))
+            self.assertEqual(sources, sorted(expected))
+            for index, source in enumerate(sources):
+                path = Path(directory) / f"{index}.json"
+                with self.subTest(source=source):
+                    if expected[source] == "refused":
+                        with self.assertRaises(ValueError):
+                            workspace(path, source)
+                        self.assertFalse(path.exists())
+                    else:
+                        saved = workspace(path, source)
+                        self.assertEqual(saved["schema"], expected[source])
+                        self.assertEqual(validate(path.read_text(encoding="ascii")), saved)
+                        self.assertEqual(shared(path).load().model.revision, saved["session"]["model"]["revision"])
 
 
 class WorkspaceRoundTripTests(Routes):

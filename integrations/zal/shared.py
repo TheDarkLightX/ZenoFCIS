@@ -15,6 +15,7 @@ import time
 
 from behavior import Refusal, canonical, parse
 import input_schema as S
+import json_numbers
 from workflow import Session, owned_examples
 
 
@@ -81,7 +82,8 @@ def _refuse_workspace(message):
 
 def validate_workspace(raw):
     """Decode a saved workspace and check it against its version's schema before any session code reads it."""
-    saved = S.decode(raw, WORKSPACE_ENVELOPE, _refuse_workspace)
+    saved = S.decode(raw, WORKSPACE_ENVELOPE, _refuse_workspace,
+                     **json_numbers.hooks(json_numbers.raising(Refusal, "Shared workspace JSON: ")))
     return S.validate(saved, WORKSPACE_SCHEMAS[saved["schema"]], _refuse_workspace)
 
 
