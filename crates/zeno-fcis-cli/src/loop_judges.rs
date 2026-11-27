@@ -54,7 +54,8 @@ use zeno_fcis_synthesis::finite::Domain;
 
 use crate::transform::sha256_hex;
 
-/// Largest declared domain these doors enumerate.
+/// Default tuple allowance for the judge test cases.
+#[cfg(test)]
 pub(super) const MAX_TUPLES: u64 = crate::loop_input_limits::DEFAULT_TUPLES;
 fn max_tuples() -> u64 {
     crate::loop_input_limits::current().door_max_tuples
@@ -203,7 +204,7 @@ impl Core {
     /// whole declared domain. Question preparation first applies the gaps profile.
     ///
     /// # Errors
-    /// No contract form, or a domain over [`MAX_TUPLES`] (inconclusive).
+    /// No contract form, or a domain over the caller's tuple allowance (inconclusive).
     pub(super) fn load(dir: &Path, question_profile: bool) -> Result<Self> {
         let read = |name: &str| -> Result<String> {
             let path = dir.join(name);
@@ -2624,7 +2625,10 @@ mod tests {
             ("authorized == (value > 4)", None),
             ("!(value)", None),
             ("value", None),
-            ("value * 170141183460469231731687303715884105727 > 0", overflow),
+            (
+                "value * 170141183460469231731687303715884105727 > 0",
+                overflow,
+            ),
             (chain.as_str(), Some("expression-too-deep")),
         ];
         assert!(core.tuples() > 0);

@@ -232,9 +232,8 @@ fn joint_dependence_on_two_omitted_fields() -> Result<(), Box<dyn std::error::Er
         "pre.100.110 == 1 && pre.100.112 == 1",
         Probe::Misses,
         |cone, loaded| {
-            cone.before.retain(|index| {
-                !matches!(loaded.positions[*index].field, Some(110 | 112))
-            });
+            cone.before
+                .retain(|index| !matches!(loaded.positions[*index].field, Some(110 | 112)));
         },
     )
 }

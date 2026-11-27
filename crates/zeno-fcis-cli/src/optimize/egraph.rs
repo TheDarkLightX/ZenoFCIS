@@ -234,6 +234,7 @@ impl EGraph {
 
     /// Builds the e-graph of an admitted program, hash-consing identical
     /// instructions, and returns the classes of its roots in order.
+    #[cfg(test)]
     pub(crate) fn from_program(
         program: &Program,
         domain: DomainInfo,
@@ -242,7 +243,7 @@ impl EGraph {
         Self::from_program_with_budget(program, domain, caps, Budget::new(TABLE_WORK, TABLE_BYTES))
     }
 
-    /// [`Self::from_program`] with an explicit table budget.
+    /// Builds the e-graph and returns its root classes under an explicit table budget.
     pub(crate) fn from_program_with_budget(
         program: &Program,
         domain: DomainInfo,
