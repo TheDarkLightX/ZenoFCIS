@@ -388,8 +388,15 @@ class PolicyConstantTests(Routes):
 class CalibrationTests(Routes):
     """Recheck each measured walker limit: every route handles a document at the limit, and the schema refuses beyond."""
 
+    def measured_limit(self, format_name):
+        measurements = json.loads((HERE / "test-data/walker-depths.json").read_bytes())
+        positions = measurements[format_name]["positions"]
+        for position in positions:
+            self.assertEqual(position["first_failing_depth"], position["largest_passing_depth"] + 1)
+        return min(position["largest_passing_depth"] for position in positions)
+
     def test_workspace_walker_limit(self):
-        limit = production("shared", "WALKER_DEPTH")
+        limit = self.measured_limit("workspace")
         saved = workspace(self.root / "seed.json")
         (self.root / "seed.json").unlink()
         (self.root / "seed.json.lock").unlink()
@@ -421,7 +428,7 @@ class CalibrationTests(Routes):
                         shutil.rmtree(self.out)
 
     def test_ladder_walker_limit(self):
-        limit = production("ladder", "WALKER_DEPTH")
+        limit = self.measured_limit("ladder")
         source = json.loads(LADDER.read_text())
         for depth, expected in ((limit, None), (limit + 1, "nests deeper than")):
             context = json.loads(json.dumps(source))

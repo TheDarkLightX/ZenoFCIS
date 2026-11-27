@@ -1,0 +1,62 @@
+{
+  "workspace": {
+    "command": "taskset -c 17 python3 -B work/calibrate_walkers.py CALIBRATION_TREE workspace OUTPUT.json",
+    "commit": "1fca5e666417507f6c2a20cb6b201d9d3b7f0d08",
+    "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "recursion_limit": 1000,
+    "machine": "trevormoc-System-Product-Name",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "cpus": [
+      17
+    ],
+    "started_utc": "2026-11-27T06:13:27Z",
+    "finished_utc": "2026-11-27T06:18:21Z",
+    "positions": [
+      {
+        "position": "v2 evidence",
+        "largest_passing_depth": 498,
+        "first_failing_depth": 499
+      },
+      {
+        "position": "v2 event data",
+        "largest_passing_depth": 496,
+        "first_failing_depth": 497
+      },
+      {
+        "position": "v1 evidence",
+        "largest_passing_depth": 995,
+        "first_failing_depth": 996
+      },
+      {
+        "position": "v1 event data",
+        "largest_passing_depth": 995,
+        "first_failing_depth": 996
+      }
+    ]
+  },
+  "ladder": {
+    "command": "taskset -c 17 python3 -B work/calibrate_walkers.py CALIBRATION_TREE ladder OUTPUT.json",
+    "commit": "1fca5e666417507f6c2a20cb6b201d9d3b7f0d08",
+    "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "recursion_limit": 1000,
+    "machine": "trevormoc-System-Product-Name",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "cpus": [
+      17
+    ],
+    "started_utc": "2026-11-27T06:18:21Z",
+    "finished_utc": "2026-11-27T06:18:58Z",
+    "positions": [
+      {
+        "position": "definition choice",
+        "largest_passing_depth": 991,
+        "first_failing_depth": 992
+      },
+      {
+        "position": "symbol choice",
+        "largest_passing_depth": 991,
+        "first_failing_depth": 992
+      }
+    ]
+  }
+}

@@ -589,12 +589,10 @@ def _number_hooks():
     return {"parse_int": parse_int, "parse_float": parse_float, "parse_constant": parse_constant}
 
 
-# Measured walker limit for a definition's or symbol's `choice`, which admit_choice inspects and names, and for
-# relational scope extensions: the largest document depth at
-# which every route that loads a context (ladder.py render, lower, parse --context, same and find, and
-# relational_profile lower) finishes without RecursionError. Measured by work/calibrate_walkers.py ladder on the
-# round-15 candidate with this bound lifted (991; ead1d6b6 gave 992), CPython 3.12.3 (recursion limit 1000), x86_64
-# Linux, 2026-11-26; test_input_schema.CalibrationTests rechecks it.
+# The measured walker limit for a definition's or symbol's `choice` also bounds relational scope extensions.
+# Measured 2026-11-27 on the Ryzen Threadripper 1950X (CPU 17), x86_64 Linux, CPython 3.12.3, recursion limit 1000.
+# taskset -c 17 python3 -B work/calibrate_walkers.py CALIBRATION_TREE ladder OUTPUT.json
+# The calibration copy lifts the schema bound. See test-data/walker-depths.json and CalibrationTests.
 WALKER_DEPTH = 991
 _TEXT, _INT, _BOOL = S.STRING, S.INTEGER, S.BOOLEAN
 _VALUE = {'any_of': [_INT, _TEXT]}
