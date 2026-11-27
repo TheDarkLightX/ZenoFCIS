@@ -9,55 +9,55 @@
   "checks": {
     "common-model": {
       "exit": 0,
-      "log_sha256": "c02f4f92ff0ae3c394b8514a636727b55aee7524e3c5e0aad93ba769c10720ad"
+      "log_sha256": "7cbb0b1aa82fa1d94f31db873e26e3fafd9f90628fc6a7d800144e88e5dcb875"
     },
     "exclusive-external-refusal": {
       "exit": 0,
-      "log_sha256": "25ad7ab0bbbc9c85d6d594091288fac1fcdb6d88df99fe68f0fa526ae2f665c3"
+      "log_sha256": "ee9aa9ea2b9da3119f62850e6be9fee80a362d7f307b2c3c0ef4dc1caf034048"
     },
     "exclusive-reopen-restored": {
       "exit": 0,
-      "log_sha256": "bc3721b500f7a72c10230872d6a8f63e573f100ac441d663582a9c498f7b8fd5"
+      "log_sha256": "cb6f146c1f68d7525ea38564cfa868991159e8aa8abd7a04a6ef1739b7b73a8b"
     },
     "foreign-publication-restored": {
       "exit": 0,
-      "log_sha256": "56da1a6aba8143a52d6c6b153e9cecf08836a06a9fbd73f2b2fc4005301fd9ee"
+      "log_sha256": "a84cdba15918b52fd8a279129036ee77f469978a48c5291aca549c602b08af23"
     },
     "generated-journey": {
       "exit": 0,
-      "log_sha256": "17172f2827b1e84e14b72243d3e3aed4d636272307dfe6b40c5e0d78c1ee1704"
+      "log_sha256": "7580aec6d642e9629e6b7a5fd50fb4b0793956a7316ed893771fd35f68ad7e44"
     },
     "independent-protocol": {
       "exit": 0,
-      "log_sha256": "2054d9558d2d62f654954c1e593b051edc2f8a8bce32cd5821e44c44d2238468"
+      "log_sha256": "7f38f1b3497e19a033aa29c90c56b133eb82104172042e8f6a4cf840e4f7927a"
     },
     "ingress-dependencies": {
       "exit": 0,
-      "log_sha256": "638460190a8ac40efb1e12fb842b86219f89b6b20a5971aa955d3b33de864e29"
+      "log_sha256": "5b20add8f3a606863b7749c559b70c8c410f408b6a017656a820e8be6a7e320d"
     },
     "ingress-durable": {
       "exit": 0,
-      "log_sha256": "634abfcd80a5b9a68c5ddc66917991fded7e4dd19777d08ad44c997899dfa9b0"
+      "log_sha256": "afe02de5754dee4d825cf1eac1d9b91623a461f4764c33aeeb15ea49712f546b"
     },
     "ingress-recovery": {
       "exit": 0,
-      "log_sha256": "7ab9821447b71d643e04921dd2a6536ed63e7484f8e457b98a4b0a57090f6a0a"
+      "log_sha256": "f4bbf1856a98f5c47815f5b99b366227672847cafe6a55acb10dda5ee470f265"
     },
     "missing-pending-restored": {
       "exit": 0,
-      "log_sha256": "16a9c5c0502108de8982a1ead84384dff1b7d73ac847e26535b1e0c8f44df206"
+      "log_sha256": "d6d3176b1b2c25ec4729e25394a82b941c25a7a85fcac104f872eed29832b4da"
     },
     "production-boundaries": {
       "exit": 0,
-      "log_sha256": "90503c3707227ef2f8e6cdd02f4ae4f1b3bcae0e2a5ee102452c88ff8eca8a14"
+      "log_sha256": "edd4535771b3c3ad11cd25a411cae90fc23b4304d4b1aaadd74b1e9047da666f"
     },
     "publication-binding": {
       "exit": 0,
-      "log_sha256": "cacf0510e7f51cd85e812c93ebe159e083a7f4f6c6b72fe22ddab562f7bf0363"
+      "log_sha256": "0314e1175151099d630af7ddff1c54d8b11967269a657040a626be08ab64db08"
     },
     "store-identity": {
       "exit": 0,
-      "log_sha256": "c5ff82e4ac8bb7ac987d72a654bf524d43c5cbc9b3f9bfc2e6c879b493b1aadc"
+      "log_sha256": "490317052c92eea0dede19f9165bbefb49bf73ec6eaf552b2d5bec644f1b4da9"
     }
   },
   "configuration": {
@@ -1848,7 +1848,7 @@
     "crates/zeno-fcis-synthesis/src/finite/value/wide.rs": "7ba3833708ab33c9267283799277c534af21ac1edec90722a6c0852cc0e2beff",
     "crates/zeno-fcis-synthesis/src/finite_runtime.rs": "6235946f54174cf0da2776f3a743d72965a64e1979c605a02b3f359e4630039b",
     "crates/zeno-fcis-synthesis/src/lib.rs": "f69c723d0f5f2bac119554c4bc5e90fc5d0ce06fc7acf2b2db061941eed0b7d9",
-    "crates/zeno-fcis-synthesis/src/system.rs": "896d2a7dfd1fc5e053f53e5715a0d72df1b5804e39a2f9efda1a18e76d79ea18",
+    "crates/zeno-fcis-synthesis/src/system.rs": "8fedb35dae1ef46acca70f10f73a525eecb1cff674147c447cf2b3c4a53c231f",
     "crates/zeno-fcis-transition/Cargo.toml": "c7a78738c0866618ab3347266e295e91a890a3977d8a038cd396dc5f64b300c4",
     "crates/zeno-fcis-transition/src/lib.rs": "023ea1e20133dfbce72d41549bcc8a33a1d59947b0dc5c68e79370ed62ac720d",
     "crates/zeno-fcis-value/Cargo.toml": "627768a842ae6bc4486b1527686cfda6fa5bca02e356659de25991a9f42087e2",
