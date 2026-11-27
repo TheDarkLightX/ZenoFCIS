@@ -256,7 +256,7 @@ def lower_text(context_path, text, rung, domain_size):
             ladder.__file__ = str(isolated / 'ladder.py')
             sys.modules[module_name] = ladder
             exec(compile(source, str(LADDER), 'exec'), ladder.__dict__)  # noqa: S102 - captured local parser
-            context = ladder.Context.from_data(context_data)
+            context = ladder.Context.from_data(context_data, ladder.RELATIONAL_CONTEXT_SCHEMA)
             tree = ladder.parse(text, rung, context)
             descriptor = _context_descriptor(ladder, source, registry, bridge_sha256, raw_context)
             query = lower_tree(ladder, context, tree, domain_size, _bound_context_id=_context_id(descriptor))

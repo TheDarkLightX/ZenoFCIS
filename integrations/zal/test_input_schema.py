@@ -467,16 +467,18 @@ class EntryPointTests(Routes):
                     self.assertTrue(packet["result"]["isError"])
 
     def test_ladder_context_is_checked_before_freeze(self):
-        Refusal = production("ladder", "Refusal")
-        from_data = production("ladder", "Context").from_data
+        ladder = production("ladder")
+        Refusal = ladder.Refusal
+        from_data = ladder.Context.from_data
         context = json.loads(LADDER.read_text())
         context["definitions"][0]["choice"] = nested(DEEP)
-        # from_data admits further scope keys for the relational bridge, free-form within the walker limit.
-        for data, pattern in (({"theory": "steps-over-integers", "value": nested(CONTEXT_DEPTH)},
-                               r"^context: \$\.value: JSON nests deeper than"), (context, r"nests deeper than")):
+        for data, schema, pattern in (({"theory": "steps-over-integers", "value": nested(CONTEXT_DEPTH)},
+                                       production("ladder", "RELATIONAL_CONTEXT_SCHEMA"),
+                                       r"^context: \$\.value: JSON nests deeper than"),
+                                      (context, ladder.CONTEXT_SCHEMA, r"nests deeper than")):
             try:
                 with self.assertRaisesRegex(Refusal, pattern):
-                    from_data(data)
+                    from_data(data, schema)
             except RecursionError:
                 self.fail("Context.from_data walked the data before checking it")
         path = self.write("context.json", {"value": nested(CONTEXT_DEPTH)})
@@ -484,6 +486,56 @@ class EntryPointTests(Routes):
             with self.subTest(command=argv[0]):
                 result = self.run_route("ladder.py", *argv)
                 self.assertTrue(result.stdout.startswith("REFUSED: context: "), result.stdout)
+
+    def test_ordinary_ladder_routes_use_the_same_closed_schema(self):
+        data = json.loads(LADDER.read_bytes())
+        data["review_note"] = "draft"
+        path = self.write("project/dex_k.json", data)
+        self.write("terminal.lock", b"")
+        for arguments in (("ladder.py", "render", path), ("run.py", "check", path),
+                          ("terminal.py", "init", "--source", path, "--workspace", self.root / "terminal", "--json")):
+            with self.subTest(route=arguments[:2]):
+                result = self.run_route(*arguments)
+                self.assertIn("unknown key 'review_note'", result.stdout + result.stderr)
+        request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                              "params": {"name": "zal_ladder_read", "arguments": {}}}) + "\n"
+        result = self.run_route("mcp.py", "--workspace", self.out, expected=0, stdin=request,
+                                env={"ZAL_LADDER_DIR": str(path.parent)})
+        packet = json.loads(result.stdout)["result"]
+        self.assertFalse(packet["isError"], packet)
+        statements = json.loads(packet["content"][0]["text"])["statements"]
+        item = next(row for row in statements if row["id"] == "project:dex_k")
+        self.assertEqual(item["status"], "refused", item)
+        self.assertIn("unknown key 'review_note'", item["refusal"])
+
+    def test_schema_refusals_do_not_enter_ladder_or_binding_processing(self):
+        ladder = production("ladder")
+        app = production("app_profile")
+        effects = production("app_effects")
+        data = json.loads(LADDER.read_bytes())
+        data["review_note"] = "draft"
+        with self.subTest(reader="ladder"), patch.object(ladder.Context, "_build", wraps=ladder.Context._build) as build:
+            with self.assertRaisesRegex(ladder.Refusal, "unknown key 'review_note'"):
+                ladder.Context.from_data(data, ladder.CONTEXT_SCHEMA)
+            self.assertEqual(build.call_count, 0)
+        for module, name, call in ((app, "_validate_binding", lambda: app._parse_binding(None, "[]")),
+                                  (effects, "_field_checks", lambda: effects._admit_binding(None, {}, {}, "rev", "[]"))):
+            with self.subTest(reader=name), patch.object(module, name, wraps=getattr(module, name)) as validate:
+                with self.assertRaisesRegex(ValueError, "binding must have exactly the declared keys"):
+                    call()
+                self.assertEqual(validate.call_count, 0)
+
+    def test_relational_context_is_an_explicit_file_dialect(self):
+        ladder = production("ladder")
+        source = HERE / "relational_profile/vendor/examples/owner_cars_context.json"
+        data = json.loads(source.read_bytes())
+        data["review_note"] = {"bound_value": 1.5}
+        path = self.write("bridge.json", data)
+        with self.assertRaisesRegex(ladder.Refusal, "unknown key 'review_note'"):
+            ladder.Context.from_data(data)
+        result = self.run_route("-m", "relational_profile", "lower", "--context", path,
+                                "--text", "exists x in D: Owner(x)", "--domain-size", "2", expected=0)
+        self.assertEqual(json.loads(result.stdout)["status"], "Lowered")
 
 
 class TopLevelShapeTests(Routes):

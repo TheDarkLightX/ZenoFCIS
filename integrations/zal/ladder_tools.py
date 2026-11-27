@@ -108,7 +108,8 @@ def read_data(path):
         raw = stream.read(MAX_FILE + 1)
     if len(raw) > MAX_FILE:
         raise l.Refusal("Ladder statement exceeds 256 KiB")
-    return json.loads(raw.decode("utf-8"), **json_numbers.hooks(json_numbers.raising(l.Refusal, "ladder statement: ")))
+    return l.check_context(json.loads(raw.decode("utf-8"),
+                                      **json_numbers.hooks(json_numbers.raising(l.Refusal, "ladder statement: "))))
 
 
 def load(statement, revision):
@@ -122,7 +123,7 @@ def load(statement, revision):
     current = revision_of(data)
     if revision != current:
         raise l.Refusal(STALE)
-    ctx = l.Context.from_data(data)
+    ctx = l.Context._build(data)
     return Statement(statement, current, data, ctx, l.parse(ctx.data["formula"], "typed", ctx))
 
 
@@ -173,7 +174,7 @@ def read_catalogue(renderer="unbound"):
         try:
             data = read_data(path)
             item["revision"] = revision_of(data)
-            ctx = l.Context.from_data(data)
+            ctx = l.Context._build(data)
             tree = l.parse(ctx.data["formula"], "typed", ctx)
             item.update(status="admitted", profile=profile(ctx), theory=ctx.data["theory"], statement_kind=ctx.data["kind"],
                         authority_status=ctx.data["authority"]["status"], typed=l.render(tree, "typed", ctx),

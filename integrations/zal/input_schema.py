@@ -4,8 +4,8 @@ A schema is plain data (dicts, lists, strings and integers), kept once beside th
 node names one JSON type:
 
 - `{"type": "object", "properties": {KEY: SCHEMA}, "required": [KEY, ...]}`: exactly these keys may occur, the
-  required ones must; no other key is admitted. An in-memory library entry may name `"additional": SCHEMA` for
-  undeclared keys; no file reader does.
+  required ones must; no other key is admitted unless the format declares `"additional": SCHEMA`. For example,
+  the relational bridge dialect declares extension values that it binds into the context identity.
 - `{"type": "map", "values": SCHEMA, "keys": STRING_SCHEMA, "max_items": N}`: an object whose keys are data.
 - `{"type": "array", "items": SCHEMA, "min_items": N, "max_items": N}` and `{"type": "tuple", "items": [SCHEMA,
   ...]}` (a fixed-length array, position by position).

@@ -292,21 +292,8 @@ class Context:
 
     @classmethod
     def from_data(cls, data, schema=None):
-        """Check data against its schema, then build the context. The schema decides a refusal; when it refuses, the
-        context's own checks run under a guard and, if they refuse too, their named reason is the refusal."""
-        try:
-            check_context(data, schema)
-        except ShapeRefusal as refusal:
-            try:
-                cls._build(data)
-            except ShapeRefusal:
-                pass
-            except Refusal as named:
-                raise named from refusal
-            except (RecursionError, KeyError, TypeError, AttributeError, IndexError, ValueError):
-                pass  # The walk the schema exists to prevent, or an unnamed shape error: the schema names it.
-            raise
-        return cls._build(data)
+        """Admit the complete context before building it."""
+        return cls._build(check_context(data, schema))
 
     @classmethod
     def _build(cls, data):
@@ -652,16 +639,16 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
 }))
 
 
-# Context.from_data is also the library entry of the relational bridge, whose contexts may carry further scope keys
-# that it binds into its context identity (relational_profile test_scope_keeps_exact_json_number_tokens_and_types);
-# those keys are free-form, bounded by the same walker limit, and keep the bridge's own number tokens.
-DATA_SCHEMA = S.check_schema({**CONTEXT_SCHEMA, 'additional': {'type': 'json', 'max_depth': WALKER_DEPTH,
-                                                               'nonfinite': True}})
+# The relational bridge dialect admits extra scope metadata. The bridge binds those keys and exact JSON number
+# tokens into its context identity. Admission applies the same walker bound to each extension value.
+RELATIONAL_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'additional': {'type': 'json', 'max_depth': WALKER_DEPTH, 'nonfinite': True},
+})
 
 
 def check_context(data, schema=None):
     """Check context or theory data against its schema before freezing or reading it."""
-    return S.validate(data, DATA_SCHEMA if schema is None else schema, _refuse_context)
+    return S.validate(data, CONTEXT_SCHEMA if schema is None else schema, _refuse_context)
 
 
 class ShapeRefusal(Refusal):
@@ -671,6 +658,8 @@ class ShapeRefusal(Refusal):
 def _refuse_context(message):
     if message == S.NESTS_TOO_DEEPLY:
         raise Refusal('context: ' + message)
+    if re.match(r'^\$\.readings\[\d+\]\.horizon:', message):
+        raise ShapeRefusal('temporal:reading-horizon: ' + message)
     raise ShapeRefusal('context: ' + message)
 
 
@@ -683,8 +672,8 @@ def _file_json(path):
 
 
 def load(path):
-    """A context file: the closed CONTEXT_SCHEMA, since only in-memory callers carry further scope keys."""
-    return Context.from_data(_file_json(path), CONTEXT_SCHEMA)
+    """Read an ordinary context file with the closed schema."""
+    return Context.from_data(_file_json(path))
 
 
 def expand(n, ctx, stack=(), derived=True):
