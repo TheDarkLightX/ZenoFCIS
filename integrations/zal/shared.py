@@ -30,7 +30,7 @@ _FREE = {"type": "json", "max_depth": WALKER_DEPTH}
 _TEXT, _NAMES = S.STRING, S.array(S.STRING)
 # Version 1 (workflow.Session.view): the loader reads the model source and revision, the evidence binding, status,
 # events, selection, owner examples and proposal; the other view fields are display copies of the same session.
-_RULE = S.obj({"id": _TEXT, "source": _TEXT, "event": _TEXT, "target": _TEXT, "guard": _FREE},
+_RULE = S.obj({"id": _TEXT, "source": _TEXT, "event": _TEXT, "target": S.nullable(_TEXT), "guard": _FREE},
               {"reason": S.nullable(_TEXT), "guard_text": _TEXT, "guard_english": _TEXT})
 _MODEL_1 = S.obj({"symbolic": _TEXT, "revision": _TEXT},
                  {"profile": _TEXT, "name": _TEXT, "states": _NAMES, "events": _NAMES, "context": _NAMES,

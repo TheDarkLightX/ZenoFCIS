@@ -287,7 +287,12 @@ class Session:
             p = deepcopy(data['proposal']); p['model'] = document(p['model'])
             need(p['base_revision'] == model.revision and p['revision'] == p['model'].revision and p['binding'] == binding(p['model'],p['evidence']), 'review proposal binding mismatch')
             session.proposal = p
-        need(session.view() == data, 'review workspace snapshot mismatch')
+        view = session.view()
+        saved_current = {'checks': {'status': 'current'}}
+        if view['freshness']['checks']['status'] == 'stale' and data['freshness'] == saved_current:
+            # A checker upgrade makes a saved current check stale at read time.
+            view['freshness'] = saved_current
+        need(view == data, 'review workspace snapshot mismatch')
         return session
 
     def review(self, candidate=False):

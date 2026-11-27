@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 
@@ -248,6 +249,86 @@ class CorpusTests(unittest.TestCase):
                 with self.subTest(source=source.name):
                     validate(path.read_text(encoding="ascii"))
             self.assertGreaterEqual(written, 2)
+
+
+class WorkspaceRoundTripTests(Routes):
+    def read_workspace(self, path):
+        shared = production("shared")
+        try:
+            return shared.SharedWorkspace(path).load()
+        except ValueError as error:
+            self.fail(f"The workspace writer's output must reopen: {error}")
+
+    def check_readers(self, path, session):
+        def read_terminal(command):
+            return json.loads(self.run_route("terminal.py", "review", "--workspace", path, "--json",
+                                             expected=0, stdin=command + "\nquit\n").stdout)
+
+        current = read_terminal("show")
+        self.assertEqual(current["revision"], session.model.revision)
+        if session.proposal is not None:
+            self.assertEqual(read_terminal("candidate")["revision"], session.proposal["revision"])
+        request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                              "params": {"name": "zal_read", "arguments": {}}}) + "\n"
+        packet = json.loads(self.run_route("mcp.py", "--workspace", path, expected=0, stdin=request).stdout)
+        self.assertFalse(packet["result"]["isError"], packet)
+        payload = json.loads(packet["result"]["content"][0]["text"])
+        self.assertEqual({key: payload[key] for key in session.view()}, session.view())
+
+    def test_current_and_proposed_reject_rules_round_trip(self):
+        shared = production("shared")
+        base = (HERE / "examples/order.zal").read_text()
+        reject = base + "\nrule blocked: draft + approve [true] -> reject blocked unchanged;\n"
+        for writer in ("api", "terminal"):
+            for proposed in (False, True):
+                with self.subTest(writer=writer, proposed=proposed):
+                    target = self.root / f"{writer}-{proposed}.json"
+                    workspace = shared.SharedWorkspace(target)
+                    source = base if proposed else reject
+                    if writer == "api":
+                        workspace.initialize(source)
+                    else:
+                        path = self.write(f"{writer}-{proposed}.zal", source.encode())
+                        result = subprocess.run([sys.executable, "-B", "terminal.py", "init", "--source", path,
+                                                 "--workspace", target, "--json"], cwd=HERE, capture_output=True,
+                                                text=True, timeout=WATCHDOG_SECONDS)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    if proposed:
+                        session = self.read_workspace(target)
+                        session.propose_human(reject, "symbolic", session.model.revision)
+                        workspace.save(session)
+                    saved = json.loads(target.read_bytes())["session"]
+                    model = saved["proposal"]["model"] if proposed else saved["model"]
+                    self.assertIsNone(next(rule["target"] for rule in model["rules"] if rule["id"] == "blocked"))
+                    self.check_readers(target, self.read_workspace(target))
+
+    def test_historical_v2_is_readable_but_acceptance_still_requires_fresh_checks(self):
+        shared = production("shared")
+        review = production("extended_review")
+        base = (HERE / "examples/order2.zal").read_text()
+        for proposed in (False, True):
+            with self.subTest(proposed=proposed):
+                target = self.root / f"historical-{proposed}.json"
+                workspace = shared.SharedWorkspace(target)
+                with patch.object(review, "identity", return_value="0" * 64):
+                    workspace.initialize(base, base=HERE / "examples")
+                    if proposed:
+                        session = self.read_workspace(target)
+                        candidate = base.replace("order_dialogue", "revised_order")
+                        self.assertNotEqual(candidate, base)
+                        session.propose_human(candidate, "symbolic", session.model.revision)
+                        workspace.save(session)
+                saved = target.read_bytes()
+                self.assertEqual(json.loads(saved)["session"]["freshness"]["checks"]["status"], "current")
+                session = self.read_workspace(target)
+                self.assertEqual(session.view()["freshness"]["checks"]["status"], "stale")
+                self.check_readers(target, session)
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    if proposed:
+                        session.accept_human(session.model.revision, session.proposal["revision"], session.display_digest())
+                    else:
+                        session.accept_current_human(session.model.revision, session.display_digest())
+                self.assertEqual(target.read_bytes(), saved)
 
 
 class CalibrationTests(Routes):
