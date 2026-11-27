@@ -36,17 +36,17 @@ _LABEL_UNIT = S.obj({"label": S.STRING, "unit": S.STRING})
 _UI = {"title": S.STRING, "action": _LABEL_UNIT, "control": _LABEL_UNIT, "variables": S.mapping(_LABEL_UNIT),
        "states": S.mapping(S.STRING), "events": S.mapping(S.obj({"label": S.STRING, "consequential": S.BOOLEAN})),
        "reasons": S.mapping(S.STRING)}
-_PRESENTATION = {"presentation": S.obj({"format": S.STRING, "commands": S.STRING})}
+_PRESENTATION = {"presentation": S.obj({"format": S.enum(PRESENTATION_FORMAT), "commands": S.enum("grouped")})}
 _OBSERVATION = S.obj({key: S.STRING for key in ("name", "kind", "source", "role", "label", "unit")})
 
 
-def _binding_schema(ui):
+def _binding_schema(required_ui):
     return S.check_schema(S.obj({"format": S.STRING, "model_revision": S.STRING, "observations": S.array(_OBSERVATION),
-                                 "ui": S.obj(_UI, ui)}))
+                                 "ui": S.obj({**_UI, **required_ui}, _PRESENTATION)}))
 
 
-BINDING_SCHEMA = _binding_schema(_PRESENTATION)
-EFFECT_BINDING_SCHEMA = _binding_schema({**_PRESENTATION, "channels": S.mapping(
+BINDING_SCHEMA = _binding_schema({})
+EFFECT_BINDING_SCHEMA = _binding_schema({"channels": S.mapping(
     S.obj({"label": S.STRING, "fields": S.mapping(_LABEL_UNIT)}))})
 
 
@@ -55,6 +55,8 @@ def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: "):
     def refuse(message):
         if message.startswith("$: "):
             _need(False, "binding must have exactly the declared keys")
+        if message.startswith("$.ui.title: expected string"):
+            _need(False, "ui.title must be visible text")
         raise behavior2.Refusal(prefix + message)
 
     return S.validate(binding, schema, refuse)

@@ -589,8 +589,8 @@ def _number_hooks():
     return {"parse_int": parse_int, "parse_float": parse_float, "parse_constant": parse_constant}
 
 
-# Measured walker limit for the free-form fields of a ladder context, a definition's or symbol's `choice`, which
-# admit_choice inspects and names, and `theory` and `profile`, which from_data names: the largest document depth at
+# Measured walker limit for a definition's or symbol's `choice`, which admit_choice inspects and names, and for
+# relational scope extensions: the largest document depth at
 # which every route that loads a context (ladder.py render, lower, parse --context, same and find, and
 # relational_profile lower) finishes without RecursionError. Measured by work/calibrate_walkers.py ladder on the
 # round-15 candidate with this bound lifted (991; ead1d6b6 gave 992), CPython 3.12.3 (recursion limit 1000), x86_64
@@ -604,11 +604,10 @@ _CHOICE = {'type': 'json', 'max_depth': WALKER_DEPTH}
 # writers in ladder_tools and relational_profile, and docs/zal/LADDER.md. Context.from_data and the theory checks
 # decide every value; the schema fixes the keys and their JSON types, so the format's depth is the schema's own
 # apart from `choice` and `theory`.
-CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
-    'theory': _CHOICE,  # theory_info names every missing or non-string theory as unsupported-theory.
-    'profile': _CHOICE,  # from_data names every profile that is not its theory's as profile-theory-mismatch.
+_CONTEXT_PROPERTIES = {
+    'theory': _TEXT, 'profile': _TEXT,
     'id': _TEXT, 'kind': _TEXT, 'scope': _TEXT, 'formula': _TEXT,
-    'authority': S.obj({}, {'status': _TEXT, 'source': _TEXT}),
+    'authority': S.obj({'status': _TEXT}, {'source': _TEXT}),
     'domains': S.mapping(S.obj({}, {'member': _TEXT, 'plural': _TEXT, 'noun': _TEXT, 'article': _TEXT,
                                     'definition': _TEXT, 'values': S.array(_VALUE), 'integer': _BOOL,
                                     'trace': _BOOL})),
@@ -636,7 +635,10 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
     # The refund recovery question (refund_context): its bound, observer, actions and source binding.
     'bound': _INT, 'observer': _TEXT, 'allowed_actions': S.array(_TEXT), 'source_sha256': _TEXT,
     'checker_route': _TEXT,
-}))
+}
+_CONTEXT_REQUIRED = ('theory', 'kind', 'authority', 'domains', 'symbols', 'definitions')
+CONTEXT_SCHEMA = S.check_schema(S.obj({key: _CONTEXT_PROPERTIES[key] for key in _CONTEXT_REQUIRED},
+                                      _CONTEXT_PROPERTIES))
 
 TEMPORAL_CONTEXT_SCHEMA = S.check_schema({
     **CONTEXT_SCHEMA, 'properties': {**CONTEXT_SCHEMA['properties'], 'assumptions': S.nullable(S.obj({
@@ -680,6 +682,10 @@ def _refuse_context(message):
         raise Refusal('context: ' + message)
     if re.match(r'^\$\.readings\[\d+\]\.horizon:', message):
         raise ShapeRefusal('temporal:reading-horizon: ' + message)
+    if message.startswith('$.theory:') or message == "$: missing key 'theory'":
+        raise ShapeRefusal('unsupported-theory: ' + message)
+    if message.startswith('$.profile:'):
+        raise ShapeRefusal('context:profile-theory-mismatch: ' + message)
     raise ShapeRefusal('context: ' + message)
 
 

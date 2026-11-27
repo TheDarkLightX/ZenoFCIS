@@ -1,0 +1,168 @@
+{
+  "zal/shared-workspace/1": {
+    "schema": [
+      "shared",
+      "WORKSPACE_SCHEMAS",
+      "zal/shared-workspace/1"
+    ],
+    "later_check": "SharedWorkspace.load compares the displayed rule guards with the model reconstructed from the symbolic source.",
+    "test": "test_input_formats.InputFormatTests.test_shared_workspace_checks_evidence_counts_and_guard_display"
+  },
+  "zal/shared-workspace/2": {
+    "schema": [
+      "shared",
+      "WORKSPACE_SCHEMAS",
+      "zal/shared-workspace/2"
+    ],
+    "later_check": "ExtendedSession.restore checks the document, evidence, and proposal bindings. Acceptance reruns the current checker.",
+    "test": "test_input_schema.WorkspaceRoundTripTests.test_historical_v2_is_readable_but_acceptance_still_requires_fresh_checks"
+  },
+  "ordinary ladder context and theory file": {
+    "schema": [
+      "ladder",
+      "CONTEXT_SCHEMA"
+    ],
+    "later_check": "Context._build checks the theory, profile, definitions and admit_choice. Individual commands that render a statement require its formula.",
+    "test": "test_input_formats.InputFormatTests.test_ladder_context_requires_structure_then_checks_choice_meaning"
+  },
+  "temporal ladder context": {
+    "schema": [
+      "ladder",
+      "TEMPORAL_CONTEXT_SCHEMA"
+    ],
+    "later_check": "check_temporal_formula requires declared assumptions for eventuality, until and bounded response.",
+    "test": "test_input_schema.TemporalAssumptionsTests.test_null_is_allowed_for_safety_and_requires_assumptions_for_eventuality"
+  },
+  "refund recovery ladder context": {
+    "schema": [
+      "ladder",
+      "REFUND_CONTEXT_SCHEMA"
+    ],
+    "later_check": "The recovery scope check binds the distinct receiver and shell assumptions.",
+    "test": "test_refund_ladder.RefundLadderTests.test_meaning_fields_invalidate_review"
+  },
+  "relational bridge ladder context": {
+    "schema": [
+      "ladder",
+      "RELATIONAL_CONTEXT_SCHEMA"
+    ],
+    "later_check": "The provider checks JSON token spelling and resource bounds. The bridge binds extension values by their exact JSON number tokens.",
+    "test": "test_input_schema.EntryPointTests.test_relational_context_is_an_explicit_file_dialect"
+  },
+  "JSON trace": {
+    "schema": [
+      "behavior",
+      "TRACE_SCHEMA"
+    ],
+    "later_check": "behavior.replay enforces the profile-1 step bound and model observation types. behavior2._replay_steps applies the caller's profile-2 allowance and model input types.",
+    "test": "test_input_formats.InputFormatTests.test_terminal_trace_checks_shape_and_profile_one_checks_step_values"
+  },
+  "MCP trace tool arguments": {
+    "schema": null,
+    "later_check": "mcp.validate checks the declared tool arguments before replay checks model input types.",
+    "test": "test_input_formats.InputFormatTests.test_terminal_trace_checks_shape_and_profile_one_checks_step_values"
+  },
+  "terminal controlled-text trace": {
+    "schema": null,
+    "later_check": "terminal.trace_inputs checks the controlled text and replay validates each step against its model.",
+    "test": "test_input_formats.InputFormatTests.test_terminal_trace_checks_shape_and_profile_one_checks_step_values"
+  },
+  "zeno-fcis/template-declarative-policy/2": {
+    "schema": [
+      "loop_workspace",
+      "POLICY_SCHEMA"
+    ],
+    "later_check": "The native reader checks expression types, decimal ID ranges, post destinations, bindings and policy validity against the contract.",
+    "test": "test_input_formats.InputFormatTests.test_policy_boundaries_refuse_duplicate_and_noncanonical_members"
+  },
+  "design idiom instance list": {
+    "schema": [
+      "loop_coverage",
+      "IDIOMS_SCHEMA"
+    ],
+    "later_check": "loop_coverage._proposals checks the row allowance, version tag, nonempty metadata and known dimension before reading the law text.",
+    "test": "test_input_formats.InputFormatTests.test_idiom_instance_metadata_has_a_later_value_check"
+  },
+  "coverage proposal lines": {
+    "schema": null,
+    "later_check": "loop_coverage._proposals checks one complete law or ZAL statement per line and its proposal allowance.",
+    "test": "test_loop_coverage.CoverageBinaryTests.test_proposal_preflight_matches_five_fact_export_and_refuses_wrong_field"
+  },
+  "zal/capture-workspace/1": {
+    "schema": [
+      "capture_workspace",
+      "WORKSPACE_SCHEMA"
+    ],
+    "later_check": "CaptureWorkspace.load checks transcript continuity. CaptureWorkspace.packet_data checks agreement with the native session ABI.",
+    "test": "test_input_formats.InputFormatTests.test_capture_workspace_checks_its_writer_tag_revision_and_abi"
+  },
+  "zal/observation-game/1": {
+    "schema": [
+      "observations",
+      "GAME_PROFILE_SCHEMA"
+    ],
+    "later_check": "observation_game.parse_profile checks the schema tag, observation mode, state owner, cost bounds and model correspondence.",
+    "test": "test_input_formats.InputFormatTests.test_observation_game_checks_profile_values_and_names_the_diagram_dialect"
+  },
+  "zal/observation-game/2": {
+    "schema": [
+      "observations",
+      "GAME_PROFILE_SCHEMA"
+    ],
+    "later_check": "observations.prepare requires the caller's matching resource policy. Diagram generation selects the legacy profile at admission.",
+    "test": "test_input_formats.InputFormatTests.test_observation_game_checks_profile_values_and_names_the_diagram_dialect"
+  },
+  "zal/relational-observation/1": {
+    "schema": [
+      "relational_observation",
+      "PROFILE_SCHEMA"
+    ],
+    "later_check": "relational_observation.parse_profile checks the version and at least two distinct initial secret alternatives.",
+    "test": "test_input_formats.InputFormatTests.test_relational_observation_checks_tag_and_secret_alternatives"
+  },
+  "zal/app-binding/1": {
+    "schema": [
+      "app_profile",
+      "BINDING_SCHEMA"
+    ],
+    "later_check": "app_profile._validate_binding checks labels, declared fields, revisions and observation roles against the model.",
+    "test": "test_input_formats.InputFormatTests.test_application_binding_checks_presentation_and_effect_channels"
+  },
+  "zal/app-binding/1 with effect channels": {
+    "schema": [
+      "app_profile",
+      "EFFECT_BINDING_SCHEMA"
+    ],
+    "later_check": "app_effects._field_checks checks coverage of declared channels, payload fields and consequential events.",
+    "test": "test_input_formats.InputFormatTests.test_application_binding_checks_presentation_and_effect_channels"
+  },
+  "UI POST bodies by action": {
+    "schema": [
+      "server",
+      "POST_SCHEMAS"
+    ],
+    "later_check": "Transport checks live request IDs and answer membership. Export checks the current revision and example corpus digest.",
+    "test": "test_input_formats.InputFormatTests.test_ui_answer_lists_and_export_digest_are_required"
+  },
+  "lift source-map sidecar": {
+    "schema": [
+      "lift",
+      "SOURCE_MAP_SCHEMA"
+    ],
+    "later_check": "lift.replay compares the admitted mapping with a fresh interpretation and asks the native checker for a new result.",
+    "test": "test_input_formats.WrittenFormatTests.test_refine_check_requires_the_written_lift_sidecar_format"
+  },
+  "zeno-fcis/zal-loop-workspace/1": {
+    "schema": [
+      "loop_workspace",
+      "WORKSPACE_SCHEMA"
+    ],
+    "later_check": "LoopWorkspace.load checks the event chain and stored negative records. Requirements and learn workspaces also replay their mode bindings.",
+    "test": "test_input_formats.WrittenFormatTests.test_loop_workspace_has_its_own_closed_envelope_and_state_keys"
+  },
+  "structured agent act and proposal": {
+    "schema": null,
+    "later_check": "workflow.Session.agent_act checks the exact field set, revision and object IDs before recording an act.",
+    "test": "test_input_formats.InputFormatTests.test_agent_proposal_fields_are_checked_before_altering_the_workspace"
+  }
+}

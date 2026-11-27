@@ -175,11 +175,7 @@ class ValidatorTests(unittest.TestCase):
 
 
 # Each registered user-input format: (module, schema attribute).
-FORMATS = (("shared", "WORKSPACE_SCHEMAS"), ("ladder", "CONTEXT_SCHEMA"), ("behavior", "TRACE_SCHEMA"),
-           ("loop_workspace", "POLICY_SCHEMA"), ("loop_coverage", "IDIOMS_SCHEMA"),
-           ("capture_workspace", "WORKSPACE_SCHEMA"), ("observations", "GAME_PROFILE_SCHEMA"),
-           ("relational_observation", "PROFILE_SCHEMA"), ("app_profile", "BINDING_SCHEMA"),
-           ("app_profile", "EFFECT_BINDING_SCHEMA"), ("server", "POST_SCHEMAS"))
+FORMAT_REGISTRY = json.loads((HERE / "qa/input_formats.json").read_bytes())
 
 
 class CorpusTests(unittest.TestCase):
@@ -187,10 +183,20 @@ class CorpusTests(unittest.TestCase):
 
     def schemas(self):
         out = {}
-        for module, attribute in FORMATS:
+        for dialect, entry in FORMAT_REGISTRY.items():
+            self.assertTrue(entry["later_check"], dialect)
+            module, case, method = entry["test"].split(".")
+            self.assertTrue(callable(getattr(production(module, case), method, None)), entry["test"])
+            if entry["schema"] is None:
+                continue
+            module, attribute, *variant = entry["schema"]
             value = production(module, attribute)
-            for name, schema in (value.items() if attribute.endswith("SCHEMAS") else [(attribute, value)]):
-                out[f"{module}.{name}"] = schema
+            if variant:
+                out[dialect] = value[variant[0]]
+            elif attribute == "POST_SCHEMAS":
+                out.update({f"{dialect}/{name}": schema for name, schema in value.items()})
+            else:
+                out[dialect] = value
         return out
 
     def test_every_registered_schema_is_well_formed_and_bounded(self):
@@ -204,7 +210,7 @@ class CorpusTests(unittest.TestCase):
         S = production("input_schema")
         refuse = S.raising(ValueError)
         policy = production("loop_workspace", "POLICY_SCHEMA")
-        context = production("ladder", "CONTEXT_SCHEMA")
+        context_schema = production("ladder", "context_schema")
         binding = production("app_profile", "BINDING_SCHEMA")
         effects = production("app_profile", "EFFECT_BINDING_SCHEMA")
         game = production("observations", "GAME_PROFILE_SCHEMA")
@@ -221,7 +227,7 @@ class CorpusTests(unittest.TestCase):
             if path.name == "policy.json" and path.parent.name == "v2":
                 kind, schema = "policy", policy
             elif "theory" in value and isinstance(value.get("domains"), dict):
-                kind, schema = "context", context
+                kind, schema = "context", context_schema(value)
             elif value.get("format") == "zal/app-binding/1":
                 kind, schema = "binding", effects if "channels" in value.get("ui", {}) else binding
             elif value.get("schema") in ("zal/observation-game/1", "zal/observation-game/2"):
@@ -472,7 +478,7 @@ class EntryPointTests(Routes):
         from_data = ladder.Context.from_data
         context = json.loads(LADDER.read_text())
         context["definitions"][0]["choice"] = nested(DEEP)
-        for data, schema, pattern in (({"theory": "steps-over-integers", "value": nested(CONTEXT_DEPTH)},
+        for data, schema, pattern in (({**json.loads(LADDER.read_bytes()), "value": nested(CONTEXT_DEPTH)},
                                        production("ladder", "RELATIONAL_CONTEXT_SCHEMA"),
                                        r"^context: \$\.value: JSON nests deeper than"),
                                       (context, ladder.CONTEXT_SCHEMA, r"nests deeper than")):

@@ -756,6 +756,16 @@ use, not against any handler. The file CLI selects typed machines and effect
 signatures by header. The review terminal and MCP also admit typed machines
 and check their finite carriers. The browser workspace supports profile 1.
 
+## Input formats and model checks
+
+The input format registry names the ZAL profile files, workspace versions,
+transport bodies and auxiliary files checked by the input contract. Each entry
+identifies its schema or route parser, the checks performed after admission,
+and a regression test. The relational bridge context includes exact-token
+scope extensions. Ordinary project ladder contexts use closed object shapes.
+Observation diagrams use game profile version 1. Checking game profile version
+2 requires an explicit matching caller policy. [Input format registry](../../integrations/zal/qa/input_formats.json)
+
 ## Source identity migration in 2.8
 
 Machine lens and simulation identities hash repository-relative source names

@@ -31,7 +31,7 @@ POST_SCHEMAS = {name: S.check_schema(schema) for name, schema in {
     "discuss": S.obj({"message": _TEXT, "revision": _REV},
                      {"demo": S.BOOLEAN, "trace_inputs": S.nullable(TRACE_SCHEMA), "cursor": S.nullable(S.INTEGER)}),
     "steer": S.obj({"turn_id": _TEXT, "message": _TEXT}),
-    "answer": S.obj({"request_id": {"any_of": [S.INTEGER, S.STRING]}, "answers": S.mapping(S.array(_TEXT))}),
+    "answer": S.obj({"request_id": {"any_of": [S.INTEGER, S.STRING]}, "answers": S.mapping(S.array(_TEXT, min_items=1))}),
     "select": S.obj({"object_id": _TEXT, "revision": _REV}),
     "propose": S.obj({"surface": _TEXT, "syntax": S.enum("symbolic", "english"), "revision": _REV}),
     "accept": S.obj({"base_revision": _REV, "candidate_revision": _REV}, {"examples_digest": S.nullable(_TEXT)}),
@@ -40,7 +40,7 @@ POST_SCHEMAS = {name: S.check_schema(schema) for name, schema in {
     "decision": S.obj(_INPUT),
     "explain": S.obj(_INPUT),
     "help": S.obj({"revision": _REV, "topic": _TEXT}),
-    "export": S.obj({"revision": _REV}, {"examples_digest": S.nullable(_TEXT)}),
+    "export": S.obj({"revision": _REV, "examples_digest": _TEXT}),
 }.items()}
 
 

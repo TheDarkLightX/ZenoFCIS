@@ -55,7 +55,7 @@ import loop_judges as J
 import loop_language as Z
 import loop_versions as versions
 import loop_learn as L
-from shared import SharedWorkspace
+from shared import WALKER_DEPTH as SHARED_WALKER_DEPTH, SharedWorkspace
 
 SCHEMA = "zeno-fcis/zal-loop-workspace/1"
 VIEW_SCHEMA = "zeno-fcis/zal-loop-view/2"
@@ -66,6 +66,23 @@ JUDGE_KINDS = ("accepted", "refuted", "region", "site", "completed", "unrealizab
                "expected", "interface", "exact", "holds", "exception", "missing", "same")
 ROUTED = ("law", "invariant", "scenario", "probe", "rule", "decompose")
 ROOT_KINDS = ("state", "command", "context")
+
+# A loop transcript uses the same local snapshot depth allowance as shared review. The fields with
+# operation-specific receipts are bounded JSON data. The event chain and mode checker validate their meaning.
+_LOOP_DATA = {"type": "json", "max_depth": SHARED_WALKER_DEPTH}
+_LOOP_OBJECT = S.mapping(_LOOP_DATA)
+_LOOP_EVENT = S.obj({"seq": S.INTEGER, "author": S.STRING, "act": _LOOP_OBJECT, "symbolic": S.STRING,
+                     "english": S.STRING, "prev": S.nullable(S.SHA256), "hash": S.SHA256},
+                    {"negative_context": _LOOP_OBJECT, "reply_to": S.INTEGER, "detail": _LOOP_DATA})
+WORKSPACE_SCHEMA = S.check_schema(S.obj({"schema": S.enum(SCHEMA), "loop": S.obj(
+    {"profile": S.enum(Z.PROFILE), "subject": _LOOP_OBJECT, "cli": S.STRING, "questions": _LOOP_OBJECT,
+     "events": S.array(_LOOP_EVENT), "next_document": S.INTEGER, "next_question": S.INTEGER,
+     "meanings": _LOOP_OBJECT, "refuted": _LOOP_OBJECT, "authority": S.enum("none")},
+    {"family": S.nullable(S.obj({"name": S.STRING, "manifest": S.STRING})), "contract": S.STRING,
+     "subject_files": S.mapping(S.SHA256), "original_program": S.STRING, "session": S.nullable(S.STRING),
+     "incumbent": S.nullable(_LOOP_OBJECT), "original": S.nullable(_LOOP_OBJECT),
+     **{name: _LOOP_OBJECT for name in ("version_space", "learn", "proposed", "decompositions", "invariants", "rules")},
+     "confirmed": S.array(_LOOP_DATA), "imported_negatives": S.array(_LOOP_DATA)})}))
 
 # Learn replies remain judge-only in EVERY workspace, including ordinary ones.
 JUDGE_KINDS += L.JUDGE_KINDS
@@ -85,21 +102,22 @@ def _zeno_lines(text: str):
 # CASE_KEYS, DELIVERY_KEYS, ADOPTION_KEYS, EVOLUTION_KEYS, SHORTCUT_KEYS and the delivery-law keys); the native
 # reader remains the authority on expression types in context. Expressions are Boolean or integer constants,
 # or text, so the format is not recursive and its depth is the schema's own.
-_ID = {"type": "string", "pattern": "[0-9]+"}
+_ID = {"type": "string", "pattern": "0|[1-9][0-9]*"}
 _SCALAR = {"any_of": [S.BOOLEAN, S.INTEGER, S.STRING]}
 _DELIVERY = S.obj({"ordinal": S.INTEGER, "channel": S.INTEGER, "destination": S.STRING,
                    "payload": S.mapping(_SCALAR, keys=_ID), "idempotency_ordinal": S.INTEGER})
-_CASE = S.obj({"when": _SCALAR, "class": S.STRING},
-              {"reason": S.nullable(S.INTEGER), "post": S.mapping(_SCALAR), "outbox": S.array(_DELIVERY),
-               "rule": S.STRING})
+_CASE = S.obj({"when": _SCALAR, "class": S.enum("Accept", "Reject", "CommittedFailure"),
+               # Native post destinations include indexed accesses such as 110[command.101.121].
+               "reason": S.nullable(S.INTEGER), "post": S.mapping(_SCALAR), "outbox": S.array(_DELIVERY)},
+              {"rule": S.STRING})
 _OBSERVATION = S.obj({"channel": S.INTEGER}, {"field": S.INTEGER, "destination": S.STRING})
 POLICY_SCHEMA = S.check_schema(S.obj(
-    {"schema": S.STRING, "template": S.STRING, "roots": S.obj({"state": S.INTEGER, "command": S.INTEGER,
-                                                               "context": S.INTEGER}),
-     "cases": S.array(_CASE), "genesis": S.mapping(_SCALAR)},
-    {"leaf_bindings": S.mapping(S.array({"any_of": [S.INTEGER, S.STRING]}), keys=_ID),
-     "variables": S.mapping(_SCALAR), "law_kinds": S.mapping(S.STRING, keys=_ID),
-     "delivery_laws": S.mapping(S.obj({"max_deliveries": S.INTEGER, "observations": S.mapping(_OBSERVATION)}),
+    {"schema": S.STRING, "template": S.STRING, "roots": S.obj({name: {"type": "integer", "enum": [root]}
+        for name, root in zip(ROOT_KINDS, (100, 101, 102), strict=True)}),  # Native rules.rs root type IDs.
+     "cases": S.array(_CASE), "genesis": S.mapping(_SCALAR, keys=_ID),
+     "leaf_bindings": S.mapping(S.array({"any_of": [S.INTEGER, S.STRING]}), keys=_ID),
+     "variables": S.mapping(_SCALAR), "law_kinds": S.mapping(S.STRING, keys=_ID)},
+    {"delivery_laws": S.mapping(S.obj({"max_deliveries": S.INTEGER, "observations": S.mapping(_OBSERVATION)}),
                                 keys=_ID),
      "framework_failure_law": S.INTEGER, "framework_reject_law": S.INTEGER,
      "adoptions": S.array(S.obj({"candidate_sha256": S.STRING, "receipt_sha256": S.STRING, "usage": S.STRING,
@@ -111,9 +129,17 @@ POLICY_SCHEMA = S.check_schema(S.obj(
      "idempotency": S.STRING, "original_domain": S.STRING}))
 
 
-def contract_policy(text, error_type=Refusal, prefix="v2/policy.json: "):
+def contract_policy(text, error_type=Refusal, prefix="v2/policy.json: ", *, refuse=None):
     """Decode and check a contract rules file with the Rust reader's i128-only numeric policy."""
-    return S.decode(text, POLICY_SCHEMA, S.raising(error_type, prefix),
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise Refusal(prefix + "duplicate JSON key: " + S._shown(key))
+            result[key] = value
+        return result
+
+    return S.decode(text, POLICY_SCHEMA, refuse or S.raising(error_type, prefix), object_pairs_hook=unique,
                     **json_numbers.integer_only(json_numbers.raising(error_type, prefix), json_numbers.I128))
 
 
@@ -342,12 +368,13 @@ class LoopWorkspace:
             raise Refusal("No loop workspace here; run terminal.py loop init first")
         if self.path.stat().st_size > MAX_BYTES:
             raise Refusal("Loop workspace exceeds its size bound")
-        try:
-            saved = json.loads(self.path.read_text(encoding="ascii"))
-        except RecursionError as error:
-            raise Refusal("Loop workspace JSON nests too deeply") from error
-        if not isinstance(saved, dict) or set(saved) != {"schema", "loop"} or saved["schema"] != SCHEMA:
-            raise Refusal("Unknown loop workspace format")
+        def refuse(message):
+            if message == S.NESTS_TOO_DEEPLY:
+                raise Refusal("Loop workspace JSON nests too deeply")
+            raise Refusal("Unknown loop workspace format: " + message)
+
+        saved = S.decode(self.path.read_text(encoding="ascii"), WORKSPACE_SCHEMA, refuse,
+                         **json_numbers.hooks(json_numbers.raising(Refusal, "Loop workspace: ")))
         state = saved["loop"]
         prev = None
         for event in state["events"]:

@@ -340,10 +340,10 @@ def _refuse(prefix):
 
 def read_policy(text):
     """The contract rules file as coverage reads it, checked against the loop's policy schema."""
-    from loop_workspace import POLICY_SCHEMA
+    from loop_workspace import contract_policy
 
-    return S.decode(text, POLICY_SCHEMA, _refuse("v2/policy.json: "), **json_numbers.integer_only(
-        json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
+    prefix = "v2/policy.json: "
+    return contract_policy(text, ValueError, prefix, refuse=_refuse(prefix))
 
 
 def native_contract_check(binary, subject):

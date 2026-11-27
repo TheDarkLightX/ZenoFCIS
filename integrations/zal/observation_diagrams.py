@@ -22,7 +22,6 @@ sys.path.insert(0, str(ROOT / "tools" / "trace_game"))
 from arena_check import check as check_certificate
 from arena_spec import parse as parse_arena
 import input_schema as S
-import json_numbers
 
 MAX_NODES = 64
 MAX_EDGES = 256
@@ -233,17 +232,16 @@ def artifacts(source, profile_path):
     """Generate views from a real ZAL source and the exact observation profile."""
     import behavior
     import observation_game
-    from game_spec import unique, reject_number
+    from observations import GAME_PROFILE_SCHEMA, decode
     with source.open(encoding="ascii") as stream:
         text = stream.read(behavior.MAX_SOURCE + 1)
     with profile_path.open(encoding="utf-8") as stream:
         profile_text = stream.read(65537)
     _need(len(profile_text.encode()) <= 65536, "diagram profile byte bound")
     model = behavior.parse(text)
-    value = json.loads(profile_text, object_pairs_hook=unique, parse_float=reject_number, parse_constant=reject_number,
-                       parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError)))
-    from observations import GAME_PROFILE_SCHEMA
+    value = decode(profile_text)
     S.validate(value, GAME_PROFILE_SCHEMA, S.raising(ValueError, "observation profile: "))
+    _need(value["schema"] == observation_game.SCHEMA, "diagram game profile requires zal/observation-game/1")
     profile = observation_game.parse_profile(value, model)
     report = observation_game.check(model, profile)
     _need(report["status"] != "UNKNOWN", "diagram requires complete checked model")
