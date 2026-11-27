@@ -35,6 +35,28 @@ def count_query():
             'weights': {}, 'context_id': 'transport-fixture'}
 
 
+class StandalonePinTests(unittest.TestCase):
+    def test_entry_pins_are_reproducible_and_detect_source_changes(self):
+        generator = ROOT.parent / 'qa/refresh_relational_entry_pins.py'
+        self.assertTrue(generator.is_file(), 'standalone source pins need a checked producer')
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for name in ('__main__.py', 'profile.py', 'bridge.py'):
+                shutil.copyfile(ROOT / name, directory / name)
+            command = [sys.executable, '-B', generator, '--directory', directory]
+            original = (directory / '__main__.py').read_bytes()
+            subprocess.run(command, check=True)
+            with (directory / 'bridge.py').open('ab') as stream:
+                stream.write(b'\n# Different captured source bytes.\n')
+            stale = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(stale.returncode, 1)
+            self.assertIn('standalone source pins differ', stale.stderr)
+            self.assertEqual((directory / '__main__.py').read_bytes(), original)
+            subprocess.run([*command, '--write'], check=True)
+            self.assertNotEqual((directory / '__main__.py').read_bytes(), original)
+            subprocess.run(command, check=True)
+
+
 def count_answer():
     return {'status': 'ExactCount', 'value': '1', 'domain_size': '1',
             'engine': 'population-definitions/1', 'work': '1',
