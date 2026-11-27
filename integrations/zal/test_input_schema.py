@@ -573,6 +573,26 @@ class TopLevelShapeTests(Routes):
             self.run_route("terminal.py", "capture", "show", "--workspace", wrong, "--cli", sys.executable, expected=1)
 
 
+class TemporalAssumptionsTests(Routes):
+    def test_null_is_allowed_for_safety_and_requires_assumptions_for_eventuality(self):
+        data = json.loads((HERE / "examples/temporal/vault_drain.json").read_bytes())
+        data["assumptions"] = None
+        source = self.write("safety.json", data)
+        result = self.run_route("ladder.py", "render", source, expected=0)
+        self.assertIn("Assumptions: none declared", result.stdout)
+        data["formula"] = re.sub(r"\balways\b", "eventually", data["formula"], count=1)
+        eventual = self.write("eventual.json", data)
+        result = self.run_route("ladder.py", "render", eventual)
+        self.assertIn("temporal:explicit-assumptions-required", result.stdout)
+
+    def test_assumption_object_has_exactly_three_declared_fields(self):
+        data = json.loads((HERE / "examples/temporal/vault_drain.json").read_bytes())
+        data["assumptions"]["review_note"] = "typo"
+        source = self.write("extra.json", data)
+        result = self.run_route("ladder.py", "render", source)
+        self.assertIn("$.assumptions: unknown key 'review_note'", result.stdout)
+
+
 class CoverageTests(Routes):
     """F3: a decodable policy that is not the rules format, or that the native reader calls contract-invalid,
     exits 65 before --out exists, as COVERAGE_CARD says."""

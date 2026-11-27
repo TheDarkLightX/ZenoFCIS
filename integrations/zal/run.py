@@ -66,8 +66,8 @@ def ladder_json_refusal(source, path):
         return None
     if not isinstance(data, dict):
         return None
-    from ladder import CONTEXT_SCHEMA, PROFILE as LADDER_PROFILE, REGISTRY as LADDER_REGISTRY, TEMPORAL_PROFILE, \
-        TEMPORAL_THEORY
+    from ladder import PROFILE as LADDER_PROFILE, REGISTRY as LADDER_REGISTRY, TEMPORAL_PROFILE, TEMPORAL_THEORY, \
+        context_schema
 
     schema = data.get("profile")
     theory = data.get("theory")
@@ -78,7 +78,7 @@ def ladder_json_refusal(source, path):
     if schema not in {LADDER_PROFILE, TEMPORAL_PROFILE}:
         return None
     # A file that names a ladder profile is a ladder context: check the whole document before naming its tool.
-    input_schema.validate(data, CONTEXT_SCHEMA, input_schema.raising(behavior.Refusal, "Source JSON: "))
+    input_schema.validate(data, context_schema(data), input_schema.raising(behavior.Refusal, "Source JSON: "))
     command = "python3 -I integrations/zal/ladder.py render " + shlex.quote(str(path))
     return {
         "status": "refused",

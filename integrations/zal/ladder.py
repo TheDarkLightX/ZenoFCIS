@@ -638,6 +638,17 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
     'checker_route': _TEXT,
 }))
 
+TEMPORAL_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'properties': {**CONTEXT_SCHEMA['properties'], 'assumptions': S.nullable(S.obj({
+        key: _TEXT for key in ('formula', 'definition', 'version')
+    }))},
+})
+REFUND_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'properties': {**CONTEXT_SCHEMA['properties'], 'assumptions': S.obj({key: _TEXT for key in (
+        'attempt', 'retry', 'receiver', 'identity', 'business_during_recovery', 'resources',
+    )})},
+})
+
 
 # The relational bridge dialect admits extra scope metadata. The bridge binds those keys and exact JSON number
 # tokens into its context identity. Admission applies the same walker bound to each extension value.
@@ -646,9 +657,18 @@ RELATIONAL_CONTEXT_SCHEMA = S.check_schema({
 })
 
 
+def context_schema(data):
+    theory = data.get('theory') if isinstance(data, Mapping) else None
+    if theory == TEMPORAL_THEORY:
+        return TEMPORAL_CONTEXT_SCHEMA
+    if theory == REFUND_THEORY:
+        return REFUND_CONTEXT_SCHEMA
+    return CONTEXT_SCHEMA
+
+
 def check_context(data, schema=None):
     """Check context or theory data against its schema before freezing or reading it."""
-    return S.validate(data, CONTEXT_SCHEMA if schema is None else schema, _refuse_context)
+    return S.validate(data, context_schema(data) if schema is None else schema, _refuse_context)
 
 
 class ShapeRefusal(Refusal):
@@ -1849,7 +1869,7 @@ def fixture_text(n,ctx,fixture):
 
 
 def file_theory(path):
-    name=check_context(_file_json(path), CONTEXT_SCHEMA).get('theory')
+    name=check_context(_file_json(path)).get('theory')
     if not isinstance(name,str) or not name:
         raise Refusal('unsupported-theory: '+str(name))
     return name
