@@ -81,6 +81,24 @@ fn explicit_input_and_constant_costs_cross_old_ceilings_and_refuse_zero() {
 }
 
 #[test]
+fn default_case_candidates_match_the_explicit_default_allowance() {
+    let subject = subject(4);
+    let constants = BTreeSet::from([7]);
+    for kind in [Kind::Bool, Kind::Int] {
+        assert_eq!(
+            sketch::default_candidates(&subject, kind, &constants),
+            sketch::default_candidates_with_limit(
+                &subject,
+                kind,
+                &constants,
+                sketch::DEFAULT_MAX_CASE_CONSTANTS,
+            )
+            .unwrap()
+        );
+    }
+}
+
+#[test]
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_door_input_preparation() {
     let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();

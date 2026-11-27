@@ -306,7 +306,8 @@ impl Primitive {
         };
         let seed = Program::try_new(inputs, outputs, vec![zero], vec![0])
             .map_err(|e| refuse(&format!("probe:{e}")))?;
-        let probe = lower_outputs(&[body.clone()], &vocabulary, &seed).map_err(|e| refuse(&e.0))?;
+        let probe = lower_outputs(core::slice::from_ref(&body), &vocabulary, &seed)
+            .map_err(|e| refuse(&e.0))?;
         Ok(Self {
             name,
             parameters,

@@ -4,7 +4,7 @@ use zeno_fcis_codec::CanonicalEncode;
 use zeno_fcis_program_search::macros::{self, DEFAULT_MAX_WORK};
 use zeno_fcis_synthesis::finite::{Domain, MAX_NODES, Op, Program};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A full admitted graph with no curated shape: every discovery window is
     // visited, and no corpus-size-dependent provenance span cap intervenes.
     let nodes = std::iter::once(Op::Bool(true))
@@ -15,16 +15,17 @@ fn main() {
         vec![Domain::Bool],
         nodes,
         vec![(MAX_NODES - 1) as u16],
-    )
-    .unwrap();
-    let bytes = p.value().unwrap().canonical_bytes().unwrap();
+    )?;
+    let bytes = p.value()?.canonical_bytes()?;
     println!("fixture_nodes={} fixture_bytes={}", MAX_NODES, bytes.len());
     for programs in [16, 64, 256] {
         let originals = vec![(bytes.as_slice(), String::new()); programs];
         let started = Instant::now();
         let result =
             macros::discover_with_program_limit(&originals, DEFAULT_MAX_WORK * 16, programs)
-                .unwrap();
+                .map_err(|reason| {
+                    format!("discovery for {programs} programs stopped: {reason:?}")
+                })?;
         println!(
             "programs={programs} work={} packages={} seconds={:.9}",
             result.work,
@@ -53,4 +54,5 @@ fn main() {
             ),
         }
     }
+    Ok(())
 }

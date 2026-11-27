@@ -318,8 +318,7 @@ pub fn default_candidates(
     kind: Kind,
     sketch_constants: &BTreeSet<i128>,
 ) -> Vec<i128> {
-    default_candidates_with_limit(subject, kind, sketch_constants, DEFAULT_MAX_CASE_CONSTANTS)
-        .expect("positive default case cost")
+    default_candidates_for_cases(subject, kind, sketch_constants, DEFAULT_MAX_CASE_CONSTANTS)
 }
 
 /// Same advisory constant candidates under a positive caller-selected case cost.
@@ -332,8 +331,22 @@ pub fn default_candidates_with_limit(
     if max_cases == 0 {
         return Err(Refusal::new("case constant limit must be positive"));
     }
+    Ok(default_candidates_for_cases(
+        subject,
+        kind,
+        sketch_constants,
+        max_cases,
+    ))
+}
+
+fn default_candidates_for_cases(
+    subject: &Subject,
+    kind: Kind,
+    sketch_constants: &BTreeSet<i128>,
+    max_cases: usize,
+) -> Vec<i128> {
     if kind == Kind::Bool {
-        return Ok(vec![0, 1]);
+        return vec![0, 1];
     }
     let mut found: BTreeSet<i128> = [-1, 0, 1, 2].into_iter().collect();
     found.extend(sketch_constants.iter().copied());
@@ -391,7 +404,7 @@ pub fn default_candidates_with_limit(
             .filter(|v| !found.contains(v))
             .take(16),
     );
-    Ok(base)
+    base
 }
 
 /// Borrowed invocation inputs shared by original-based and explicit-target search.

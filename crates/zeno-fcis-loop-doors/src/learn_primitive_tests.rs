@@ -101,7 +101,7 @@ fn primitive_boolean_arguments_agree_with_the_library_probe() {
     .unwrap();
     let result = analyze_with_primitives(
         &spec,
-        &[primitive.clone()],
+        core::slice::from_ref(&primitive),
         &mut Budget::new(Limits::default()),
     )
     .unwrap();
