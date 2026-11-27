@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -329,6 +330,53 @@ class WorkspaceRoundTripTests(Routes):
                     else:
                         session.accept_current_human(session.model.revision, session.display_digest())
                 self.assertEqual(target.read_bytes(), saved)
+
+
+@unittest.skipUnless(NATIVE, "set COVERAGE_TEST_BIN to the pinned zeno-fcis CLI")
+class PolicyConstantTests(Routes):
+    def check_contract(self, subject, edit, project=None):
+        contract = self.root / subject
+        shutil.copytree(ROOT / "examples" / subject, contract)
+        policy = contract / "v2/policy.json"
+        data = json.loads(policy.read_bytes())
+        edit(data)
+        policy.write_text(json.dumps(data), encoding="ascii")
+        if project is not None:
+            source = contract / "project.zeno"
+            text = source.read_text(encoding="ascii")
+            changed = project(text)
+            self.assertNotEqual(text, changed)
+            source.write_text(changed, encoding="ascii")
+        native = subprocess.run([NATIVE, "contract", "diff", contract, contract, "--format", "json"],
+                                capture_output=True, text=True, timeout=WATCHDOG_SECONDS)
+        self.assertEqual(native.returncode, 0, native.stdout + native.stderr)
+        self.assertEqual(json.loads(native.stdout)["status"], "classified")
+        try:
+            fields = production("loop_workspace", "fields_of")(contract)
+        except ValueError as error:
+            self.fail(f"Python refused the native-admitted contract: {error}")
+        self.assertEqual(fields["policy"], data)
+
+    def test_native_and_python_read_constant_variables(self):
+        self.check_contract("guide-counter", lambda policy: policy["variables"].update(zero=0, always=True))
+
+    def test_native_and_python_read_boolean_delivery_payload(self):
+        def boolean_payload(policy):
+            policy["leaf_bindings"]["109"] = ["Bool"]
+            policy["cases"][5]["outbox"][0]["payload"]["132"] = True
+
+        self.check_contract("dual-approval", boolean_payload, lambda source: source.replace(
+            "field 110", "type 109 bool Confirmed;\nfield 132 104 confirmed 109;\nfield 110", 1))
+
+    def test_case_condition_uses_the_expression_grammar_before_type_checking(self):
+        text = (ROOT / "examples/guide-counter/v2/policy.json").read_text()
+        data = json.loads(text)
+        data["cases"][0]["when"] = 0
+        try:
+            parsed = production("loop_workspace", "contract_policy")(json.dumps(data))
+        except ValueError as error:
+            self.fail(f"A numeric expression must reach the native type check: {error}")
+        self.assertIs(type(parsed["cases"][0]["when"]), int)
 
 
 class CalibrationTests(Routes):
