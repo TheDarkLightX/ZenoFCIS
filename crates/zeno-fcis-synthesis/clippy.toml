@@ -1,0 +1,3 @@
+# Keep the approved evaluator source bytes for system.rs's test fixture.
+# Production unwraps and the expect lint retain their workspace settings.
+allow-unwrap-in-tests = true
