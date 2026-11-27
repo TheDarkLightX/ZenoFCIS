@@ -13,15 +13,15 @@ fn subject(count: u64) -> Subject {
         min: 0,
         max: i128::from(count - 1),
     };
-    let program =
-        Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0]).unwrap();
+    let program = Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0])
+        .unwrap_or_else(|error| panic!("{error:?}"));
     let vocabulary = Vocabulary::new(
         vec!["x".into()],
         vec![domain],
         vec![domain],
         &BTreeMap::new(),
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("{error:?}"));
     Subject::new(
         program,
         vocabulary,
@@ -29,7 +29,7 @@ fn subject(count: u64) -> Subject {
         Some(i128::from(count)),
         count,
     )
-    .unwrap()
+    .unwrap_or_else(|error| panic!("{error:?}"))
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn explicit_input_and_constant_costs_cross_old_ceilings_and_refuse_zero() {
             &BTreeSet::new(),
             count as usize
         )
-        .unwrap()
+        .unwrap_or_else(|error| panic!("{error:?}"))
         .is_empty()
     );
 }
@@ -93,7 +93,7 @@ fn default_case_candidates_match_the_explicit_default_allowance() {
                 &constants,
                 sketch::DEFAULT_MAX_CASE_CONSTANTS,
             )
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error:?}"))
         );
     }
 }
@@ -101,20 +101,25 @@ fn default_case_candidates_match_the_explicit_default_allowance() {
 #[test]
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_door_input_preparation() {
-    let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let count = std::env::var("CAPS_SWEEP_COUNT")
+        .ok()
+        .and_then(|value| value.parse::<std::num::NonZeroU64>().ok())
+        .unwrap_or_else(|| panic!("CAPS_SWEEP_COUNT must be a positive integer"))
+        .get();
     let began = std::time::Instant::now();
     let subject = subject(count);
     let subject_seconds = began.elapsed().as_secs_f64();
     let began = std::time::Instant::now();
     let source = format!("?c[0..{count}]");
-    expr::parse_with_range_limit(&source, 0, Allow::ALL, i128::from(count)).unwrap();
+    expr::parse_with_range_limit(&source, 0, Allow::ALL, i128::from(count))
+        .unwrap_or_else(|error| panic!("{error:?}"));
     let constants = sketch::default_candidates_with_limit(
         &subject,
         Kind::Int,
         &BTreeSet::new(),
         count as usize,
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("{error:?}"));
     assert!(!constants.is_empty());
     println!(
         "CAPS_MEASURE {{\"case\":\"door-inputs\",\"inputs\":{count},\"subject_seconds\":{subject_seconds},\"case_preparation_seconds\":{}}}",

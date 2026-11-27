@@ -434,11 +434,11 @@ mod cost_tests {
 
     fn source() -> Vec<u8> {
         Program::try_new(vec![], vec![Domain::Bool], vec![Op::Bool(true)], vec![0])
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error:?}"))
             .value()
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error:?}"))
             .canonical_bytes()
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error:?}"))
     }
 
     #[test]
@@ -452,13 +452,15 @@ mod cost_tests {
         }
         let bytes = source();
         let originals = [(bytes.as_slice(), String::new())];
-        let completed = discover(&originals, DEFAULT_MAX_WORK).unwrap();
+        let completed =
+            discover(&originals, DEFAULT_MAX_WORK).unwrap_or_else(|error| panic!("{error:?}"));
         assert!(completed.work > 0);
         assert!(matches!(
             discover(&originals, completed.work - 1),
             Err(Stop::Work)
         ));
-        let exact = discover(&originals, completed.work).unwrap();
+        let exact =
+            discover(&originals, completed.work).unwrap_or_else(|error| panic!("{error:?}"));
         assert_eq!(exact.packages, completed.packages);
         // The previous default was an undocumented hard ceiling, even when
         // the actual discovery work was tiny.
@@ -473,11 +475,16 @@ mod cost_tests {
             discover(&originals, DEFAULT_MAX_WORK),
             Err(Stop::Limit)
         ));
-        let completed =
-            discover_with_program_limit(&originals, DEFAULT_MAX_WORK, originals.len()).unwrap();
+        let completed = discover_with_program_limit(&originals, DEFAULT_MAX_WORK, originals.len())
+            .unwrap_or_else(|error| panic!("{error:?}"));
         assert_eq!(completed.packages.len(), originals.len());
         for p in &completed.packages {
-            assert_eq!(kernel::check(&bytes, p).unwrap().bytes(), bytes);
+            assert_eq!(
+                kernel::check(&bytes, p)
+                    .unwrap_or_else(|error| panic!("{error:?}"))
+                    .bytes(),
+                bytes
+            );
         }
     }
 }

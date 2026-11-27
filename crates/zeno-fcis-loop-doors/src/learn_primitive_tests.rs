@@ -25,7 +25,7 @@ fn integers(name: &str, parameters: &[&str], body: &str) -> Primitive {
         Kind::Int,
         body,
     )
-    .unwrap()
+    .unwrap_or_else(|error| panic!("{error:?}"))
 }
 
 #[test]
@@ -42,11 +42,14 @@ fn primitive_expansion_preserves_asymmetric_parameter_order() {
     let primitive = integers("double_subtract", &["a", "b"], "(a + a) - b");
     assert_eq!(primitive.description_len(), 5);
     let mut budget = Budget::new(Limits::default());
-    let result = analyze_with_primitives(&spec, &[primitive], &mut budget).unwrap();
+    let result = analyze_with_primitives(&spec, &[primitive], &mut budget)
+        .unwrap_or_else(|error| panic!("{error:?}"));
     assert_eq!(result.status, Status::Determined);
     assert_eq!(result.representatives[0].size, 3);
     assert_eq!(expr::size(&result.representatives[0].expression), 5);
-    let candidate = result.candidate.unwrap();
+    let candidate = result
+        .candidate
+        .unwrap_or_else(|| panic!("expected a learned candidate"));
     for x in 0..=2 {
         for y in 0..=2 {
             assert_eq!(candidate.evaluate(&[x, y]), Ok(vec![2 * x - y]));
@@ -70,13 +73,19 @@ fn primitive_nesting_repeats_parameters_and_returns_owned_fixed_ir() {
         })
         .collect();
     let primitives = vec![integers("triple", &["a"], "(a + a) + a")];
-    let result =
-        analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default())).unwrap();
+    let result = analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default()))
+        .unwrap_or_else(|error| panic!("{error:?}"));
     drop(primitives);
     assert_eq!(result.status, Status::Determined);
     assert_eq!(result.representatives[0].size, 3);
     assert_eq!(expr::size(&result.representatives[0].expression), 17);
-    assert_eq!(result.candidate.unwrap().evaluate(&[2]), Ok(vec![18]));
+    assert_eq!(
+        result
+            .candidate
+            .unwrap_or_else(|| panic!("expected a learned candidate"))
+            .evaluate(&[2]),
+        Ok(vec![18])
+    );
 }
 
 #[test]
@@ -98,14 +107,16 @@ fn primitive_boolean_arguments_agree_with_the_library_probe() {
         Kind::Bool,
         "a && !b",
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("{error:?}"));
     let result = analyze_with_primitives(
         &spec,
         core::slice::from_ref(&primitive),
         &mut Budget::new(Limits::default()),
     )
-    .unwrap();
-    let candidate = result.candidate.unwrap();
+    .unwrap_or_else(|error| panic!("{error:?}"));
+    let candidate = result
+        .candidate
+        .unwrap_or_else(|| panic!("expected a learned candidate"));
     for x in 0..=1 {
         for y in 0..=1 {
             assert_eq!(
@@ -130,9 +141,11 @@ fn primitive_intermediate_fault_does_not_join_equal_success() {
         output: vec![i128::MAX - 1],
     }];
     let primitive = integers("guarded", &["a"], "(a + 1) - 1");
-    let result =
-        analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default())).unwrap();
-    let question = result.question.unwrap();
+    let result = analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default()))
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let question = result
+        .question
+        .unwrap_or_else(|| panic!("expected a distinguishing question"));
     assert_eq!(question.input, vec![i128::MAX]);
     assert!(
         question.buckets[0]
@@ -161,19 +174,25 @@ fn primitive_reaches_beyond_twelve_fixed_addition_nodes_without_raising_caps() {
     spec.operations = vec![Operation::Add];
     assert_eq!(
         analyze(&spec, &mut Budget::new(Limits::default()))
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error:?}"))
             .status,
         Status::OutsideVocabulary
     );
     spec.operations.clear();
     let primitive = integers("sevenfold", &["a"], "a + a + a + a + a + a + a");
     assert_eq!(primitive.description_len(), 13);
-    let result =
-        analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default())).unwrap();
+    let result = analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default()))
+        .unwrap_or_else(|error| panic!("{error:?}"));
     assert_eq!(result.status, Status::Determined);
     assert_eq!(result.representatives[0].size, 2);
     assert_eq!(expr::size(&result.representatives[0].expression), 13);
-    assert_eq!(result.candidate.unwrap().evaluate(&[2]), Ok(vec![14]));
+    assert_eq!(
+        result
+            .candidate
+            .unwrap_or_else(|| panic!("expected a learned candidate"))
+            .evaluate(&[2]),
+        Ok(vec![14])
+    );
 }
 
 #[test]
@@ -197,13 +216,16 @@ fn primitive_five_seven_and_eight_argument_partitions_stream_correctly() {
             Kind::Int,
             &body,
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("{error:?}"));
         let result =
             analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default()))
-                .unwrap();
+                .unwrap_or_else(|error| panic!("{error:?}"));
         assert_eq!(result.representatives[0].size, arity + 1);
         assert_eq!(
-            result.candidate.unwrap().evaluate(&[1]),
+            result
+                .candidate
+                .unwrap_or_else(|| panic!("expected a learned candidate"))
+                .evaluate(&[1]),
             Ok(vec![arity as i128])
         );
     }
@@ -230,7 +252,8 @@ fn primitive_ill_typed_recursive_unused_and_oversized_bodies_are_named_refusals(
     ];
     for (name, body) in specimens {
         let error = Primitive::new(name.into(), vec![("a".into(), Kind::Int)], Kind::Int, &body)
-            .unwrap_err();
+            .err()
+            .unwrap_or_else(|| panic!("expected the primitive to be refused"));
         assert!(
             matches!(error,Stop::Refused(ref reason) if reason.starts_with(&format!("learn-primitive:{name}:"))),
             "{error:?}"
@@ -242,7 +265,8 @@ fn primitive_ill_typed_recursive_unused_and_oversized_bodies_are_named_refusals(
         Kind::Int,
         "a",
     )
-    .unwrap_err();
+    .err()
+    .unwrap_or_else(|| panic!("expected the primitive to be refused"));
     assert!(matches!(error,Stop::Refused(ref s) if s=="learn-primitive:unused:unused-parameter"));
 }
 
@@ -253,7 +277,9 @@ fn primitive_section_ceiling_and_duplicate_names_refuse_before_tables() {
         .map(|k| integers(&format!("f{k}"), &["a"], "a+1"))
         .collect::<Vec<_>>();
     let mut budget = Budget::new(Limits::default());
-    let error = analyze_with_primitives(&spec, &primitives, &mut budget).unwrap_err();
+    let error = analyze_with_primitives(&spec, &primitives, &mut budget)
+        .err()
+        .unwrap_or_else(|| panic!("expected the primitive to be refused"));
     assert_eq!(
         error,
         Stop::Refused("learn-primitive:f20:operation-ceiling".into())
@@ -262,7 +288,8 @@ fn primitive_section_ceiling_and_duplicate_names_refuse_before_tables() {
     let p = integers("same", &["a"], "a+1");
     assert_eq!(
         analyze_with_primitives(&spec, &[p.clone(), p], &mut Budget::new(Limits::default()))
-            .unwrap_err(),
+            .err()
+            .unwrap_or_else(|| panic!("expected the primitive to be refused")),
         Stop::Refused("learn-primitive:same:duplicate-name".into())
     );
 }
@@ -270,10 +297,14 @@ fn primitive_section_ceiling_and_duplicate_names_refuse_before_tables() {
 #[test]
 fn primitive_expansion_checks_size_before_substitution_allocation() {
     let primitive = integers("triple", &["a"], "a+a+a");
-    let argument = expr::parse(&balanced_add(129), 0, expr::Allow::PLAIN).unwrap();
+    let argument = expr::parse(&balanced_add(129), 0, expr::Allow::PLAIN)
+        .unwrap_or_else(|error| panic!("{error:?}"));
     let mut budget = Budget::new(Limits::default());
     assert_eq!(
-        primitive.expand(&[argument], &mut budget).unwrap_err(),
+        primitive
+            .expand(&[argument], &mut budget)
+            .err()
+            .unwrap_or_else(|| panic!("expected the primitive to be refused")),
         Stop::Inconclusive("learn-primitive:triple:expanded-expression-budget".into())
     );
     assert_eq!(budget.usage().work, 0);
@@ -286,15 +317,20 @@ fn primitive_empty_extension_preserves_v1_usage_and_golden_proposals() {
     spec.operations = vec![Operation::Add, Operation::Sub];
     let mut old_budget = Budget::new(Limits::default());
     let mut new_budget = Budget::new(Limits::default());
-    let old = analyze(&spec, &mut old_budget).unwrap();
-    let new = analyze_with_primitives(&spec, &[], &mut new_budget).unwrap();
+    let old = analyze(&spec, &mut old_budget).unwrap_or_else(|error| panic!("{error:?}"));
+    let new = analyze_with_primitives(&spec, &[], &mut new_budget)
+        .unwrap_or_else(|error| panic!("{error:?}"));
     assert_eq!(old_budget.usage(), new_budget.usage());
     assert_eq!(old.by_size, vec![[3, 0], [0, 0], [13, 0]]);
     assert_eq!(old.by_size, new.by_size);
     assert_eq!(old.counts, new.counts);
     assert_eq!(old.question, new.question);
     assert_eq!(
-        old.candidate.unwrap().nodes(),
-        new.candidate.unwrap().nodes()
+        old.candidate
+            .unwrap_or_else(|| panic!("expected a learned candidate"))
+            .nodes(),
+        new.candidate
+            .unwrap_or_else(|| panic!("expected a learned candidate"))
+            .nodes()
     );
 }

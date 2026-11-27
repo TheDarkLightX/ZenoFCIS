@@ -431,7 +431,10 @@ fn deep_nesting_is_refused_before_the_parser_descends() {
                     ["1"; 600].join(" + "),
                 ];
                 for text in forms {
-                    let reason = parse(&text, 0, Allow::ALL).unwrap_err().0;
+                    let Err(error) = parse(&text, 0, Allow::ALL) else {
+                        panic!("the parser admitted excessive nesting");
+                    };
+                    let reason = error.0;
                     assert!(reason.starts_with("expression-too-deep"), "{reason}");
                 }
                 // The PLG printer wraps every negation in parentheses: three
@@ -442,7 +445,9 @@ fn deep_nesting_is_refused_before_the_parser_descends() {
                 }
             })
             .unwrap_or_else(|error| panic!("spawn: {error}"));
-        worker.join().expect("depth guard on the measured stack");
+        worker
+            .join()
+            .unwrap_or_else(|error| std::panic::resume_unwind(error));
     }
     // a shallow nested expression still parses
     assert!(parse("((x)) == 0 && !(!y)", 0, Allow::ALL).is_ok());
