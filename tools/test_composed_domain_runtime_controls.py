@@ -3,6 +3,9 @@
 
 Specimens are isolated copies. Source and diagnostic evidence are retained next
  to the JSON receipt. Build errors and unrelated failures never count as kills.
+Set ZENO_FCIS_COMPOSED_NATIVE_TIMEOUT_SECONDS to a positive integer for a
+per-command limit. By default the enclosing acceptance run supplies the time
+budget because cold build time depends on the host and its assigned jobs.
 """
 from __future__ import annotations
 import argparse
@@ -30,9 +33,24 @@ PRE_VETO_TEST = 'checked_composition::obligations_tests::outside_failure_is_chec
 OBLIGATIONS = Path('crates/zeno-fcis-contract/src/checked_composition/obligations.rs')
 OBLIGATION_TESTS = OBLIGATIONS.with_name('obligations_tests.rs')
 MINIMUM_BUILD_SPACE = 6 * 1024**3
+NATIVE_TIMEOUT_ENV = 'ZENO_FCIS_COMPOSED_NATIVE_TIMEOUT_SECONDS'
 
 
-def run_native(command, specimen, logs, label, environment):
+def native_timeout(value):
+    if value is None:
+        return None
+    try:
+        seconds = int(value)
+        # subprocess forms its deadline using the monotonic clock's floating point seconds.
+        float(seconds)
+    except (ValueError, OverflowError):
+        seconds = 0
+    if seconds <= 0:
+        raise ValueError(f'{NATIVE_TIMEOUT_ENV} must be a positive integer in seconds')
+    return seconds
+
+
+def run_native(command, specimen, logs, label, environment, *, timeout):
     if command[0] == 'cargo':
         target = Path(environment['CARGO_TARGET_DIR'])
         require_build_space(specimen, target, minimum=MINIMUM_BUILD_SPACE)
@@ -40,8 +58,13 @@ def run_native(command, specimen, logs, label, environment):
             'work': str(specimen), 'target': str(target),
             'minimum_free_bytes': MINIMUM_BUILD_SPACE}) + '\n')
     (logs / (label + '.command.json')).write_text(json.dumps(command) + '\n')
-    process = subprocess.run(command, cwd=specimen, env=environment,
-        capture_output=True, text=True, timeout=600)
+    try:
+        process = subprocess.run(command, cwd=specimen, env=environment,
+            capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        (logs / (label + '.stdout')).write_bytes(error.stdout or b'')
+        (logs / (label + '.stderr')).write_bytes(error.stderr or b'')
+        raise RuntimeError(f'{label} exceeded {NATIVE_TIMEOUT_ENV}={timeout} seconds') from error
     (logs / (label + '.stdout')).write_text(process.stdout)
     (logs / (label + '.stderr')).write_text(process.stderr)
     return process
@@ -88,7 +111,12 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--only', choices=(*NATIVE, 'nonparticipant_commits', PRE_VETO))
     parser.add_argument('--work-dir', type=Path, help='directory for isolated specimens and logs')
-    args = parser.parse_args(); args.out.parent.mkdir(parents=True, exist_ok=True)
+    args = parser.parse_args()
+    try:
+        timeout = native_timeout(os.environ.get(NATIVE_TIMEOUT_ENV))
+    except ValueError as error:
+        parser.error(str(error))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     work = args.work_dir or args.out.parent
     work.mkdir(parents=True, exist_ok=True)
     logs = Path(tempfile.mkdtemp(prefix='composed-native-', dir=work)).resolve()
@@ -108,7 +136,7 @@ def main():
     results = []
 
     def run(label, args):
-        return run_native(args, specimen, logs, label, environment)
+        return run_native(args, specimen, logs, label, environment, timeout=timeout)
 
     try:
         if bound_sources(specimen) != source_sha256:

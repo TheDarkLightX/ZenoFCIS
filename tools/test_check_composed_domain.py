@@ -3,8 +3,31 @@ import copy
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 import check_composed_domain as gate
+import test_composed_domain_runtime_controls as native
+
+
+class NativeTimeout(unittest.TestCase):
+    def test_native_timeout_is_caller_selected(self):
+        self.assertIsNone(native.native_timeout(None))
+        self.assertEqual(native.native_timeout('900'), 900)
+        for invalid in ('', '0', '-1', 'forever'):
+            with self.assertRaisesRegex(ValueError, 'ZENO_FCIS_COMPOSED_NATIVE_TIMEOUT_SECONDS'):
+                native.native_timeout(invalid)
+
+    def test_timeout_refuses_and_retains_partial_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            expired = subprocess.TimeoutExpired(['native'], 1, output=b'partial\n', stderr=b'log\n')
+            with patch.object(native.subprocess, 'run', side_effect=expired) as run:
+                with self.assertRaisesRegex(RuntimeError, 'specimen-build exceeded .*1'):
+                    native.run_native(['native'], work, work, 'specimen-build', {}, timeout=1)
+            self.assertEqual(run.call_args.kwargs['timeout'], 1)
+            self.assertEqual((work / 'specimen-build.stdout').read_bytes(), b'partial\n')
+            self.assertEqual((work / 'specimen-build.stderr').read_bytes(), b'log\n')
 
 
 class SourceCoverage(unittest.TestCase):
