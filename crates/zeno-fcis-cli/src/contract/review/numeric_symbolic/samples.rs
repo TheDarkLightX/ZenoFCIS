@@ -103,53 +103,6 @@ fn push(
     Ok(())
 }
 
-#[cfg(test)]
-mod caps_sweep {
-    use super::*;
-    #[test]
-    fn advisory_measurement_requires_a_positive_count() {
-        for invalid in [None, Some(""), Some("zero"), Some("0")] {
-            assert_eq!(
-                guard_row_count(invalid),
-                Err("CAPS_SWEEP_COUNT must be a positive integer")
-            );
-        }
-        assert_eq!(guard_row_count(Some("2")), Ok(2));
-    }
-
-    #[test]
-    fn advisory_row_budget_refuses_before_an_extra_allocation() {
-        let mut rows = Vec::new();
-        push(&mut rows, vec![Atom::Bool(true)], 1).unwrap();
-        assert!(push(&mut rows, vec![Atom::Bool(false)], 1).is_err());
-        assert_eq!(rows.len(), 1);
-    }
-
-    fn guard_row_count(value: Option<&str>) -> Result<usize, &'static str> {
-        value
-            .and_then(|value| value.parse::<std::num::NonZeroUsize>().ok())
-            .map(std::num::NonZeroUsize::get)
-            .ok_or("CAPS_SWEEP_COUNT must be a positive integer")
-    }
-
-    #[test]
-    #[ignore = "advisory row allocation cost only; no solver verdict"]
-    fn measure_guard_rows() -> Result<(), &'static str> {
-        let count = guard_row_count(std::env::var("CAPS_SWEEP_COUNT").ok().as_deref())?;
-        let mut rows = Vec::new();
-        let began = std::time::Instant::now();
-        for _ in 0..count {
-            push(&mut rows, vec![Atom::Bool(true)], count).unwrap();
-        }
-        assert_eq!(rows.len(), count);
-        assert!(push(&mut rows, vec![Atom::Bool(true)], count).is_err());
-        println!(
-            "CAPS_MEASURE {{\"case\":\"guard-row-storage-only\",\"items\":{count},\"seconds\":{}}}",
-            began.elapsed().as_secs_f64()
-        );
-        Ok(())
-    }
-}
 pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, ContractError> {
     let max_rows = crate::loop_input_limits::current()
         .numeric_guard_samples
@@ -251,4 +204,53 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
         }
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn advisory_measurement_requires_a_positive_count() {
+        for invalid in [None, Some(""), Some("zero"), Some("0")] {
+            assert_eq!(
+                guard_row_count(invalid),
+                Err("CAPS_SWEEP_COUNT must be a positive integer")
+            );
+        }
+        assert_eq!(guard_row_count(Some("2")), Ok(2));
+    }
+
+    #[test]
+    fn advisory_row_budget_refuses_before_an_extra_allocation() {
+        let mut rows = Vec::new();
+        assert!(push(&mut rows, vec![Atom::Bool(true)], 1).is_ok());
+        assert!(push(&mut rows, vec![Atom::Bool(false)], 1).is_err());
+        assert_eq!(rows.len(), 1);
+    }
+
+    fn guard_row_count(value: Option<&str>) -> Result<usize, &'static str> {
+        value
+            .and_then(|value| value.parse::<std::num::NonZeroUsize>().ok())
+            .map(std::num::NonZeroUsize::get)
+            .ok_or("CAPS_SWEEP_COUNT must be a positive integer")
+    }
+
+    #[test]
+    #[ignore = "advisory row allocation cost only; no solver verdict"]
+    fn measure_guard_rows() -> Result<(), &'static str> {
+        let count = guard_row_count(std::env::var("CAPS_SWEEP_COUNT").ok().as_deref())?;
+        let mut rows = Vec::new();
+        let began = std::time::Instant::now();
+        for _ in 0..count {
+            push(&mut rows, vec![Atom::Bool(true)], count)
+                .map_err(|_| "guard allocation exceeded CAPS_SWEEP_COUNT")?;
+        }
+        assert_eq!(rows.len(), count);
+        assert!(push(&mut rows, vec![Atom::Bool(true)], count).is_err());
+        println!(
+            "CAPS_MEASURE {{\"case\":\"guard-row-storage-only\",\"items\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+        Ok(())
+    }
 }
