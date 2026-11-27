@@ -8,7 +8,8 @@ Subcommands:
   the guarded budget, the ten-core ladder with its over-budget variants, and the
   planted faults. Components are the declared core-component instances, made with
   tools/instantiate_core.py and compiled with `generate contract`, and the fixture
-  contracts under `contracts/`. Every pin is computed, never copied.
+  contracts under `contracts/`. The historical `/1` refusal fixture retains
+  its original pins.
 - `run --cli BIN --out DIR [--seed S] [--plain N] [--wired N] [--start K --count M]`
   generates the compositions of the seed (plain and wired), checks each with `/3`,
   explores its reachable product with the independent reference
@@ -227,8 +228,13 @@ def fixture_sets(pins: Pins, root: Path) -> dict[str, str]:
         entry(pins, guarded, "budget", "budget", True, "true", {"amount": "amount", "authorized": "true"},
               "authorized == 1", "remaining <= 3"),
     ], [])
-    # The same guard as a `/1` leaf, which `/1` refuses: a leaf owns state.
-    guard_pins = pins.of(guarded / "guard")
+    # f4e4b024 preserved these historical /1 pins when rebinding the /3
+    # evaluator. The /1 checker refuses the empty ownership before checking pins.
+    guard_pins = {
+        "policy_sha256": "f1f852e9cef9eab5b93df08960f6a513d5600827bc3b1aeb2c3055b4263857ba",
+        "program_sha256": "16b399e6ab6b0e20bad5f8ae8056bebf373f5fea64b9eacaf9ec6e2262ae9799",
+        "project_sha256": "e0b22b648a977c4168b6fcb46521fcfbb1786f33016a94735e6515697e9b001a",
+    }
     out["guarded/v1-guard.json"] = json.dumps({
         "schema": "zeno-fcis/checked-composition/1", "checker": "zeno-fcis/checked-composition-checker/1",
         "name": "guard-as-a-leaf", "edges": [],
