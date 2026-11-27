@@ -34,6 +34,7 @@ OBLIGATIONS = Path('crates/zeno-fcis-contract/src/checked_composition/obligation
 OBLIGATION_TESTS = OBLIGATIONS.with_name('obligations_tests.rs')
 MINIMUM_BUILD_SPACE = 6 * 1024**3
 NATIVE_TIMEOUT_ENV = 'ZENO_FCIS_COMPOSED_NATIVE_TIMEOUT_SECONDS'
+NATIVE_SPECIMEN_IGNORE = shutil.ignore_patterns('.git', 'target', '__pycache__', 'node_modules')
 
 
 def native_timeout(value):
@@ -122,7 +123,7 @@ def main():
     logs = Path(tempfile.mkdtemp(prefix='composed-native-', dir=work)).resolve()
     source_sha256 = bound_sources(gate.ROOT)
     specimen = logs / 'source'
-    shutil.copytree(gate.ROOT, specimen, ignore=shutil.ignore_patterns('.git', 'target', '__pycache__'))
+    shutil.copytree(gate.ROOT, specimen, ignore=NATIVE_SPECIMEN_IGNORE)
     # Never let a mutant overwrite another checkout's normal binary or cached
     # diagnostics. Even a shared target supplied by the caller gets its own
     # invocation-specific subtree for these mutation specimens.

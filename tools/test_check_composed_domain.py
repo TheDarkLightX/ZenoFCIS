@@ -29,6 +29,10 @@ class NativeTimeout(unittest.TestCase):
             self.assertEqual((work / 'specimen-build.stdout').read_bytes(), b'partial\n')
             self.assertEqual((work / 'specimen-build.stderr').read_bytes(), b'log\n')
 
+    def test_native_specimen_uses_repository_sources_without_installed_packages(self):
+        omitted = native.NATIVE_SPECIMEN_IGNORE(Path('/source'), ['node_modules', 'crates', 'test-data'])
+        self.assertEqual(omitted, {'node_modules'})
+
 
 class SourceCoverage(unittest.TestCase):
     def test_checkpoint_controls_are_distinct_and_target_the_bridge(self):
