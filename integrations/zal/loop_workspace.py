@@ -393,79 +393,86 @@ class LoopWorkspace:
         return doors.resolve_cli(self.cli_given or (state or {}).get("cli"))
 
     # -- lifecycle ---------------------------------------------------------------------------------------------
+    def _initialize(self, prepare):
+        import negative_memory as NM
+
+        with self.locked():
+            outputs = (self.data, self.view_path, NM.journal(self).path, self.path)
+            if any(path.exists() or path.is_symlink() for path in outputs):
+                raise Refusal("Loop workspace already exists; existing work is preserved")
+            with tempfile.TemporaryDirectory(prefix=f".{self.path.name}.stage-", dir=self.path.parent) as directory:
+                staged = LoopWorkspace(Path(directory) / self.path.name, self.cli_given)
+                view = prepare(staged)
+                view["workspace"] = str(self.path)
+                staged._atomic(staged.view_path, json.dumps(view, ensure_ascii=True, sort_keys=True, indent=1) + "\n")
+                prepared = (staged.data, staged.view_path, NM.journal(staged).path, staged.path)
+                published = []
+                try:
+                    # Publish the workspace record last, after the cooperating client's other files are ready.
+                    for source, target in zip(prepared, outputs):
+                        if source.exists():
+                            os.rename(source, target)
+                            published.append((source, target))
+                except BaseException:
+                    for source, target in reversed(published):
+                        os.rename(target, source)
+                    raise
+                return view
+
     def init_learn(self, specification: Path) -> dict:
         """Owner-declared vocabulary/examples, using the ordinary lock and transcript."""
-        with self.locked():
-            if self.path.exists() or self.data.exists():
-                raise Refusal("Loop workspace already exists; existing work is preserved")
-            return L.initialize(self, specification)
+        return self._initialize(lambda staged: L.initialize(staged, specification))
 
     def init(self, contract: Path | None = None, family: str | None = None, parameters: list | None = None,
              fit: list | None = None, specification: Path | None = None, version_limits: dict | None = None) -> dict:
         """A workspace for one contract, or for a family of core components (instances generated here)."""
-        with self.locked():
-            if self.path.exists() or self.data.exists():
-                raise Refusal("Loop workspace already exists; existing work is preserved")
-            if specification is not None:
-                if contract is not None or family is not None:
-                    raise Refusal("give exactly one of specification, contract or family")
-                return versions.initialize(self, specification, version_limits or {})
-            cli = doors.resolve_cli(self.cli_given)
-            family_block = None
-            if family:
-                self.data.mkdir(parents=True)
-                params = parameters if parameters is not None else doors.family_instances(family)
-                manifest = doors.generate_family(cli, family, self.data / "family",
-                                                 lambda contract: vocabulary(fields_of(contract)), params, fit=fit)
-                listed = json.loads(manifest.read_text(encoding="ascii"))
-                first_entry = listed["instances"][0]
-                contract = self.data / "family" / first_entry["name"] / "contract"
-                original = self.data / "family" / first_entry["program"]
-                tag = first_entry["name"]
-                contract = self._bind_subject(contract)
-                family_block = {"name": family, "manifest": "family/manifest.json"}
-                parameters_of = first_entry["parameters"]
-            else:
-                if contract is None:
-                    raise Refusal("Give a contract directory or a family")
-                source = Path(contract).absolute()
-                instance = source / "core-instance.json"
-                parameters_of = json.loads(instance.read_text())["parameters"] if instance.is_file() else {}
-                # Every judge reads the session's own copy, never the source directory, which may change. The copy
-                # and the original program are staged in a fresh sibling, which becomes the workspace directory
-                # only after export-program succeeds; a refusal leaves no workspace behind.
-                stage = Path(tempfile.mkdtemp(prefix=f".{self.data.name}.stage-", dir=self.data.parent))
-                try:
-                    report = doors.export_program(cli, self._bind_subject(source, stage), stage / "original.zcve")
-                    os.rename(stage, self.data)
-                except BaseException:
-                    shutil.rmtree(stage)
-                    raise
-                contract, original = self.data / "subject", self.data / "original.zcve"
-                tag = re.sub(r"[^A-Za-z0-9_-]", "-", str(report.get("application") or source.name))[:64] or "core"
-            session = self.data / "session"
-            try:
-                opened = doors.open_session(cli, original, session)
-            except BaseException:
-                if family is None:  # This call created the directory under the lock.
-                    shutil.rmtree(self.data)
-                raise
-            view = opened["detail"]["view"]
-            sha = opened["detail"]["request"]["original"]["sha256"]
-            subject = describe(contract, view["original"]["program"], tag, sha, parameters_of, family)
-            state = {"profile": Z.PROFILE, "subject": subject, "cli": str(cli), "session": "session",
-                     "family": family_block, "contract": str(contract.relative_to(self.data)),
-                     "subject_files": _subject_hashes(contract),
-                     "incumbent": {"by": "original", "nodes": view["original"]["nodes"],
-                                   "bytes": view["original"]["bytes"], "sha256": sha,
-                                   "program": view["original"]["program"]},
-                     "original": {"nodes": view["original"]["nodes"], "bytes": view["original"]["bytes"]},
-                     "original_program": str(original.relative_to(self.data)) if original.is_relative_to(self.data)
-                     else str(original),
-                     "questions": {}, "refuted": {}, "meanings": {}, "next_question": 1, "next_document": 1,
-                     "events": [], "authority": "none"}
-            self.save(state)
-            return self.view(state)
+        if specification is not None:
+            if contract is not None or family is not None:
+                raise Refusal("give exactly one of specification, contract or family")
+            return self._initialize(lambda staged: versions.initialize(staged, specification, version_limits or {}))
+        return self._initialize(lambda staged: staged._prepare_subject(contract, family, parameters, fit))
+
+    def _prepare_subject(self, contract, family, parameters, fit):
+        cli = doors.resolve_cli(self.cli_given)
+        family_block = None
+        if family:
+            params = parameters if parameters is not None else doors.family_instances(family)
+            manifest = doors.generate_family(cli, family, self.data / "family",
+                                             lambda contract: vocabulary(fields_of(contract)), params, fit=fit)
+            listed = json.loads(manifest.read_text(encoding="ascii"))
+            first_entry = listed["instances"][0]
+            contract = self.data / "family" / first_entry["name"] / "contract"
+            original = self.data / "family" / first_entry["program"]
+            tag = first_entry["name"]
+            contract = self._bind_subject(contract)
+            family_block = {"name": family, "manifest": "family/manifest.json"}
+            parameters_of = first_entry["parameters"]
+        else:
+            if contract is None:
+                raise Refusal("Give a contract directory or a family")
+            source = Path(contract).absolute()
+            instance = source / "core-instance.json"
+            parameters_of = json.loads(instance.read_text())["parameters"] if instance.is_file() else {}
+            contract = self._bind_subject(source)
+            original = self.data / "original.zcve"
+            report = doors.export_program(cli, contract, original)
+            tag = re.sub(r"[^A-Za-z0-9_-]", "-", str(report.get("application") or source.name))[:64] or "core"
+        opened = doors.open_session(cli, original, self.data / "session")
+        view = opened["detail"]["view"]
+        sha = opened["detail"]["request"]["original"]["sha256"]
+        subject = describe(contract, view["original"]["program"], tag, sha, parameters_of, family)
+        state = {"profile": Z.PROFILE, "subject": subject, "cli": str(cli), "session": "session",
+                 "family": family_block, "contract": str(contract.relative_to(self.data)),
+                 "subject_files": _subject_hashes(contract),
+                 "incumbent": {"by": "original", "nodes": view["original"]["nodes"],
+                               "bytes": view["original"]["bytes"], "sha256": sha,
+                               "program": view["original"]["program"]},
+                 "original": {"nodes": view["original"]["nodes"], "bytes": view["original"]["bytes"]},
+                 "original_program": str(original.relative_to(self.data)),
+                 "questions": {}, "refuted": {}, "meanings": {}, "next_question": 1, "next_document": 1,
+                 "events": [], "authority": "none"}
+        self.save(state)
+        return self.view(state)
 
     # -- transcript -------------------------------------------------------------------------------------------
     def _record(self, state: dict, ctx: Z.Context, author: str, a: Z.Act, detail=None, reply_to=None) -> dict:
@@ -831,7 +838,7 @@ class LoopWorkspace:
                    {"negative_trigger": {"kind": "law-accepted", "detail": {"question_id": a.id}}})
 
     # -- routed to the contract judges -------------------------------------------------------------------------
-    def _bind_subject(self, source: Path, root: Path | None = None) -> Path:
+    def _bind_subject(self, source: Path) -> Path:
         """A read-only copy of the contract's ``project.zeno`` and ``v2/policy.json`` in the workspace (or its
         staging directory): the revision, the original program and every routed judge read these bytes."""
         files = {}
@@ -842,7 +849,7 @@ class LoopWorkspace:
                 raise Refusal(f"The contract's {name} exceeds the workspace's size bound")
             files[name] = data
         _contract_policy(files["v2/policy.json"].decode("ascii"))
-        copy = (self.data if root is None else root) / "subject"
+        copy = self.data / "subject"
         for name, data in files.items():
             target = copy / name
             target.parent.mkdir(parents=True, exist_ok=True)
