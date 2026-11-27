@@ -5,6 +5,31 @@ use serde::Deserialize;
 use serde_json::{Value,json};
 use zeno_fcis_contract::checked_composition::{LeafSources,service::{ServiceAuthority,ServiceRequest}};
 use store::Store;
+
+impl store::StorageLimits {
+    fn from_env() -> Result<Self, store::Error> {
+        let mut limits = Self::default();
+        for (name, value) in [
+            ("ZENO_FCIS_SERVICE_ROWS", &mut limits.rows),
+            ("ZENO_FCIS_SERVICE_BYTES", &mut limits.bytes),
+            ("ZENO_FCIS_SERVICE_FRAME_BYTES", &mut limits.frame_bytes),
+            ("ZENO_FCIS_SERVICE_RECEIPT_BYTES", &mut limits.receipt_bytes),
+        ] {
+            if let Some(raw) = std::env::var_os(name) {
+                *value = raw
+                    .to_str()
+                    .and_then(|text| text.parse().ok())
+                    .and_then(std::num::NonZeroU64::new)
+                    .ok_or_else(|| store::Error {
+                        reason: format!("{name} must be a positive u64"),
+                        usage: None,
+                    })?;
+            }
+        }
+        Ok(limits)
+    }
+}
+
 fn authority()->Result<ServiceAuthority,String>{
     let sources=vec![__SOURCES__];
     ServiceAuthority::from_sources(include_str!("../contract/service.json"),&sources)

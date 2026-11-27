@@ -483,8 +483,10 @@ fn payload_cost(count: u64, test_default: bool) -> f64 {
                     );
                 }
                 let limits = migration::PayloadLimits {
-                    tuples: std::num::NonZeroU64::new(count).unwrap(),
-                    bytes: std::num::NonZeroUsize::new(256 * count as usize).unwrap(),
+                    tuples: std::num::NonZeroU64::new(count)
+                        .unwrap_or_else(|| panic!("positive fixture limit")),
+                    bytes: std::num::NonZeroUsize::new(256 * count as usize)
+                        .unwrap_or_else(|| panic!("positive fixture limit")),
                 };
                 let began = std::time::Instant::now();
                 ok(migration::simulate_with_payload_limits(
@@ -493,7 +495,8 @@ fn payload_cost(count: u64, test_default: bool) -> f64 {
                 seconds = began.elapsed().as_secs_f64();
                 if test_default {
                     let mut small = limits;
-                    small.tuples = std::num::NonZeroU64::new(count - 1).unwrap();
+                    small.tuples = std::num::NonZeroU64::new(count - 1)
+                        .unwrap_or_else(|| panic!("positive fixture limit"));
                     assert!(
                         migration::simulate_with_payload_limits(
                             old, &before, new, &after, &migration, &payloads, small
@@ -515,7 +518,10 @@ fn caller_payload_tuple_allowance_crosses_the_default_with_full_admission() {
 #[test]
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_payload_inputs() {
-    let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let count: u64 = std::env::var("CAPS_SWEEP_COUNT")
+        .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+        .parse()
+        .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
     let seconds = payload_cost(count, false);
     println!("CAPS_MEASURE {{\"case\":\"payload\",\"inputs\":{count},\"seconds\":{seconds}}}");
 }

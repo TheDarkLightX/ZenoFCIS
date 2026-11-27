@@ -3,9 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeno_fcis_shell_sqlite::collections::{CollectionStore, Error, PageCursor, PageLimits};
 
 fn store() -> CollectionStore {
-    let mut s = CollectionStore::in_memory().unwrap();
+    let mut s = CollectionStore::in_memory()
+        .unwrap_or_else(|error| panic!("open the test collection store: {error:?}"));
     s.bind(&[9; 32], b"genesis", &BTreeMap::from([(1, 100), (2, 100)]))
-        .unwrap();
+        .unwrap_or_else(|error| panic!("bind the test collection store: {error:?}"));
     s
 }
 fn write(s: &mut CollectionStore, key: u8, value: Option<Vec<u8>>) {
@@ -15,7 +16,7 @@ fn write(s: &mut CollectionStore, key: u8, value: Option<Vec<u8>>) {
         b"decision",
         b"state",
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("commit the fixture update: {error:?}"));
 }
 const LIMITS: PageLimits = PageLimits {
     items: 2,
@@ -30,13 +31,21 @@ fn pages_match_independent_sorted_model_and_refuse_changed_snapshots() {
         write(&mut s, k, Some(vec![k; 3]));
         model.insert([k; 32], vec![k; 3]);
     }
-    let revision = s.version().unwrap();
-    let first = s.page(1, revision, None, LIMITS).unwrap();
-    let cursor = first.next.unwrap();
+    let revision = s
+        .version()
+        .unwrap_or_else(|error| panic!("read the collection revision: {error:?}"));
+    let first = s
+        .page(1, revision, None, LIMITS)
+        .unwrap_or_else(|error| panic!("read the fixture page: {error:?}"));
+    let cursor = first
+        .next
+        .unwrap_or_else(|| panic!("the fixture has a continuation cursor"));
     let mut rows = first.entries;
     let mut next = Some(cursor.clone());
     while let Some(c) = next {
-        let page = s.page(1, revision, Some(&c), LIMITS).unwrap();
+        let page = s
+            .page(1, revision, Some(&c), LIMITS)
+            .unwrap_or_else(|error| panic!("read the fixture page: {error:?}"));
         rows.extend(page.entries);
         next = page.next;
     }
@@ -59,7 +68,11 @@ fn pages_match_independent_sorted_model_and_refuse_changed_snapshots() {
             s.page(
                 1,
                 revision,
-                Some(&PageCursor::from_bytes(&forged).unwrap()),
+                Some(
+                    &PageCursor::from_bytes(&forged).unwrap_or_else(|error| panic!(
+                        "decode the forged cursor for the refusal check: {error:?}"
+                    ))
+                ),
                 LIMITS
             ),
             Err(Error::Cursor)
@@ -116,7 +129,11 @@ fn pages_match_independent_sorted_model_and_refuse_changed_snapshots() {
         s.page(1, revision + 1, Some(&cursor), LIMITS),
         Err(Error::Cursor)
     ));
-    let now = s.page(1, revision + 1, None, LIMITS).unwrap().next.unwrap();
+    let now = s
+        .page(1, revision + 1, None, LIMITS)
+        .unwrap_or_else(|error| panic!("read the fixture page: {error:?}"))
+        .next
+        .unwrap_or_else(|| panic!("read the fixture page"));
     write(&mut s, 7, Some(vec![7; 3]));
     assert!(
         matches!(

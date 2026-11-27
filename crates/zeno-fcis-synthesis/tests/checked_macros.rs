@@ -1,9 +1,14 @@
+//! Checked macro expansion, refusal boundaries and deterministic discovery.
+
 use zeno_fcis_codec::CanonicalEncode;
 use zeno_fcis_synthesis::finite::checked_macros::*;
 use zeno_fcis_synthesis::finite::{Domain, Op, PROFILE, Program};
 
 fn bytes(p: &Program) -> Vec<u8> {
-    p.value().unwrap().canonical_bytes().unwrap()
+    p.value()
+        .unwrap_or_else(|error| panic!("convert the program to a value: {error:?}"))
+        .canonical_bytes()
+        .unwrap_or_else(|error| panic!("convert the program to a value: {error:?}"))
 }
 fn specimen() -> (Vec<u8>, Package) {
     let original = Program::try_new(
@@ -12,7 +17,7 @@ fn specimen() -> (Vec<u8>, Package) {
         vec![Op::Input(0), Op::Input(1), Op::Add(0, 1), Op::Sub(0, 1)],
         vec![2, 3],
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
     let entry = Entry {
         name: "ordered-sum-difference".into(),
         parameters: vec![INT, INT],
@@ -49,7 +54,8 @@ fn specimen() -> (Vec<u8>, Package) {
 #[test]
 fn checked_macros_identity_bounds_witnesses_and_immutable_result() {
     let (original, mut package) = specimen();
-    let checked = check(&original, &package).unwrap();
+    let checked = check(&original, &package)
+        .unwrap_or_else(|error| panic!("check the macro on its full domain: {error:?}"));
     assert_eq!(checked.bytes(), original);
     assert_eq!(checked.mapping().len(), 4);
     assert_eq!(
@@ -64,7 +70,9 @@ fn checked_macros_identity_bounds_witnesses_and_immutable_result() {
     assert_eq!(checked.witnesses()[0][0].steps, 4); // two witness Inputs plus the body
     package.entries[0].body[0] = Term::Sub(0, 1);
     assert_eq!(
-        check(&original, &package).unwrap_err(),
+        check(&original, &package)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
         Refusal::IdentityMismatch
     );
     assert_eq!(checked.bytes(), original); // caller mutation cannot alter evidence
@@ -73,7 +81,9 @@ fn checked_macros_identity_bounds_witnesses_and_immutable_result() {
     assert!(check(&original, &package).is_ok());
     package.byte_bound -= 1;
     assert_eq!(
-        check(&original, &package).unwrap_err(),
+        check(&original, &package)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
         Refusal::ExpansionLimit
     );
 }
@@ -82,15 +92,27 @@ fn checked_macros_refuse_unproved_premises_and_frames() {
     let (original, mut p) = specimen();
     p.entries[0].parameters[0] = Domain::Int { min: 0, max: 10 };
     assert_eq!(
-        check(&original, &p).unwrap_err(),
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
         Refusal::PreconditionUnproved
     );
     p.entries[0].parameters[0] = INT;
     p.entries[0].frame.private_locals.push("scratch".into());
-    assert_eq!(check(&original, &p).unwrap_err(), Refusal::Frame);
+    assert_eq!(
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+        Refusal::Frame
+    );
     p.entries[0].frame = Frame::default();
     p.entries[0].body[1] = Term::Add(0, 3); // forward/self reference
-    assert_eq!(check(&original, &p).unwrap_err(), Refusal::Reference);
+    assert_eq!(
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+        Refusal::Reference
+    );
 }
 #[test]
 fn checked_macros_ranges_aliases_and_hidden_results() {
@@ -99,7 +121,7 @@ fn checked_macros_ranges_aliases_and_hidden_results() {
             min: 1,
             max: 1
         }))
-        .unwrap(),
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}")),
         INT
     );
     let domains = [
@@ -108,16 +130,32 @@ fn checked_macros_ranges_aliases_and_hidden_results() {
         Domain::Int { min: 4, max: 5 },
     ];
     assert_eq!(
-        range(&Term::Select(0, 1, 2), &[], |i| Ok(domains[*i])).unwrap(),
+        range(&Term::Select(0, 1, 2), &[], |i| Ok(domains[*i]))
+            .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}")),
         Domain::Int { min: 1, max: 5 }
     );
     let (original, mut p) = specimen();
     p.roots[0] = Port(2, 2);
-    assert_eq!(check(&original, &p).unwrap_err(), Refusal::Reference);
+    assert_eq!(
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+        Refusal::Reference
+    );
     p.roots[0] = Port(2, 0);
     p.entries[0].results[0] = Domain::Int { min: 0, max: 10 };
-    assert_eq!(check(&original, &p).unwrap_err(), Refusal::Type);
+    assert_eq!(
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+        Refusal::Type
+    );
     p.entries[0].results[0] = INT;
     p.entries[0].body[0] = Term::Input(0);
-    assert_eq!(check(&original, &p).unwrap_err(), Refusal::Frame);
+    assert_eq!(
+        check(&original, &p)
+            .err()
+            .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+        Refusal::Frame
+    );
 }

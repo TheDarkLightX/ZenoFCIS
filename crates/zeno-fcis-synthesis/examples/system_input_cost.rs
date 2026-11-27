@@ -9,9 +9,9 @@ use zeno_fcis_synthesis::system::{SystemCheck, SystemLimits, check_system_proper
 fn main() {
     let count: u64 = std::env::args()
         .nth(1)
-        .expect("input count")
+        .unwrap_or_else(|| panic!("input count"))
         .parse()
-        .expect("positive u64");
+        .unwrap_or_else(|error| panic!("positive u64: {error:?}"));
     assert!(count > 0);
     let domain = Domain::Int {
         min: 0,
@@ -23,16 +23,17 @@ fn main() {
         vec![Op::Bool(false)],
         vec![0],
     )
-    .expect("transition");
+    .unwrap_or_else(|error| panic!("transition: {error:?}"));
     let relation = Program::try_new(
         vec![domain, Domain::Bool],
         vec![Domain::Bool],
         vec![Op::Bool(true)],
         vec![0],
     )
-    .expect("relation");
-    let property = Contract::try_new(vec![domain], vec![Domain::Bool], relation).expect("property");
-    let pairs = count.checked_mul(2).expect("pair count");
+    .unwrap_or_else(|error| panic!("relation: {error:?}"));
+    let property = Contract::try_new(vec![domain], vec![Domain::Bool], relation)
+        .unwrap_or_else(|error| panic!("property: {error:?}"));
+    let pairs = count.checked_mul(2).unwrap_or_else(|| panic!("pair count"));
     let began = Instant::now();
     let result = check_system_property(
         &transition,
@@ -62,16 +63,16 @@ fn main() {
         }],
         vec![0],
     )
-    .expect("sketch");
+    .unwrap_or_else(|error| panic!("sketch: {error:?}"));
     let began = Instant::now();
     let selected = synthesize_with_input_limit(&property, &sketch, Budget::default(), count)
-        .expect("complete synthesis");
+        .unwrap_or_else(|error| panic!("complete synthesis: {error:?}"));
     let Outcome::Selected { cases, .. } = selected else {
         panic!("expected a selected program")
     };
     assert_eq!(cases.len() as u64, count);
     assert_eq!(
-        cases.last().expect("last tuple").input,
+        cases.last().unwrap_or_else(|| panic!("last tuple")).input,
         [i128::from(count - 1)]
     );
     println!(

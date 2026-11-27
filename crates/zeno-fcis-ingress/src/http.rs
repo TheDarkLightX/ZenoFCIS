@@ -19,7 +19,11 @@ use zeno_fcis_codec::Hash32;
 /// Total HTTP header byte limit, enforced by hyper's framing parser.
 pub const MAX_HEADER: usize = 4096;
 /// Maximum body bytes, enforced while streaming, including chunked bodies.
-pub const MAX_BODY: usize = 65_536;
+pub const MAX_BODY: usize = DEFAULT_BODY_LIMIT.get();
+const DEFAULT_BODY_LIMIT: core::num::NonZeroUsize = match core::num::NonZeroUsize::new(65_536) {
+    Some(bytes) => bytes,
+    None => panic!("positive HTTP body default"),
+};
 /// Maximum configured credentials; each names exactly one principal.
 pub const MAX_PARTIES: usize = 64;
 
@@ -73,7 +77,7 @@ impl Config {
             contract,
             origin,
             deadline,
-            max_body: core::num::NonZeroUsize::new(MAX_BODY).expect("positive HTTP body default"),
+            max_body: DEFAULT_BODY_LIMIT,
         })
     }
 
@@ -587,9 +591,12 @@ mod tests {
             "http://localhost".into(),
             Duration::from_secs(1),
         )
-        .unwrap()
-        .with_body_limit(core::num::NonZeroUsize::new(count).unwrap());
-        let runtime = runtime().unwrap();
+        .unwrap_or_else(|error| panic!("admit the HTTP fixture configuration: {error:?}"))
+        .with_body_limit(
+            core::num::NonZeroUsize::new(count).unwrap_or_else(|| panic!("positive fixture limit")),
+        );
+        let runtime =
+            runtime().unwrap_or_else(|error| panic!("start the fixture runtime: {error:?}"));
         runtime.block_on(async {
             assert_eq!(
                 Limited::new(
@@ -598,7 +605,7 @@ mod tests {
                 )
                 .collect()
                 .await
-                .unwrap()
+                .unwrap_or_else(|error| panic!("read the complete bounded body: {error:?}"))
                 .to_bytes()
                 .len(),
                 count
@@ -614,13 +621,17 @@ mod tests {
     #[test]
     #[ignore = "streaming byte-intake cost only; no command admission"]
     fn measure_http_input_bytes() {
-        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
         let body = Full::new(Bytes::from(vec![0; count]));
-        let runtime = runtime().unwrap();
+        let runtime =
+            runtime().unwrap_or_else(|error| panic!("start the fixture runtime: {error:?}"));
         let began = std::time::Instant::now();
         let bytes = runtime
             .block_on(Limited::new(body, count).collect())
-            .unwrap()
+            .unwrap_or_else(|error| panic!("read the measured body: {error:?}"))
             .to_bytes();
         assert_eq!(bytes.len(), count);
         println!(

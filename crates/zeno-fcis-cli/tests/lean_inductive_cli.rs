@@ -211,11 +211,17 @@ fn pinned_lean_kernel_checks_both_inductive_pilots_through_prove() {
 #[test]
 #[ignore = "requires the pinned Lean 4.30.0 runtime in ZENO_FCIS_LEAN and ZENO_FCIS_LEAN_ROOT"]
 fn symbolic_withdrawal_pause_is_kernel_checked() {
-    let binary = PathBuf::from(std::env::var_os("ZENO_FCIS_LEAN").expect("ZENO_FCIS_LEAN"));
-    let runtime =
-        PathBuf::from(std::env::var_os("ZENO_FCIS_LEAN_ROOT").expect("ZENO_FCIS_LEAN_ROOT"));
+    let binary = PathBuf::from(
+        std::env::var_os("ZENO_FCIS_LEAN").unwrap_or_else(|| panic!("ZENO_FCIS_LEAN")),
+    );
+    let runtime = PathBuf::from(
+        std::env::var_os("ZENO_FCIS_LEAN_ROOT").unwrap_or_else(|| panic!("ZENO_FCIS_LEAN_ROOT")),
+    );
     let directory = Directory::new();
-    let sha256 = RustCryptoSha256::hash(&fs::read(&binary).expect("read Lean")).to_string();
+    let sha256 = RustCryptoSha256::hash(
+        &fs::read(&binary).unwrap_or_else(|error| panic!("read Lean: {error:?}")),
+    )
+    .to_string();
     let tools = manifest(&directory, &binary, &runtime, &sha256);
     let output = prove(
         &directory,
@@ -226,12 +232,19 @@ fn symbolic_withdrawal_pause_is_kernel_checked() {
     let record = fs::read_dir(evidence)
         .ok()
         .and_then(|mut entries| entries.next())
-        .map(|entry| entry.expect("record entry").path());
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("record entry: {error:?}"))
+                .path()
+        });
     let metadata: Value = record
         .as_ref()
         .map(|path| {
-            serde_json::from_slice(&fs::read(path.join("record.json")).expect("record metadata"))
-                .expect("parse metadata")
+            serde_json::from_slice(
+                &fs::read(path.join("record.json"))
+                    .unwrap_or_else(|error| panic!("record metadata: {error:?}")),
+            )
+            .unwrap_or_else(|error| panic!("parse metadata: {error:?}"))
         })
         .unwrap_or(Value::Null);
     let verdict = metadata["status"].as_str();
@@ -245,8 +258,9 @@ fn symbolic_withdrawal_pause_is_kernel_checked() {
     assert!(output.status.success());
     assert_eq!(metadata["toolchain_hash"], LEAN_LINUX_X86_64_TREE_SHA256);
 
-    let record = record.expect("kernel record");
-    let mut source = fs::read_to_string(record.join("source")).expect("retained source");
+    let record = record.unwrap_or_else(|| panic!("kernel record"));
+    let mut source = fs::read_to_string(record.join("source"))
+        .unwrap_or_else(|error| panic!("retained source: {error:?}"));
     source.push_str(WITHDRAWAL_PAUSE_INVARIANT);
     source.push_str(
         "\ndef genesis (c : Int) : State := { p_100_110 := c, p_100_111 := c }\n\
@@ -265,18 +279,21 @@ fn symbolic_withdrawal_pause_is_kernel_checked() {
         ));
     }
     let witnesses = directory.path().join("Witnesses.lean");
-    fs::write(&witnesses, source).expect("write witness source");
+    fs::write(&witnesses, source).unwrap_or_else(|error| panic!("write witness source: {error:?}"));
     let checked = Command::new(&binary)
         .arg("--threads=1")
         .arg(&witnesses)
         .output()
-        .expect("check invariant meaning and boundary witnesses");
+        .unwrap_or_else(|error| {
+            panic!("check invariant meaning and boundary witnesses: {error:?}")
+        });
     if let Some(retained) = retain_cli_evidence("withdrawal-pause", &record, &output) {
-        fs::copy(witnesses, retained.join("Witnesses.lean")).expect("retain witness source");
+        fs::copy(witnesses, retained.join("Witnesses.lean"))
+            .unwrap_or_else(|error| panic!("retain witness source: {error:?}"));
         fs::write(retained.join("witnesses.stdout"), &checked.stdout)
-            .expect("retain witness stdout");
+            .unwrap_or_else(|error| panic!("retain witness stdout: {error:?}"));
         fs::write(retained.join("witnesses.stderr"), &checked.stderr)
-            .expect("retain witness stderr");
+            .unwrap_or_else(|error| panic!("retain witness stderr: {error:?}"));
     }
     assert!(
         checked.status.success(),

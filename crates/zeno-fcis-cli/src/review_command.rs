@@ -267,8 +267,7 @@ fn review_directory_with_reader(
                         format,
                         &inputs.project,
                         &inputs.rules,
-                        mutant_programs.is_some() || gap_settings.is_some(),
-                        true,
+                        SymbolicScope::BoundLineage,
                         gap_settings.map(|_| slicing.receipt("domain-over-limit")),
                     );
                 }
@@ -293,8 +292,11 @@ fn review_directory_with_reader(
                         format,
                         &project,
                         &rules,
-                        mutant_programs.is_some() || gap_settings.is_some(),
-                        false,
+                        if mutant_programs.is_some() || gap_settings.is_some() {
+                            SymbolicScope::UnsupportedOptions
+                        } else {
+                            SymbolicScope::Standalone
+                        },
                         gap_settings.map(|_| slicing.receipt("domain-over-limit")),
                     );
                 }
@@ -511,14 +513,19 @@ fn review_directory_with_reader(
     }
 }
 
+enum SymbolicScope {
+    BoundLineage,
+    UnsupportedOptions,
+    Standalone,
+}
+
 fn symbolic_directory(
     dir: &Path,
     out: Option<&Path>,
     format: OutputFormat,
     project: &str,
     rules: &str,
-    unsupported_options: bool,
-    bound_lineage: bool,
+    scope: SymbolicScope,
     slicing: Option<Value>,
 ) -> u8 {
     let result = (|| {
@@ -532,9 +539,9 @@ fn symbolic_directory(
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(Failure::Read(e.to_string())),
         };
-        let mut report = if bound_lineage {
+        let mut report = if matches!(scope, SymbolicScope::BoundLineage) {
             json!({"schema":"zeno-fcis/numeric-law-review/1","authority":"none","mode":"symbolic","status":"UNKNOWN","reason":"symbolic numeric review requires a standalone contract; retained lineage replay is unsupported"})
-        } else if unsupported_options {
+        } else if matches!(scope, SymbolicScope::UnsupportedOptions) {
             json!({"schema":"zeno-fcis/numeric-law-review/1","authority":"none","mode":"symbolic","status":"UNKNOWN","reason":"symbolic gap counting and exhaustive mutant seed receipts are unsupported"})
         } else if let Some(report) = native_example_refutation(ReviewSources {
             project,

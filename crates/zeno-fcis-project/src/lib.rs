@@ -1252,9 +1252,9 @@ mod tests {
     #[ignore = "scale measurement; run through the shared heavy lock"]
     fn measure_registry_items() {
         let count: usize = std::env::var("CAPS_SWEEP_COUNT")
-            .expect("caller count")
+            .unwrap_or_else(|error| panic!("caller count: {error:?}"))
             .parse()
-            .expect("positive count");
+            .unwrap_or_else(|error| panic!("positive count: {error:?}"));
         let base = profile(1, vec![]);
         assert!(count >= base.entries.len());
         let began = std::time::Instant::now();
@@ -1262,7 +1262,9 @@ mod tests {
         for i in entries.len()..count {
             entries.push(entry(
                 RegistryKind::Effect,
-                u32::try_from(i + 1).unwrap(),
+                u32::try_from(i + 1).unwrap_or_else(|error| {
+                    panic!("fixture value fits its destination type: {error:?}")
+                }),
                 &alloc::format!("effect-{i}"),
                 1,
             ));
@@ -1280,7 +1282,7 @@ mod tests {
             entries,
             count,
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         assert_eq!(measured.entries.len(), count);
         println!(
             "CAPS_MEASURE {{\"case\":\"project-registry\",\"items\":{count},\"seconds\":{}}}",
@@ -1312,7 +1314,7 @@ mod tests {
         );
         assert_eq!(
             make(base.entries.to_vec(), base.entries.len())
-                .unwrap()
+                .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"))
                 .canonical_bytes(),
             base.canonical_bytes()
         );
@@ -1320,7 +1322,9 @@ mod tests {
         for i in entries.len()..=MAX_REGISTRY_ENTRIES {
             entries.push(entry(
                 RegistryKind::Effect,
-                u32::try_from(i + 1).unwrap(),
+                u32::try_from(i + 1).unwrap_or_else(|error| {
+                    panic!("fixture value fits its destination type: {error:?}")
+                }),
                 &alloc::format!("effect-{i}"),
                 1,
             ));

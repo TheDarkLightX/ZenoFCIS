@@ -117,7 +117,10 @@ fn caller_auxiliary_cost_reaches_the_full_optimizer_strategy() {
 #[test]
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_optimizer_strategy_bytes() {
-    let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+        .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+        .parse()
+        .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
     let directory = Directory::new();
     let strategy = padded_strategy(&directory, count);
     let began = std::time::Instant::now();

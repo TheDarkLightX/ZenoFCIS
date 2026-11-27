@@ -2068,21 +2068,25 @@ mod tests {
     #[ignore = "scale measurement; run through the shared heavy lock"]
     fn measure_definition_items() {
         let count: usize = std::env::var("CAPS_SWEEP_COUNT")
-            .expect("caller count")
+            .unwrap_or_else(|error| panic!("caller count: {error:?}"))
             .parse()
-            .expect("positive count");
+            .unwrap_or_else(|error| panic!("positive count: {error:?}"));
         assert!(count > 0);
         let began = std::time::Instant::now();
         let reasons = (0..count)
             .map(|i| {
                 ReasonDefinition::try_new(
-                    id(u32::try_from(i + 1).unwrap()),
+                    id(u32::try_from(i + 1).unwrap_or_else(|error| {
+                        panic!("fixture value fits its destination type: {error:?}")
+                    })),
                     name(&alloc::format!("reason-{i}")),
                     ReasonDisposition::Reject,
-                    u32::try_from(i).unwrap(),
+                    u32::try_from(i).unwrap_or_else(|error| {
+                        panic!("fixture value fits its destination type: {error:?}")
+                    }),
                     hash(1),
                 )
-                .unwrap()
+                .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"))
             })
             .collect::<Vec<_>>();
         let manifest = CatalogManifest::try_new_with_definition_limit::<TestHasher>(
@@ -2091,7 +2095,7 @@ mod tests {
             vec![],
             count,
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         assert_eq!(manifest.reasons.len(), count);
         println!(
             "CAPS_MEASURE {{\"case\":\"catalog-definitions\",\"items\":{count},\"seconds\":{}}}",
@@ -2116,25 +2120,29 @@ mod tests {
             effects.clone(),
             channels.clone(),
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         let explicit = CatalogManifest::try_new_with_definition_limit::<TestHasher>(
             reasons,
             effects,
             channels,
             MAX_CATALOG_DEFINITIONS,
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         assert_eq!(old.canonical_bytes(), explicit.canonical_bytes());
         let reasons = (0..=MAX_CATALOG_DEFINITIONS)
             .map(|i| {
                 ReasonDefinition::try_new(
-                    id(u32::try_from(i + 1).unwrap()),
+                    id(u32::try_from(i + 1).unwrap_or_else(|error| {
+                        panic!("fixture value fits its destination type: {error:?}")
+                    })),
                     name(&alloc::format!("reason-{i}")),
                     ReasonDisposition::Reject,
-                    u32::try_from(i).unwrap(),
+                    u32::try_from(i).unwrap_or_else(|error| {
+                        panic!("fixture value fits its destination type: {error:?}")
+                    }),
                     hash(1),
                 )
-                .unwrap()
+                .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"))
             })
             .collect::<Vec<_>>();
         assert!(CatalogManifest::try_new::<TestHasher>(reasons.clone(), vec![], vec![]).is_err());

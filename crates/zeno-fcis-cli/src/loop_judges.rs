@@ -2569,14 +2569,24 @@ mod tests {
         };
         let core = Core::from_sources(fill("project.zeno.in"), fill("policy.json.in"))
             .unwrap_or_else(|e| panic!("{e:?}"));
-        let guard = core.read_checked("div_floor(8, value) >= 2").unwrap();
+        let guard = core
+            .read_checked("div_floor(8, value) >= 2")
+            .unwrap_or_else(|error| panic!("admit the guard expression: {error:?}"));
         // The mask agrees at all values where division is defined. At zero
         // the guard and its negation both fail in the native evaluator.
-        let defined_part = core.read_checked("value != 0 && value <= 4").unwrap();
-        let mask = core.eval(&defined_part).unwrap();
+        let defined_part = core
+            .read_checked("value != 0 && value <= 4")
+            .unwrap_or_else(|error| panic!("admit the guard expression: {error:?}"));
+        let mask = core
+            .eval(&defined_part)
+            .unwrap_or_else(|error| panic!("evaluate the guard: {error:?}"));
         assert_eq!(core.shown(0)["value"], 0);
         assert_eq!(mask[0], 0);
-        assert_eq!(core.guard_disagreement(&guard, &mask).unwrap(), Some(0));
+        assert_eq!(
+            core.guard_disagreement(&guard, &mask)
+                .unwrap_or_else(|error| panic!("check the guard disagreement: {error:?}")),
+            Some(0)
+        );
     }
 
     /// A finite look for a real difference between the two evaluators, over

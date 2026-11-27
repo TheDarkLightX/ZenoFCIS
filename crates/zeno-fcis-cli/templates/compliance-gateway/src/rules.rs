@@ -12,8 +12,11 @@ pub const RULE_BASE: &str = include_str!("../rules.txt");
 /// What a rule concludes about a transfer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verdict {
+    /// The transfer may proceed.
     Allow,
+    /// The transfer requires a review.
     Hold,
+    /// The transfer is refused.
     Block,
 }
 
@@ -50,18 +53,22 @@ pub struct Feature {
 }
 
 impl Feature {
+    /// The declared feature name.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// The inclusive lower bound of the feature.
     #[must_use]
     pub fn low(&self) -> i64 {
         self.low
     }
+    /// The inclusive upper bound of the feature.
     #[must_use]
     pub fn high(&self) -> i64 {
         self.high
     }
+    /// The ordered labels of an enumerated feature. Integer features have no labels.
     #[must_use]
     pub fn values(&self) -> &[String] {
         &self.values
@@ -85,14 +92,17 @@ pub struct Rule {
 }
 
 impl Rule {
+    /// The declared rule name.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// The selection priority among matching rules.
     #[must_use]
     pub fn priority(&self) -> i64 {
         self.priority
     }
+    /// The verdict selected when this rule fires.
     #[must_use]
     pub fn verdict(&self) -> Verdict {
         self.verdict
@@ -102,6 +112,7 @@ impl Rule {
 /// The decision for one transfer: its verdict and the rule that decided.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Fired {
+    /// The verdict from the selected rule.
     pub verdict: Verdict,
     /// The position of the rule in `rules.txt`.
     pub rule: usize,
@@ -111,23 +122,38 @@ pub struct Fired {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuleBaseError {
     /// A line the format does not allow.
-    Syntax { line: usize, problem: &'static str },
+    Syntax {
+        /// The source line, or zero for a refusal of the caller's input limit.
+        line: usize,
+        /// The rule or declaration requirement that failed.
+        problem: &'static str,
+    },
     /// Two rules of the same priority match the same input.
     Conflict {
+        /// The input on which both rules match.
         input: Vec<i64>,
+        /// The first matching rule name.
         first: String,
+        /// The second matching rule name.
         second: String,
     },
     /// An input that no rule matches.
-    Uncovered { input: Vec<i64> },
+    Uncovered {
+        /// The input for which no rule applies.
+        input: Vec<i64>,
+    },
     /// A rule that decides no input: its conditions never hold, or a rule
     /// of higher priority always holds with them.
-    NeverFires { rule: String },
+    NeverFires {
+        /// The name of the rule that never decides.
+        rule: String,
+    },
 }
 
 /// The most inputs a rule base may have; `check` visits every one.
 pub const MAX_INPUTS: u64 = 65_536;
 
+/// An ordered set of features and rules parsed from the rule text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RuleBase {
     features: Vec<Feature>,
@@ -257,11 +283,13 @@ impl RuleBase {
         Ok(base)
     }
 
+    /// The features in declaration order.
     #[must_use]
     pub fn features(&self) -> &[Feature] {
         &self.features
     }
 
+    /// The rules in declaration order.
     #[must_use]
     pub fn rules(&self) -> &[Rule] {
         &self.rules

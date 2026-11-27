@@ -178,7 +178,8 @@ fn omitted_pre_state_field_with_a_middle_value() -> Result<(), Box<dyn std::erro
 }
 
 fn joint_case_policy(cases: Value) -> String {
-    let mut policy: Value = serde_json::from_str(POLICY).expect("valid control policy");
+    let mut policy: Value = serde_json::from_str(POLICY)
+        .unwrap_or_else(|error| panic!("valid control policy: {error:?}"));
     policy["variables"]["unused"] = json!("command.101.130");
     policy["variables"]["guard"] = json!("context.102.121");
     policy["cases"] = cases;

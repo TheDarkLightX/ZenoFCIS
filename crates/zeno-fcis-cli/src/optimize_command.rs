@@ -39,7 +39,7 @@ pub(super) struct Arguments {
     #[arg(long, default_value_t = transform::DEFAULT_MAX_INPUT_TUPLES)]
     max_input_tuples: u64,
     /// Exact proposer table tuples; larger requests still consume table work and memory.
-    #[arg(long, default_value_t = std::num::NonZeroU64::new(crate::optimize::signature::TABLE_TUPLES).unwrap())]
+    #[arg(long, default_value_t = crate::optimize::signature::TABLE_TUPLES)]
     signature_tuples: std::num::NonZeroU64,
     /// Artifact profile every candidate must stay within; instructions
     /// outside it are never proposed or extracted. A strategy naming another

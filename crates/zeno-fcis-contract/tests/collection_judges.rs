@@ -57,10 +57,10 @@ fn caller_snapshot_costs_refuse_before_intake_and_preserve_complete_reachability
             ..larger
         },
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("profile the fixture under its snapshot limits: {error:?}"));
     assert_eq!(small.verdict(), Verdict::Unknown);
-    let complete =
-        judges::profile_with_snapshot_limits(&p, &r, 1, Limits::default(), larger).unwrap();
+    let complete = judges::profile_with_snapshot_limits(&p, &r, 1, Limits::default(), larger)
+        .unwrap_or_else(|error| panic!("profile the fixture under its snapshot limits: {error:?}"));
     assert_eq!(
         complete.verdict(),
         Verdict::Checked,
@@ -72,7 +72,10 @@ fn caller_snapshot_costs_refuse_before_intake_and_preserve_complete_reachability
 #[test]
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_snapshot_items() {
-    let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+        .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+        .parse()
+        .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
     let (p, r) = counter(count);
     let began = std::time::Instant::now();
     let result = judges::profile_with_snapshot_limits(
@@ -85,7 +88,7 @@ fn measure_snapshot_items() {
             bytes: count * 2048,
         },
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("profile the fixture under its snapshot limits: {error:?}"));
     assert_eq!(result.verdict(), Verdict::Checked, "{}", result.packet());
     assert_eq!(result.packet()["states"]["reachable"], count as u64);
     println!(

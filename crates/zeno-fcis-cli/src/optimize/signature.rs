@@ -25,7 +25,7 @@ mod caps_sweep {
     use super::*;
     #[test]
     fn caller_tuple_allowance_crosses_default_and_respects_work() {
-        let count = TABLE_TUPLES + 1;
+        let count = TABLE_TUPLES.get() + 1;
         assert!(
             input(
                 0,
@@ -36,23 +36,31 @@ mod caps_sweep {
             )
             .is_none()
         );
-        let mut budget =
-            Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
-        let table = input(0, Kind::Int, 0, &[count], &mut budget).unwrap();
+        let mut budget = Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(
+            NonZeroU64::new(count).unwrap_or_else(|| panic!("positive fixture limit")),
+        );
+        let table = input(0, Kind::Int, 0, &[count], &mut budget)
+            .unwrap_or_else(|| panic!("build the exact input table"));
         assert_eq!(table.len(), count as usize);
         assert_eq!(table.get(count as usize - 1), Some(i128::from(count - 1)));
-        let mut too_little =
-            Budget::new(count - 1, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
+        let mut too_little = Budget::new(count - 1, TABLE_BYTES).with_tuple_limit(
+            NonZeroU64::new(count).unwrap_or_else(|| panic!("positive fixture limit")),
+        );
         assert!(input(0, Kind::Int, 0, &[count], &mut too_little).is_none());
     }
     #[test]
     #[ignore = "scale measurement; run through the shared heavy lock"]
     fn measure_signature_inputs() {
-        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
-        let mut budget =
-            Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
+        let mut budget = Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(
+            NonZeroU64::new(count).unwrap_or_else(|| panic!("positive fixture limit")),
+        );
         let began = std::time::Instant::now();
-        let table = input(0, Kind::Int, 0, &[count], &mut budget).unwrap();
+        let table = input(0, Kind::Int, 0, &[count], &mut budget)
+            .unwrap_or_else(|| panic!("build the exact input table"));
         assert_eq!(table.len(), count as usize);
         assert_eq!(table.get(count as usize - 1), Some(i128::from(count - 1)));
         println!(
@@ -64,7 +72,10 @@ mod caps_sweep {
 
 /// Largest product of support domains, in tuples, for which a class keeps an
 /// exact table.
-pub(crate) const TABLE_TUPLES: u64 = 1 << 16;
+pub(crate) const TABLE_TUPLES: NonZeroU64 = match NonZeroU64::new(1 << 16) {
+    Some(tuples) => tuples,
+    None => panic!("positive default table cost"),
+};
 /// Tuple evaluations one e-graph may spend on tables, including confirmations
 /// that are discarded. Beyond it new classes keep conservative annotations.
 pub(crate) const TABLE_WORK: u64 = 1 << 28;
@@ -216,7 +227,7 @@ impl Budget {
     pub(crate) fn new(work: u64, bytes: u64) -> Self {
         Self {
             work_left: work,
-            max_tuples: NonZeroU64::new(TABLE_TUPLES).expect("positive default table cost"),
+            max_tuples: TABLE_TUPLES,
             bytes_left: bytes,
             work_spent: 0,
             exhausted: false,

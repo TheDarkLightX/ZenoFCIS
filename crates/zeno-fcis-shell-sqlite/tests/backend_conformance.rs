@@ -53,11 +53,16 @@ fn observe(terminal: &mut impl Terminal, store: Store, expected: &model::Model) 
     assert_eq!(history.head, head);
     assert_eq!(history.commits.len() as u64, head.version);
     for (i, entry) in history.commits.iter().enumerate() {
-        let original = expected.old_input(i as u64).unwrap();
+        let original = expected
+            .old_input(i as u64)
+            .unwrap_or_else(|| panic!("read the expected test input"));
         assert_eq!(entry.version, i as u64 + 1);
         assert_eq!(
             entry.key,
-            expected.old_input(i as u64).unwrap().key,
+            expected
+                .old_input(i as u64)
+                .unwrap_or_else(|| panic!("read the expected test input"))
+                .key,
             "history changed original key"
         );
         assert_eq!(

@@ -522,7 +522,7 @@ pub(crate) fn optimize_plan(
         plan,
         supplied,
         max_input_tuples,
-        std::num::NonZeroU64::new(signature::TABLE_TUPLES).expect("positive default table cost"),
+        signature::TABLE_TUPLES,
     )
 }
 

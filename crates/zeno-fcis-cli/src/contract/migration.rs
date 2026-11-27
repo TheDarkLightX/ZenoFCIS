@@ -196,42 +196,6 @@ fn values(kind: Kind<'_>, limit: u128) -> Option<Vec<i128>> {
     }
 }
 
-#[cfg(test)]
-mod caps_sweep {
-    use super::*;
-    #[test]
-    fn caller_map_values_are_complete_and_bounded_for_every_scalar_kind() {
-        assert!(values(Kind::Bool, 1).is_none());
-        assert_eq!(values(Kind::Bool, 2), Some(vec![0, 1]));
-        let count = crate::loop_input_limits::DEFAULT_PREPARATION_ITEMS + 1;
-        let kind = Kind::I128 {
-            min: 0,
-            max: i128::from(count - 1),
-        };
-        assert!(values(kind, u128::from(count - 1)).is_none());
-        assert_eq!(values(kind, u128::from(count)).unwrap().len() as u64, count);
-    }
-    #[test]
-    #[ignore = "scale measurement; run through the shared heavy lock"]
-    fn measure_map_values() {
-        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
-        let began = std::time::Instant::now();
-        let table = values(
-            Kind::I128 {
-                min: 0,
-                max: i128::from(count - 1),
-            },
-            u128::from(count),
-        )
-        .unwrap();
-        assert_eq!(table.last(), Some(&i128::from(count - 1)));
-        println!(
-            "CAPS_MEASURE {{\"case\":\"map-domain-enumeration\",\"inputs\":{count},\"seconds\":{}}}",
-            began.elapsed().as_secs_f64()
-        );
-    }
-}
-
 /// The number a migration value stands for in a field of `kind`.
 fn number(value: MigrationValue, kind: Kind<'_>) -> Result<i128, String> {
     match (value, kind) {
@@ -751,4 +715,48 @@ pub(super) fn simulate(
             shell::simulate_with_payloads(from, &old, to, &new, migration, payloads)
         })
         .map_err(|unsimulated| ContractError::new(place, describe(unsimulated, from, names)))
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn caller_map_values_are_complete_and_bounded_for_every_scalar_kind() {
+        assert!(values(Kind::Bool, 1).is_none());
+        assert_eq!(values(Kind::Bool, 2), Some(vec![0, 1]));
+        let count = crate::loop_input_limits::DEFAULT_PREPARATION_ITEMS + 1;
+        let kind = Kind::I128 {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        assert!(values(kind, u128::from(count - 1)).is_none());
+        assert_eq!(
+            values(kind, u128::from(count))
+                .unwrap_or_else(|| panic!("enumerate every fixture value"))
+                .len() as u64,
+            count
+        );
+    }
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_map_values() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
+        let began = std::time::Instant::now();
+        let table = values(
+            Kind::I128 {
+                min: 0,
+                max: i128::from(count - 1),
+            },
+            u128::from(count),
+        )
+        .unwrap_or_else(|| panic!("enumerate every fixture value"));
+        assert_eq!(table.last(), Some(&i128::from(count - 1)));
+        println!(
+            "CAPS_MEASURE {{\"case\":\"map-domain-enumeration\",\"inputs\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
 }

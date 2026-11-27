@@ -72,29 +72,49 @@ mod caps_sweep {
         }
         let count = DEFAULT_CONFIGURATION_BYTES + 1;
         let path = std::env::temp_dir().join(format!("config-cost-{}", std::process::id()));
-        std::fs::write(&path, vec![b' '; count as usize]).unwrap();
-        assert!(read_configuration(&path, configuration_cost(None).unwrap()).is_err());
+        std::fs::write(&path, vec![b' '; count as usize])
+            .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
+        assert!(
+            read_configuration(
+                &path,
+                configuration_cost(None)
+                    .unwrap_or_else(|error| panic!("admit the configuration cost: {error:?}"))
+            )
+            .is_err()
+        );
         assert_eq!(
-            read_configuration(&path, configuration_cost(Some(&count.to_string())).unwrap())
-                .unwrap()
-                .len() as u64,
+            read_configuration(
+                &path,
+                configuration_cost(Some(&count.to_string()))
+                    .unwrap_or_else(|error| panic!("admit the configuration cost: {error:?}"))
+            )
+            .unwrap_or_else(|error| panic!("read the test configuration: {error:?}"))
+            .len() as u64,
             count
         );
     }
     #[test]
     #[ignore = "configuration file intake cost only; no credential or command admission"]
     fn measure_configuration_bytes() {
-        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
         let path = std::env::temp_dir().join(format!(
             "configuration-scale-{}-{count}",
             std::process::id()
         ));
-        std::fs::write(&path, vec![b' '; count as usize]).unwrap();
+        std::fs::write(&path, vec![b' '; count as usize])
+            .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
         let began = std::time::Instant::now();
         assert_eq!(
-            read_configuration(&path, configuration_cost(Some(&count.to_string())).unwrap())
-                .unwrap()
-                .len() as u64,
+            read_configuration(
+                &path,
+                configuration_cost(Some(&count.to_string()))
+                    .unwrap_or_else(|error| panic!("admit the configuration cost: {error:?}"))
+            )
+            .unwrap_or_else(|error| panic!("read the test configuration: {error:?}"))
+            .len() as u64,
             count
         );
         println!(

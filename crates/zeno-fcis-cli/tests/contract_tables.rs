@@ -128,13 +128,14 @@ fn an_ordinary_fee_law_named_stable_expands_normally() {
     let output = cli(&["check", "--expand", "--format", "json"], &[&project]);
     std::fs::remove_dir_all(dir).unwrap_or_else(|error| panic!("remove fee fixture: {error}"));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let packet: Value = serde_json::from_slice(&output.stdout).expect("expansion JSON");
+    let packet: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("expansion JSON: {error:?}"));
     assert_eq!(packet["status"], "expanded");
     assert_eq!(packet["canonical_match"], true);
     assert!(
         packet["expansion"]
             .as_str()
-            .expect("ordinary expansion")
+            .unwrap_or_else(|| panic!("ordinary expansion"))
             .contains("law 502 stable on commit = post.100.130 == post.100.130;")
     );
 }

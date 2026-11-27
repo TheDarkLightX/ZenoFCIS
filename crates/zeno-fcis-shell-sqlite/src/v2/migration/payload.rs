@@ -2,6 +2,7 @@
 //! interpreted by their original catalog, never translated or rewritten here.
 
 use std::collections::BTreeSet;
+use std::num::{NonZeroU64, NonZeroUsize};
 
 use zeno_fcis_synthesis::finite::V2InputVariant as Variant;
 use zeno_fcis_synthesis::finite::canonical_v2::schema as original;
@@ -11,23 +12,28 @@ use super::*;
 /// Maximum full old payload records checked for totality and injectivity.
 pub const MAX_PAYLOAD_TUPLES: u64 = 1 << 16;
 /// Maximum retained canonical result bytes in the injectivity check.
-const MAX_MAPPING_BYTES: usize = 64 * 1024 * 1024;
+const MAX_MAPPING_BYTES: NonZeroUsize = match NonZeroUsize::new(64 * 1024 * 1024) {
+    Some(bytes) => bytes,
+    None => panic!("positive storage default"),
+};
+const DEFAULT_PAYLOAD_TUPLES: NonZeroU64 = match NonZeroU64::new(MAX_PAYLOAD_TUPLES) {
+    Some(tuples) => tuples,
+    None => panic!("positive payload default"),
+};
 
 /// Positive caller-selected costs for complete payload-map admission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PayloadLimits {
     /// Complete old payload tuples, never a sample.
-    pub tuples: core::num::NonZeroU64,
+    pub tuples: NonZeroU64,
     /// Aggregate retained canonical bytes for injectivity checking.
-    pub bytes: core::num::NonZeroUsize,
+    pub bytes: NonZeroUsize,
 }
 impl Default for PayloadLimits {
     fn default() -> Self {
         Self {
-            tuples: core::num::NonZeroU64::new(MAX_PAYLOAD_TUPLES)
-                .expect("positive payload default"),
-            bytes: core::num::NonZeroUsize::new(MAX_MAPPING_BYTES)
-                .expect("positive storage default"),
+            tuples: DEFAULT_PAYLOAD_TUPLES,
+            bytes: MAX_MAPPING_BYTES,
         }
     }
 }

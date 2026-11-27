@@ -614,14 +614,21 @@ mod tests {
     #[test]
     fn learn_v2_document_admits_typed_fixed_bodies_and_reports_description_length() {
         let value = primitive_declaration();
-        let (spec, primitives, version_two) = language(value.to_string().as_bytes()).unwrap();
+        let (spec, primitives, version_two) = language(value.to_string().as_bytes())
+            .unwrap_or_else(|error| panic!("read the learning fixture: {error:?}"));
         assert!(version_two);
         assert_eq!(primitives[0].description_len(), 13);
         let result =
             learn::analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default()))
-                .unwrap();
+                .unwrap_or_else(|error| panic!("check the learning fixture: {error:?}"));
         assert_eq!(result.status, Status::Determined);
-        assert_eq!(result.candidate.unwrap().evaluate(&[2]), Ok(vec![14]));
+        assert_eq!(
+            result
+                .candidate
+                .unwrap_or_else(|| panic!("a checked candidate"))
+                .evaluate(&[2]),
+            Ok(vec![14])
+        );
     }
 
     #[test]
@@ -631,13 +638,15 @@ mod tests {
             value["primitives"][0]["body"] = json!(body);
             assert!(
                 language(value.to_string().as_bytes())
-                    .unwrap_err()
+                    .err()
+                    .unwrap_or_else(|| panic!("the invalid fixture must be refused"))
                     .contains("learn-primitive:sevenfold:")
             );
         }
         let mut value = primitive_declaration();
         value["primitives"]=Value::Array((0..21).map(|k| json!({"name":format!("f{k}"),"parameters":[{"name":"a","kind":"Int"}],"output":"Int","body":"a+1"})).collect());
-        let (spec, primitives, _) = language(value.to_string().as_bytes()).unwrap();
+        let (spec, primitives, _) = language(value.to_string().as_bytes())
+            .unwrap_or_else(|error| panic!("read the learning fixture: {error:?}"));
         assert!(
             matches!(learn::analyze_with_primitives(&spec,&primitives,&mut Budget::new(Limits::default())),Err(Stop::Refused(ref s)) if s=="learn-primitive:f20:operation-ceiling")
         );
@@ -646,15 +655,20 @@ mod tests {
     #[test]
     fn learn_v1_parser_errors_and_empty_extension_stay_unchanged() {
         let plain = declaration();
-        let (_, primitives, version_two) = language(plain.to_string().as_bytes()).unwrap();
+        let (_, primitives, version_two) = language(plain.to_string().as_bytes())
+            .unwrap_or_else(|error| panic!("read the learning fixture: {error:?}"));
         assert!(primitives.is_empty());
         assert!(!version_two);
         let mut old_with_new_field = plain;
         old_with_new_field["primitives"] = json!([]);
         let bytes = old_with_new_field.to_string();
         assert_eq!(
-            language(bytes.as_bytes()).unwrap_err(),
-            specification(bytes.as_bytes()).unwrap_err()
+            language(bytes.as_bytes())
+                .err()
+                .unwrap_or_else(|| panic!("the invalid fixture must be refused")),
+            specification(bytes.as_bytes())
+                .err()
+                .unwrap_or_else(|| panic!("the invalid fixture must be refused"))
         );
     }
 
@@ -664,12 +678,19 @@ mod tests {
         let bytes = format!(
             r#"{{"schema":"zeno-fcis/loop-learn/2","inputs":[{{"name":"x","domain":{{"kind":"Int","min":{wide},"max":{wide}}}}}],"outputs":[{{"kind":"Int","min":{wide},"max":{wide}}}],"vocabulary":{{"arithmetic":[],"constants":[]}},"max_size":1,"primitives":[{{"name":"identity","parameters":[{{"name":"a","kind":"Int"}}],"output":"Int","body":"a"}}],"examples":[{{"input":[{wide}],"output":[{wide}]}}]}}"#
         );
-        let (spec, primitives, _) = language(bytes.as_bytes()).unwrap();
+        let (spec, primitives, _) = language(bytes.as_bytes())
+            .unwrap_or_else(|error| panic!("read the learning fixture: {error:?}"));
         assert_eq!(spec.examples[0].output, vec![wide]);
         let result =
             learn::analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default()))
-                .unwrap();
-        assert_eq!(result.candidate.unwrap().evaluate(&[wide]), Ok(vec![wide]));
+                .unwrap_or_else(|error| panic!("check the learning fixture: {error:?}"));
+        assert_eq!(
+            result
+                .candidate
+                .unwrap_or_else(|| panic!("a checked candidate"))
+                .evaluate(&[wide]),
+            Ok(vec![wide])
+        );
     }
 
     #[test]

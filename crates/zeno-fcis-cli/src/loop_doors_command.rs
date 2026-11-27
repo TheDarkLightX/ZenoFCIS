@@ -3085,31 +3085,44 @@ mod tests {
             min: 0,
             max: i128::from(count - 1),
         };
-        let program =
-            Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0]).unwrap();
+        let program = Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0])
+            .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         let scratch = std::env::temp_dir().join(format!(
             "door-limits-{}-{}",
             std::process::id(),
             crate::TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-        std::fs::create_dir(&scratch).unwrap();
+        std::fs::create_dir(&scratch)
+            .unwrap_or_else(|error| panic!("create the test directory: {error:?}"));
         let original = scratch.join("original.zcve");
         let expressions = scratch.join("expressions.json");
-        std::fs::write(&original, encode(&program).unwrap()).unwrap();
+        std::fs::write(
+            &original,
+            encode(&program)
+                .unwrap_or_else(|error| panic!("encode the fixture program: {error:?}")),
+        )
+        .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
         let mut document = json!({"schema":"zeno-fcis/loop-expressions/1",
             "vocabulary":{"inputs":["x"]},"outputs":["x"]})
         .to_string();
-        document.push_str(&" ".repeat(usize::try_from(DEFAULT_FILE_BYTES).unwrap()));
-        std::fs::write(&expressions, &document).unwrap();
+        document.push_str(&" ".repeat(
+            usize::try_from(DEFAULT_FILE_BYTES).unwrap_or_else(|error| {
+                panic!("fixture value fits its destination type: {error:?}")
+            }),
+        ));
+        std::fs::write(&expressions, &document)
+            .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
         assert!(read_document(&expressions).is_err());
         assert_ne!(evaluate_command(&original, &expressions, &[0]).0, crate::OK);
         {
             let _scope = Scope::enter(InputLimits {
                 door_max_tuples: count,
-                door_document_bytes: u64::try_from(document.len()).unwrap(),
+                door_document_bytes: u64::try_from(document.len()).unwrap_or_else(|error| {
+                    panic!("fixture value fits its destination type: {error:?}")
+                }),
                 ..InputLimits::default()
             })
-            .unwrap();
+            .unwrap_or_else(|error| panic!("install the selected test limits: {error:?}"));
             assert!(read_document(&expressions).is_ok());
             let (code, report) =
                 evaluate_command(&original, &expressions, &[i128::from(count - 1)]);
@@ -3117,7 +3130,8 @@ mod tests {
             assert_eq!(report["detail"]["values"], json!([(count - 1).to_string()]));
         }
         assert!(read_document(&expressions).is_err());
-        std::fs::remove_dir_all(scratch).unwrap();
+        std::fs::remove_dir_all(scratch)
+            .unwrap_or_else(|error| panic!("remove the test directory: {error:?}"));
     }
 
     #[test]
@@ -3125,32 +3139,44 @@ mod tests {
     fn measure_door_documents_and_inputs() {
         use crate::loop_input_limits::{InputLimits, Scope};
         use zeno_fcis_synthesis::finite::{Domain, Op};
-        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
         let domain = Domain::Int {
             min: 0,
             max: i128::from(count - 1),
         };
-        let program =
-            Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0]).unwrap();
+        let program = Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0])
+            .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         let scratch =
             std::env::temp_dir().join(format!("door-scale-{}-{count}", std::process::id()));
-        std::fs::create_dir(&scratch).unwrap();
+        std::fs::create_dir(&scratch)
+            .unwrap_or_else(|error| panic!("create the test directory: {error:?}"));
         let original = scratch.join("original.zcve");
         let expressions = scratch.join("expressions.json");
-        std::fs::write(&original, encode(&program).unwrap()).unwrap();
+        std::fs::write(
+            &original,
+            encode(&program)
+                .unwrap_or_else(|error| panic!("encode the fixture program: {error:?}")),
+        )
+        .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
         let mut document = json!({"schema":"zeno-fcis/loop-expressions/1","vocabulary":{"inputs":["x"]},"outputs":["x"]}).to_string();
         document.extend(std::iter::repeat_n(' ', count as usize - document.len()));
-        std::fs::write(&expressions, &document).unwrap();
+        std::fs::write(&expressions, &document)
+            .unwrap_or_else(|error| panic!("write the test fixture: {error:?}"));
         let _scope = Scope::enter(InputLimits {
             door_max_tuples: count,
             door_document_bytes: count,
             door_program_bytes: count,
-            auxiliary_file_bytes: std::num::NonZeroUsize::new(count as usize).unwrap(),
+            auxiliary_file_bytes: std::num::NonZeroUsize::new(count as usize)
+                .unwrap_or_else(|| panic!("positive fixture limit")),
             ..InputLimits::default()
         })
-        .unwrap();
+        .unwrap_or_else(|error| panic!("install the selected test limits: {error:?}"));
         let began = std::time::Instant::now();
-        read_document(&expressions).unwrap();
+        read_document(&expressions)
+            .unwrap_or_else(|error| panic!("read the bounded test document: {error:?}"));
         let (exit, report) = evaluate_command(&original, &expressions, &[i128::from(count - 1)]);
         assert_eq!(exit, crate::OK, "{report}");
         assert_eq!(report["detail"]["values"], json!([(count - 1).to_string()]));
@@ -3160,9 +3186,12 @@ mod tests {
             &expressions,
             crate::loop_input_limits::auxiliary_bytes(),
         )
-        .unwrap();
-        crate::contract::review::postconditions::strict_json(std::str::from_utf8(&raw).unwrap())
-            .unwrap();
+        .unwrap_or_else(|error| panic!("read the test fixture: {error:?}"));
+        crate::contract::review::postconditions::strict_json(
+            std::str::from_utf8(&raw)
+                .unwrap_or_else(|error| panic!("the test document is UTF-8: {error:?}")),
+        )
+        .unwrap_or_else(|error| panic!("decode the bounded test document: {error:?}"));
         println!(
             "CAPS_MEASURE {{\"case\":\"door-and-auxiliary-documents\",\"inputs\":{count},\"bytes\":{count},\"door_seconds\":{door_seconds},\"auxiliary_seconds\":{}}}",
             began.elapsed().as_secs_f64()

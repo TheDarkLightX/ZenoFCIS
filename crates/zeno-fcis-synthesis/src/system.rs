@@ -225,15 +225,16 @@ mod tests {
             vec![Op::Bool(false)],
             vec![0],
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         let relation = Program::try_new(
             vec![domain, Domain::Bool],
             vec![Domain::Bool],
             vec![Op::Bool(true)],
             vec![0],
         )
-        .unwrap();
-        let property = Contract::try_new(vec![domain], vec![Domain::Bool], relation).unwrap();
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
+        let property = Contract::try_new(vec![domain], vec![Domain::Bool], relation)
+            .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"));
         assert_eq!(
             check_system_property(&transition, &property, SystemLimits::default()),
             Err(Error::Limit("system-inputs"))

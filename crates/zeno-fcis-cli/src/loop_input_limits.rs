@@ -3,6 +3,7 @@
 
 use clap::Args;
 use std::cell::Cell;
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
 /// Preserve the old interactive intake defaults; none is a format width.
 pub(crate) const DEFAULT_FILE_BYTES: u64 = 65_536;
@@ -14,68 +15,79 @@ pub(crate) const DEFAULT_PREPARATION_ITEMS: u64 = 65_536;
 #[derive(Args, Clone, Copy, Debug)]
 pub(crate) struct InputLimits {
     /// Expressions, sketch and manifest bytes admitted by loop doors.
-    #[arg(long, global = true, default_value_t = DEFAULT_FILE_BYTES, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.door_document_bytes, value_parser = clap::value_parser!(u64).range(1..))]
     pub(crate) door_document_bytes: u64,
     /// Canonical program bytes read by loop doors; runtime profile admission still applies.
-    #[arg(long, global = true, default_value_t = DEFAULT_FILE_BYTES, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.door_program_bytes, value_parser = clap::value_parser!(u64).range(1..))]
     pub(crate) door_program_bytes: u64,
     /// Input tuples enumerated by loop doors; containment and check costs still apply.
-    #[arg(long, global = true, default_value_t = DEFAULT_TUPLES, value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.door_max_tuples, value_parser = clap::value_parser!(u64).range(1..))]
     pub(crate) door_max_tuples: u64,
     /// Inclusive constant-hole range width accepted by loop expression parsing.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroU64::new(zeno_fcis_loop_doors::expr::MAX_RANGE as u64).unwrap())]
-    pub(crate) door_constant_range: std::num::NonZeroU64,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.door_constant_range)]
+    pub(crate) door_constant_range: NonZeroU64,
     /// Case ordinals included among advisory constant candidates.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroUsize::new(zeno_fcis_loop_doors::sketch::DEFAULT_MAX_CASE_CONSTANTS).unwrap())]
-    pub(crate) door_case_constants: std::num::NonZeroUsize,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.door_case_constants)]
+    pub(crate) door_case_constants: NonZeroUsize,
     /// Advisory encoding guard rows; exhaustion refuses the guard.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroUsize::new(DEFAULT_PREPARATION_ITEMS as usize).unwrap())]
-    pub(crate) numeric_guard_samples: std::num::NonZeroUsize,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.numeric_guard_samples)]
+    pub(crate) numeric_guard_samples: NonZeroUsize,
     /// Values enumerated to check a complete migration map.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroU64::new(DEFAULT_PREPARATION_ITEMS).unwrap())]
-    pub(crate) migration_map_values: std::num::NonZeroU64,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.migration_map_values)]
+    pub(crate) migration_map_values: NonZeroU64,
     /// Concrete collection snapshots retained during profiling.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroUsize::new(zeno_fcis_contract::collections::judges::DEFAULT_MAX_SNAPSHOTS).unwrap())]
-    pub(crate) collection_snapshots: std::num::NonZeroUsize,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.collection_snapshots)]
+    pub(crate) collection_snapshots: NonZeroUsize,
     /// Estimated bytes retained for concrete collection snapshots.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroUsize::new(zeno_fcis_contract::collections::judges::DEFAULT_SNAPSHOT_BYTES).unwrap())]
-    pub(crate) collection_snapshot_bytes: std::num::NonZeroUsize,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.collection_snapshot_bytes)]
+    pub(crate) collection_snapshot_bytes: NonZeroUsize,
     /// Advisory knowledge, postcondition and provenance document bytes.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroUsize::new(DEFAULT_FILE_BYTES as usize).unwrap())]
-    pub(crate) auxiliary_file_bytes: std::num::NonZeroUsize,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.auxiliary_file_bytes)]
+    pub(crate) auxiliary_file_bytes: NonZeroUsize,
     /// Minimum text destination length enumerated by delivery review.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroU32::new(DEFAULT_FILE_BYTES as u32).unwrap())]
-    pub(crate) destination_bytes: std::num::NonZeroU32,
+    #[arg(long, global = true, default_value_t = Self::DEFAULT.destination_bytes)]
+    pub(crate) destination_bytes: NonZeroU32,
 }
 
-impl Default for InputLimits {
-    fn default() -> Self {
+// These defaults are checked at compile time and shared by Clap and library callers.
+const fn positive_default<T: Copy>(value: Option<T>) -> T {
+    match value {
+        Some(value) => value,
+        None => panic!("positive input limit default"),
+    }
+}
+
+impl InputLimits {
+    const DEFAULT: Self = {
+        use zeno_fcis_contract::collections::judges::{
+            DEFAULT_MAX_SNAPSHOTS, DEFAULT_SNAPSHOT_BYTES,
+        };
+        use zeno_fcis_loop_doors::{expr::MAX_RANGE, sketch::DEFAULT_MAX_CASE_CONSTANTS};
+
+        assert!(MAX_RANGE > 0 && MAX_RANGE <= u64::MAX as i128);
+        assert!(DEFAULT_PREPARATION_ITEMS <= usize::MAX as u64);
+        assert!(DEFAULT_FILE_BYTES <= usize::MAX as u64 && DEFAULT_FILE_BYTES <= u32::MAX as u64);
         Self {
             door_document_bytes: DEFAULT_FILE_BYTES,
             door_program_bytes: DEFAULT_FILE_BYTES,
             door_max_tuples: DEFAULT_TUPLES,
-            door_constant_range: std::num::NonZeroU64::new(
-                zeno_fcis_loop_doors::expr::MAX_RANGE as u64,
-            )
-            .unwrap(),
-            door_case_constants: std::num::NonZeroUsize::new(
-                zeno_fcis_loop_doors::sketch::DEFAULT_MAX_CASE_CONSTANTS,
-            )
-            .unwrap(),
-            numeric_guard_samples: std::num::NonZeroUsize::new(DEFAULT_PREPARATION_ITEMS as usize)
-                .unwrap(),
-            migration_map_values: std::num::NonZeroU64::new(DEFAULT_PREPARATION_ITEMS).unwrap(),
-            collection_snapshots: std::num::NonZeroUsize::new(
-                zeno_fcis_contract::collections::judges::DEFAULT_MAX_SNAPSHOTS,
-            )
-            .unwrap(),
-            collection_snapshot_bytes: std::num::NonZeroUsize::new(
-                zeno_fcis_contract::collections::judges::DEFAULT_SNAPSHOT_BYTES,
-            )
-            .unwrap(),
-            auxiliary_file_bytes: std::num::NonZeroUsize::new(DEFAULT_FILE_BYTES as usize).unwrap(),
-            destination_bytes: std::num::NonZeroU32::new(DEFAULT_FILE_BYTES as u32).unwrap(),
+            door_constant_range: positive_default(NonZeroU64::new(MAX_RANGE as u64)),
+            door_case_constants: positive_default(NonZeroUsize::new(DEFAULT_MAX_CASE_CONSTANTS)),
+            numeric_guard_samples: positive_default(NonZeroUsize::new(
+                DEFAULT_PREPARATION_ITEMS as usize,
+            )),
+            migration_map_values: positive_default(NonZeroU64::new(DEFAULT_PREPARATION_ITEMS)),
+            collection_snapshots: positive_default(NonZeroUsize::new(DEFAULT_MAX_SNAPSHOTS)),
+            collection_snapshot_bytes: positive_default(NonZeroUsize::new(DEFAULT_SNAPSHOT_BYTES)),
+            auxiliary_file_bytes: positive_default(NonZeroUsize::new(DEFAULT_FILE_BYTES as usize)),
+            destination_bytes: positive_default(NonZeroU32::new(DEFAULT_FILE_BYTES as u32)),
         }
+    };
+}
+
+impl Default for InputLimits {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -114,6 +126,13 @@ impl Drop for Scope {
     }
 }
 
+pub(crate) fn knowledge_limits() -> zeno_fcis_loop_doors::strategy_knowledge::Limits {
+    zeno_fcis_loop_doors::strategy_knowledge::Limits {
+        text_bytes: auxiliary_size(),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,7 +153,7 @@ mod tests {
                 "--door-max-tuples",
                 &count.to_string(),
             ])
-            .unwrap();
+            .unwrap_or_else(|error| panic!("parse valid fixture arguments: {error:?}"));
             assert_eq!(cli.door_limits.door_max_tuples, count);
         }
         for option in [
@@ -176,7 +195,8 @@ mod tests {
             ..prior
         };
         {
-            let _scope = Scope::enter(larger).unwrap();
+            let _scope = Scope::enter(larger)
+                .unwrap_or_else(|error| panic!("install the selected test limits: {error:?}"));
             assert_eq!(current().door_max_tuples, larger.door_max_tuples);
         }
         assert_eq!(current().door_max_tuples, prior.door_max_tuples);
@@ -201,12 +221,5 @@ mod tests {
             })
             .is_err()
         );
-    }
-}
-
-pub(crate) fn knowledge_limits() -> zeno_fcis_loop_doors::strategy_knowledge::Limits {
-    zeno_fcis_loop_doors::strategy_knowledge::Limits {
-        text_bytes: auxiliary_size(),
-        ..Default::default()
     }
 }

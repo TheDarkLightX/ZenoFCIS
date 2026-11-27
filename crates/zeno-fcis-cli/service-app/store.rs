@@ -1,6 +1,6 @@
 //! Internal local-service SQLite shell. Only genuine ServicePublication commits.
 //! This mutable handle owns storage and interruption controls, never decisions.
-use std::path::Path;
+use std::{num::NonZeroU64, path::Path};
 use zeno_fcis_codec::CommitmentHasher;
 use zeno_fcis_contract::checked_composition::service::{
     ServiceAuthority, ServicePublication, ServiceRequest, ServiceState, ServiceUsage,
@@ -18,39 +18,25 @@ const DEFAULT_FRAME_BYTES: u64 = 65_536;
 const DEFAULT_RECEIPT_BYTES: u64 = 1 << 20;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StorageLimits {
-    pub(crate) rows: std::num::NonZeroU64,
-    pub(crate) bytes: std::num::NonZeroU64,
-    pub(crate) frame_bytes: std::num::NonZeroU64,
-    pub(crate) receipt_bytes: std::num::NonZeroU64,
+    pub(crate) rows: NonZeroU64,
+    pub(crate) bytes: NonZeroU64,
+    pub(crate) frame_bytes: NonZeroU64,
+    pub(crate) receipt_bytes: NonZeroU64,
+}
+const fn positive_storage_limit(value: u64) -> NonZeroU64 {
+    match NonZeroU64::new(value) {
+        Some(limit) => limit,
+        None => panic!("positive storage default"),
+    }
 }
 impl Default for StorageLimits {
     fn default() -> Self {
         Self {
-            rows: std::num::NonZeroU64::new(DEFAULT_MAX_ROWS).unwrap(),
-            bytes: std::num::NonZeroU64::new(DEFAULT_MAX_JOURNAL_BYTES).unwrap(),
-            frame_bytes: std::num::NonZeroU64::new(DEFAULT_FRAME_BYTES).unwrap(),
-            receipt_bytes: std::num::NonZeroU64::new(DEFAULT_RECEIPT_BYTES).unwrap(),
+            rows: const { positive_storage_limit(DEFAULT_MAX_ROWS) },
+            bytes: const { positive_storage_limit(DEFAULT_MAX_JOURNAL_BYTES) },
+            frame_bytes: const { positive_storage_limit(DEFAULT_FRAME_BYTES) },
+            receipt_bytes: const { positive_storage_limit(DEFAULT_RECEIPT_BYTES) },
         }
-    }
-}
-impl StorageLimits {
-    pub(crate) fn from_env() -> Result<Self, Error> {
-        let mut limits = Self::default();
-        for (name, value) in [
-            ("ZENO_FCIS_SERVICE_ROWS", &mut limits.rows),
-            ("ZENO_FCIS_SERVICE_BYTES", &mut limits.bytes),
-            ("ZENO_FCIS_SERVICE_FRAME_BYTES", &mut limits.frame_bytes),
-            ("ZENO_FCIS_SERVICE_RECEIPT_BYTES", &mut limits.receipt_bytes),
-        ] {
-            if let Some(raw) = std::env::var_os(name) {
-                *value = raw
-                    .to_str()
-                    .and_then(|text| text.parse().ok())
-                    .and_then(std::num::NonZeroU64::new)
-                    .ok_or_else(|| failure(format!("{name} must be a positive u64")))?;
-            }
-        }
-        Ok(limits)
     }
 }
 
@@ -494,20 +480,21 @@ mod caps_sweep {
     use super::*;
     #[test]
     #[ignore = "SQL storage-cost measurement, not a valid receipt replay"]
-    fn measure_journal_item_scan() {
-        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
-        let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(JOURNAL).unwrap();
+    fn measure_journal_item_scan() -> Result<(), Box<dyn std::error::Error>> {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT")?.parse()?;
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(JOURNAL)?;
         // Deliberately inert payloads measure the row/byte scan only. They are
         // not publications and would fail the later cryptographic audit.
-        db.execute("WITH RECURSIVE n(v) AS (SELECT 0 UNION ALL SELECT v+1 FROM n WHERE v<?1) INSERT INTO service_journal SELECT v,'local',CAST(v AS TEXT),x'00',x'00',x'00',zeroblob(32) FROM n", [count as i64 - 1]).unwrap();
+        db.execute("WITH RECURSIVE n(v) AS (SELECT 0 UNION ALL SELECT v+1 FROM n WHERE v<?1) INSERT INTO service_journal SELECT v,'local',CAST(v AS TEXT),x'00',x'00',x'00',zeroblob(32) FROM n", [count as i64 - 1])?;
         let began = std::time::Instant::now();
-        let (rows, bytes): (i64, i64) = db.query_row("SELECT COUNT(*), SUM(length(request)+length(receipt)+length(state)+length(chain)) FROM service_journal", [], |r| Ok((r.get(0)?,r.get(1)?))).unwrap();
+        let (rows, bytes): (i64, i64) = db.query_row("SELECT COUNT(*), SUM(length(request)+length(receipt)+length(state)+length(chain)) FROM service_journal", [], |r| Ok((r.get(0)?,r.get(1)?)))?;
         assert_eq!(rows, count as i64);
         assert_eq!(bytes, (count * 35) as i64);
         println!(
             "CAPS_MEASURE {{\"case\":\"journal-storage-scan-only\",\"items\":{count},\"bytes\":{bytes},\"seconds\":{}}}",
             began.elapsed().as_secs_f64()
         );
+        Ok(())
     }
 }

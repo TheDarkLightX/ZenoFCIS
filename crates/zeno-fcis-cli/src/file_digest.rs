@@ -39,7 +39,8 @@ mod tests {
         }
         for input in [&b""[..], &b"abc"[..], &bytes] {
             assert_eq!(
-                sha256(ShortReads(input)).unwrap(),
+                sha256(ShortReads(input))
+                    .unwrap_or_else(|error| panic!("hash the test bytes: {error:?}")),
                 crate::transform::sha256_hex(input)
             );
         }
@@ -55,7 +56,8 @@ mod tests {
         }
         assert_eq!(
             sha256(b"prefix".as_slice().chain(Failure))
-                .unwrap_err()
+                .err()
+                .unwrap_or_else(|| panic!("the invalid fixture must be refused"))
                 .to_string(),
             "failed after prefix"
         );

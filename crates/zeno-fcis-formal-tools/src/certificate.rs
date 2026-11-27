@@ -75,43 +75,11 @@ pub struct Session {
 
 /// Legacy checker-manifest intake cost; not a certificate or ABI width.
 pub const DEFAULT_MANIFEST_BYTES: usize = 65_536;
-
-#[cfg(test)]
-mod caps_sweep {
-    use super::*;
-    #[test]
-    fn caller_manifest_bytes_reach_parsing_above_the_default_without_admitting_a_checker() {
-        let mut bytes = vec![b' '; DEFAULT_MANIFEST_BYTES];
-        bytes.push(b'x');
-        assert!(matches!(
-            Session::open(&bytes),
-            Err(ToolFailure::UnsupportedEvidence)
-        ));
-        assert!(matches!(
-            Session::open_with_manifest_limit(
-                &bytes,
-                core::num::NonZeroUsize::new(bytes.len()).unwrap()
-            ),
-            Err(ToolFailure::Io(_))
-        ));
-    }
-    #[test]
-    #[ignore = "manifest parsing cost only; no executable admission"]
-    fn measure_manifest_bytes() {
-        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
-        let mut bytes = vec![b' '; count];
-        bytes[count - 1] = b'x';
-        let began = std::time::Instant::now();
-        assert!(matches!(
-            Session::open_with_manifest_limit(&bytes, core::num::NonZeroUsize::new(count).unwrap()),
-            Err(ToolFailure::Io(_))
-        ));
-        println!(
-            "CAPS_MEASURE {{\"case\":\"manifest-parser-only\",\"bytes\":{count},\"seconds\":{}}}",
-            began.elapsed().as_secs_f64()
-        );
-    }
-}
+const MANIFEST_LIMIT: core::num::NonZeroUsize =
+    match core::num::NonZeroUsize::new(DEFAULT_MANIFEST_BYTES) {
+        Some(bytes) => bytes,
+        None => panic!("positive manifest default"),
+    };
 
 impl Session {
     /// Admits a bounded manifest, exact executable hash and exact version.
@@ -120,11 +88,7 @@ impl Session {
     /// # Errors
     /// Invalid configuration, hash/version mismatches and process failures refuse.
     pub fn open(manifest: &[u8]) -> Result<Self, ToolFailure> {
-        Self::open_with_manifest_limit(
-            manifest,
-            core::num::NonZeroUsize::new(DEFAULT_MANIFEST_BYTES)
-                .expect("positive manifest default"),
-        )
+        Self::open_with_manifest_limit(manifest, MANIFEST_LIMIT)
     }
 
     /// Same fail-closed executable admission with a positive caller manifest-byte cost.
@@ -298,5 +262,46 @@ impl Drop for Inputs {
         let _ = std::fs::remove_file(&self.query);
         let _ = std::fs::remove_file(&self.certificate);
         let _ = self.directory.path();
+    }
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn caller_manifest_bytes_reach_parsing_above_the_default_without_admitting_a_checker()
+    -> Result<(), &'static str> {
+        let mut bytes = vec![b' '; DEFAULT_MANIFEST_BYTES];
+        bytes.push(b'x');
+        assert!(matches!(
+            Session::open(&bytes),
+            Err(ToolFailure::UnsupportedEvidence)
+        ));
+        assert!(matches!(
+            Session::open_with_manifest_limit(
+                &bytes,
+                core::num::NonZeroUsize::new(bytes.len()).ok_or("empty test manifest")?
+            ),
+            Err(ToolFailure::Io(_))
+        ));
+        Ok(())
+    }
+    #[test]
+    #[ignore = "manifest parsing cost only; no executable admission"]
+    fn measure_manifest_bytes() -> Result<(), Box<dyn std::error::Error>> {
+        let limit: core::num::NonZeroUsize = std::env::var("CAPS_SWEEP_COUNT")?.parse()?;
+        let count = limit.get();
+        let mut bytes = vec![b' '; count];
+        bytes[count - 1] = b'x';
+        let began = std::time::Instant::now();
+        assert!(matches!(
+            Session::open_with_manifest_limit(&bytes, limit),
+            Err(ToolFailure::Io(_))
+        ));
+        println!(
+            "CAPS_MEASURE {{\"case\":\"manifest-parser-only\",\"bytes\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+        Ok(())
     }
 }

@@ -116,16 +116,20 @@ mod caps_sweep {
     fn parsed(count: usize) -> ParsedProject {
         ParsedProject {
             version: ZENO_DSL_VERSION,
-            project_id: StableId::new(1).unwrap(),
-            name: Identifier::try_new("caps").unwrap(),
+            project_id: StableId::new(1)
+                .unwrap_or_else(|| panic!("the fixture has a valid stable ID")),
+            name: Identifier::try_new("caps")
+                .unwrap_or_else(|| panic!("the fixture has a valid identifier")),
             merge_order: Vec::new(),
             diagnostic_limit: 16,
             collections: CollectionsSpec::default(),
             declarations: (0..count)
                 .map(|index| SpannedDeclaration {
                     declaration: Declaration::Namespace(NamespaceDecl::new(
-                        StableId::new(index as u32 + 2).unwrap(),
-                        Identifier::try_new(format!("n{index}")).unwrap(),
+                        StableId::new(index as u32 + 2)
+                            .unwrap_or_else(|| panic!("the fixture has a valid stable ID")),
+                        Identifier::try_new(format!("n{index}"))
+                            .unwrap_or_else(|| panic!("the fixture has a valid identifier")),
                     )),
                     span: SourceSpan::new(0, 0, 1, 1),
                 })
@@ -141,7 +145,7 @@ mod caps_sweep {
             d.max_formula_nodes(),
             d.max_formula_depth(),
         )
-        .unwrap()
+        .unwrap_or_else(|| panic!("admit the test fixture"))
     }
     #[test]
     fn explicit_declaration_count_crosses_default_without_changing_source_proof_limits() {
@@ -149,7 +153,7 @@ mod caps_sweep {
         assert!(elaborate_project(parsed(count), ProjectLimits::default()).is_err());
         assert_eq!(
             elaborate_project(parsed(count), limits(count))
-                .unwrap()
+                .unwrap_or_else(|error| panic!("elaborate the fixture project: {error:?}"))
                 .namespaces()
                 .len(),
             count
@@ -159,12 +163,15 @@ mod caps_sweep {
     #[test]
     #[ignore = "scale measurement of prepared AST; source lexer profile remains unchanged"]
     fn measure_declaration_items() {
-        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+            .unwrap_or_else(|error| panic!("set CAPS_SWEEP_COUNT: {error:?}"))
+            .parse()
+            .unwrap_or_else(|error| panic!("parse CAPS_SWEEP_COUNT: {error:?}"));
         let ast = parsed(count);
         let began = std::time::Instant::now();
         assert_eq!(
             elaborate_project(ast, limits(count))
-                .unwrap()
+                .unwrap_or_else(|error| panic!("elaborate the fixture project: {error:?}"))
                 .namespaces()
                 .len(),
             count

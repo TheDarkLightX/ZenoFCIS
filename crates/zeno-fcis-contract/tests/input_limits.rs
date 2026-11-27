@@ -9,7 +9,7 @@ fn declarations() -> Declarations {
         include_str!("../../../examples/guide-counter/project.zeno"),
         &BTreeMap::from([(108, Leaf::Bool)]),
     )
-    .unwrap()
+    .unwrap_or_else(|error| panic!("read fixture declarations: {error:?}"))
 }
 
 fn tree(count: usize) -> Ast {
@@ -17,7 +17,7 @@ fn tree(count: usize) -> Ast {
     if count == 1 {
         return Ast::Bool(true);
     }
-    if count % 2 == 0 {
+    if count.is_multiple_of(2) {
         return Ast::Not(Box::new(tree(count - 1)));
     }
     let left = (count - 1) / 2;
@@ -35,12 +35,14 @@ fn explicit_visit_and_expansion_costs_cross_the_old_ceiling() {
     let ast = tree(count);
     assert!(quantity::lower(&d, &ast).is_err());
     assert_eq!(
-        quantity::lower_with_visit_limit(&d, &ast, false, count).unwrap(),
+        quantity::lower_with_visit_limit(&d, &ast, false, count)
+            .unwrap_or_else(|error| panic!("lower the fixture under the visit limit: {error:?}")),
         ast
     );
     assert!(expr::expand_with_limits(&ast, &BTreeMap::new(), true).is_err());
     assert_eq!(
-        expr::expand_with_budget(&ast, &BTreeMap::new(), count).unwrap(),
+        expr::expand_with_budget(&ast, &BTreeMap::new(), count)
+            .unwrap_or_else(|error| panic!("expand the fixture under the visit limit: {error:?}")),
         ast
     );
     assert!(quantity::lower_with_visit_limit(&d, &ast, false, 0).is_err());
@@ -54,18 +56,20 @@ fn explicit_visit_and_expansion_costs_cross_the_old_ceiling() {
 #[ignore = "scale measurement; run through the shared heavy lock"]
 fn measure_preparation_nodes() {
     let count: usize = std::env::var("CAPS_SWEEP_COUNT")
-        .expect("caller count")
+        .unwrap_or_else(|error| panic!("caller count: {error:?}"))
         .parse()
-        .expect("positive count");
+        .unwrap_or_else(|error| panic!("positive count: {error:?}"));
     let d = declarations();
     let ast = tree(count);
     let began = std::time::Instant::now();
-    let lowered = quantity::lower_with_visit_limit(&d, &ast, false, count).unwrap();
+    let lowered = quantity::lower_with_visit_limit(&d, &ast, false, count)
+        .unwrap_or_else(|error| panic!("lower the fixture under the visit limit: {error:?}"));
     assert_eq!(lowered, ast);
     let quantity_seconds = began.elapsed().as_secs_f64();
     drop(lowered);
     let began = std::time::Instant::now();
-    let expanded = expr::expand_with_budget(&ast, &BTreeMap::new(), count).unwrap();
+    let expanded = expr::expand_with_budget(&ast, &BTreeMap::new(), count)
+        .unwrap_or_else(|error| panic!("expand the fixture under the visit limit: {error:?}"));
     assert_eq!(expanded, ast);
     println!(
         "CAPS_MEASURE {{\"case\":\"preparation\",\"nodes\":{count},\"quantity_seconds\":{quantity_seconds},\"expansion_seconds\":{}}}",

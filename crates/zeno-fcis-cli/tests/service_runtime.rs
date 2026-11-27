@@ -93,18 +93,20 @@ fn caller_journal_count_is_positive_and_refuses_before_writing() {
     let dir = directory();
     let a = authority();
     let path = dir.join("state.db");
-    let mut limits = store::StorageLimits::default();
-    limits.rows = NonZeroU64::new(1).unwrap();
+    let mut limits = store::StorageLimits {
+        rows: NonZeroU64::MIN,
+        ..store::StorageLimits::default()
+    };
     let mut s = Store::open_with_limits(&path, &a, limits).unwrap_or_else(fail);
     s.execute(&a, &request("one", 1, 1)).unwrap_or_else(fail);
     assert!(s.execute(&a, &request("two", 1, 1)).is_err());
     assert_eq!(s.snapshot(&a).unwrap_or_else(fail).version, 1);
     drop(s);
-    limits.rows = NonZeroU64::new(65_537).unwrap();
+    limits.rows = store::StorageLimits::default().rows.saturating_add(1);
     let mut s = Store::open_with_limits(&path, &a, limits).unwrap_or_else(fail);
     s.execute(&a, &request("two", 1, 1)).unwrap_or_else(fail);
     s.audit(&a).unwrap_or_else(fail);
-    limits.rows = NonZeroU64::new(u64::MAX).unwrap();
+    limits.rows = NonZeroU64::MAX;
     assert!(Store::open_with_limits(&path, &a, limits).is_err());
 }
 #[test]

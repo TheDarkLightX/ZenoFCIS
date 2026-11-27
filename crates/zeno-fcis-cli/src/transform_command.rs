@@ -843,6 +843,144 @@ fn refusal_json(refusal: &Refusal) -> Value {
     }
 }
 
+fn macro_discover(programs: &[PathBuf], out: &Path, work: u64, max_programs: usize) -> (u8, Value) {
+    use crate::transform_macros as macros;
+    use std::io::Write;
+    use zeno_fcis_program_search::macros as search;
+    if programs.is_empty()
+        || max_programs == 0
+        || work == 0
+        || programs.len() > max_programs
+        || out.symlink_metadata().is_ok()
+    {
+        return result(
+            crate::INVALID,
+            "refused",
+            json!({"reason":"manifest-limit-or-output-exists"}),
+        );
+    }
+    let mut paths = programs.to_vec();
+    paths.sort();
+    if paths.windows(2).any(|w| w[0] == w[1]) {
+        return result(
+            crate::INVALID,
+            "refused",
+            json!({"reason":"duplicate-program"}),
+        );
+    }
+    let mut inputs = Vec::new();
+    for path in &paths {
+        let bytes = match read_bounded(path, PROGRAM_LIMIT) {
+            Ok(v) => v,
+            Err(e) => return io_failure(&e),
+        };
+        if over(&bytes, PROGRAM_LIMIT) {
+            return result(
+                crate::INVALID,
+                "refused",
+                json!({"reason":"program-byte-limit"}),
+            );
+        }
+        inputs.push(bytes);
+    }
+    let sources = inputs
+        .iter()
+        .map(|bytes| (bytes.as_slice(), transform::sha256_hex(bytes)))
+        .collect::<Vec<_>>();
+    let discovery = match search::discover_with_program_limit(&sources, work, max_programs) {
+        Ok(d) => d,
+        Err(e) => {
+            return result(
+                crate::INVALID,
+                "refused",
+                json!({"reason":format!("{e:?}")}),
+            );
+        }
+    };
+    // Collect all independently checked artifacts before creating any directory.
+    let mut artifacts: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut rows = Vec::new();
+    for (i, (original, package)) in inputs.iter().zip(&discovery.packages).enumerate() {
+        let bytes =
+            transform::canonical_json(&macros::package_json(package, original)).into_bytes();
+        let checked = match macros::check(original, &bytes, None) {
+            Ok(c) => c,
+            Err(e) => {
+                return result(
+                    crate::INVALID,
+                    "refused",
+                    json!({"reason":format!("{e:?}")}),
+                );
+            }
+        };
+        let stem = format!("program-{i:02}");
+        rows.push(json!({"index":i,"source":paths[i].display().to_string(),"original_sha256":sources[i].1,
+            "expanded_nodes":checked.expansion.program().nodes().len(),"surface_nodes":package.surface.len(),
+            "original":format!("{stem}.zcve"),"package":format!("{stem}.macro.json"),"receipt":format!("{stem}.receipt.json")}));
+        artifacts.push((format!("{stem}.zcve"), original.clone()));
+        artifacts.push((format!("{stem}.receipt.json"), checked.receipt().to_vec()));
+        if i == 0 {
+            for (j, entry) in discovery.entries.iter().enumerate() {
+                let checked = match macros::check(original, &bytes, Some(j)) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        return result(
+                            crate::INVALID,
+                            "refused",
+                            json!({"reason":format!("{e:?}")}),
+                        );
+                    }
+                };
+                artifacts.push((
+                    format!("{}.entry.json", entry.name),
+                    transform::canonical_json(&macros::entry_json(entry)).into_bytes(),
+                ));
+                artifacts.push((
+                    format!("{}.entry.receipt.json", entry.name),
+                    checked.receipt().to_vec(),
+                ));
+            }
+        }
+        artifacts.push((format!("{stem}.macro.json"), bytes));
+    }
+    let expanded: usize = rows
+        .iter()
+        .map(|r| r["expanded_nodes"].as_u64().unwrap_or(0) as usize)
+        .sum();
+    let surface: usize = discovery.packages.iter().map(|p| p.surface.len()).sum();
+    let definitions: usize = discovery.entries.iter().map(|e| e.body.len()).sum();
+    let shrunk = rows
+        .iter()
+        .filter(|r| r["surface_nodes"].as_u64() < r["expanded_nodes"].as_u64())
+        .count();
+    let report = json!({"schema":"zeno-fcis/macro-discovery/1","authority":"none","work":discovery.work,"work_limit":work,
+        "candidates":discovery.candidates,"expanded_nodes":expanded,"surface_nodes":surface,"definition_nodes":definitions,
+        "surface_plus_definitions":surface+definitions,"programs_shrunk":shrunk,"programs":rows,
+        "entries":discovery.entries.iter().enumerate().map(|(i,e)|json!({"index":i,"name":e.name,"uses":discovery.uses[i],
+            "programs":discovery.programs[i],"body_nodes":e.body.len(),"entry_sha256":transform::sha256_hex(transform::canonical_json(&macros::entry_json(e)).as_bytes())})).collect::<Vec<_>>()});
+    artifacts.push((
+        "manifest.json".into(),
+        transform::canonical_json(&report).into_bytes(),
+    ));
+    if let Err(e) = std::fs::create_dir(out) {
+        return io_failure(&e);
+    }
+    for (name, bytes) in artifacts {
+        let write = || -> std::io::Result<()> {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(out.join(name))?;
+            file.write_all(&bytes)?;
+            file.sync_all()
+        };
+        if let Err(e) = write() {
+            return io_failure(&e);
+        }
+    }
+    result(crate::OK, "discovered", report)
+}
+
 #[cfg(test)]
 mod terminal_io_tests {
     use super::*;
@@ -1030,141 +1168,4 @@ mod terminal_io_tests {
         );
         std::fs::remove_dir_all(directory).unwrap_or_else(|error| panic!("{error:?}"));
     }
-}
-fn macro_discover(programs: &[PathBuf], out: &Path, work: u64, max_programs: usize) -> (u8, Value) {
-    use crate::transform_macros as macros;
-    use std::io::Write;
-    use zeno_fcis_program_search::macros as search;
-    if programs.is_empty()
-        || max_programs == 0
-        || work == 0
-        || programs.len() > max_programs
-        || out.symlink_metadata().is_ok()
-    {
-        return result(
-            crate::INVALID,
-            "refused",
-            json!({"reason":"manifest-limit-or-output-exists"}),
-        );
-    }
-    let mut paths = programs.to_vec();
-    paths.sort();
-    if paths.windows(2).any(|w| w[0] == w[1]) {
-        return result(
-            crate::INVALID,
-            "refused",
-            json!({"reason":"duplicate-program"}),
-        );
-    }
-    let mut inputs = Vec::new();
-    for path in &paths {
-        let bytes = match read_bounded(path, PROGRAM_LIMIT) {
-            Ok(v) => v,
-            Err(e) => return io_failure(&e),
-        };
-        if over(&bytes, PROGRAM_LIMIT) {
-            return result(
-                crate::INVALID,
-                "refused",
-                json!({"reason":"program-byte-limit"}),
-            );
-        }
-        inputs.push(bytes);
-    }
-    let sources = inputs
-        .iter()
-        .map(|bytes| (bytes.as_slice(), transform::sha256_hex(bytes)))
-        .collect::<Vec<_>>();
-    let discovery = match search::discover_with_program_limit(&sources, work, max_programs) {
-        Ok(d) => d,
-        Err(e) => {
-            return result(
-                crate::INVALID,
-                "refused",
-                json!({"reason":format!("{e:?}")}),
-            );
-        }
-    };
-    // Collect all independently checked artifacts before creating any directory.
-    let mut artifacts: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut rows = Vec::new();
-    for (i, (original, package)) in inputs.iter().zip(&discovery.packages).enumerate() {
-        let bytes =
-            transform::canonical_json(&macros::package_json(package, original)).into_bytes();
-        let checked = match macros::check(original, &bytes, None) {
-            Ok(c) => c,
-            Err(e) => {
-                return result(
-                    crate::INVALID,
-                    "refused",
-                    json!({"reason":format!("{e:?}")}),
-                );
-            }
-        };
-        let stem = format!("program-{i:02}");
-        rows.push(json!({"index":i,"source":paths[i].display().to_string(),"original_sha256":sources[i].1,
-            "expanded_nodes":checked.expansion.program().nodes().len(),"surface_nodes":package.surface.len(),
-            "original":format!("{stem}.zcve"),"package":format!("{stem}.macro.json"),"receipt":format!("{stem}.receipt.json")}));
-        artifacts.push((format!("{stem}.zcve"), original.clone()));
-        artifacts.push((format!("{stem}.receipt.json"), checked.receipt().to_vec()));
-        if i == 0 {
-            for (j, entry) in discovery.entries.iter().enumerate() {
-                let checked = match macros::check(original, &bytes, Some(j)) {
-                    Ok(c) => c,
-                    Err(e) => {
-                        return result(
-                            crate::INVALID,
-                            "refused",
-                            json!({"reason":format!("{e:?}")}),
-                        );
-                    }
-                };
-                artifacts.push((
-                    format!("{}.entry.json", entry.name),
-                    transform::canonical_json(&macros::entry_json(entry)).into_bytes(),
-                ));
-                artifacts.push((
-                    format!("{}.entry.receipt.json", entry.name),
-                    checked.receipt().to_vec(),
-                ));
-            }
-        }
-        artifacts.push((format!("{stem}.macro.json"), bytes));
-    }
-    let expanded: usize = rows
-        .iter()
-        .map(|r| r["expanded_nodes"].as_u64().unwrap_or(0) as usize)
-        .sum();
-    let surface: usize = discovery.packages.iter().map(|p| p.surface.len()).sum();
-    let definitions: usize = discovery.entries.iter().map(|e| e.body.len()).sum();
-    let shrunk = rows
-        .iter()
-        .filter(|r| r["surface_nodes"].as_u64() < r["expanded_nodes"].as_u64())
-        .count();
-    let report = json!({"schema":"zeno-fcis/macro-discovery/1","authority":"none","work":discovery.work,"work_limit":work,
-        "candidates":discovery.candidates,"expanded_nodes":expanded,"surface_nodes":surface,"definition_nodes":definitions,
-        "surface_plus_definitions":surface+definitions,"programs_shrunk":shrunk,"programs":rows,
-        "entries":discovery.entries.iter().enumerate().map(|(i,e)|json!({"index":i,"name":e.name,"uses":discovery.uses[i],
-            "programs":discovery.programs[i],"body_nodes":e.body.len(),"entry_sha256":transform::sha256_hex(transform::canonical_json(&macros::entry_json(e)).as_bytes())})).collect::<Vec<_>>()});
-    artifacts.push((
-        "manifest.json".into(),
-        transform::canonical_json(&report).into_bytes(),
-    ));
-    if let Err(e) = std::fs::create_dir(out) {
-        return io_failure(&e);
-    }
-    for (name, bytes) in artifacts {
-        let write = || -> std::io::Result<()> {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(out.join(name))?;
-            file.write_all(&bytes)?;
-            file.sync_all()
-        };
-        if let Err(e) = write() {
-            return io_failure(&e);
-        }
-    }
-    result(crate::OK, "discovered", report)
 }

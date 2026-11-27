@@ -3,7 +3,10 @@ use zeno_fcis_codec::CanonicalEncode;
 use zeno_fcis_synthesis::finite::{Op, Program};
 
 fn encode(p: &Program) -> Vec<u8> {
-    p.value().unwrap().canonical_bytes().unwrap()
+    p.value()
+        .unwrap_or_else(|error| panic!("convert the program to a value: {error:?}"))
+        .canonical_bytes()
+        .unwrap_or_else(|error| panic!("convert the program to a value: {error:?}"))
 }
 fn primitive(p: &Program) -> Package {
     Package {
@@ -15,7 +18,12 @@ fn primitive(p: &Program) -> Package {
             .nodes()
             .iter()
             .map(|op| {
-                Instruction::Primitive(Term::from_op(op).unwrap().map(|i| Ok(Port(*i, 0))).unwrap())
+                Instruction::Primitive(
+                    Term::from_op(op)
+                        .unwrap_or_else(|error| panic!("convert the fixture operation: {error:?}"))
+                        .map(|i| Ok(Port(*i, 0)))
+                        .unwrap_or_else(|error| panic!("convert the fixture operation: {error:?}")),
+                )
             })
             .collect(),
         roots: p.roots().iter().map(|i| Port(*i, 0)).collect(),
@@ -27,7 +35,8 @@ fn wire(p: &Package, original: &[u8]) -> Vec<u8> {
     canonical_json(&package_json(p, original)).into_bytes()
 }
 fn native(inputs: Vec<Domain>, nodes: Vec<Op>, roots: Vec<u16>, outputs: Vec<Domain>) -> Program {
-    Program::try_new(inputs, outputs, nodes, roots).unwrap()
+    Program::try_new(inputs, outputs, nodes, roots)
+        .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"))
 }
 fn sum_entry() -> Entry {
     Entry {
@@ -104,7 +113,12 @@ fn macro_ten_mandatory_controls() {
         };
         let last = (bad_nodes.len() - 1) as u16;
         let bad = native(input, bad_nodes, vec![last], vec![INT]);
-        assert_eq!(original.evaluate(&[a, b]).unwrap(), vec![i128::MIN + 1]);
+        assert_eq!(
+            original
+                .evaluate(&[a, b])
+                .unwrap_or_else(|error| panic!("evaluate the test program: {error:?}")),
+            vec![i128::MIN + 1]
+        );
         assert!(bad.evaluate(&[a, b]).is_err());
         refused(
             &encode(&original),
@@ -202,9 +216,11 @@ fn macro_receipt_replay_and_tampering() {
     let (original, p) = example();
     let bytes = wire(&p, &original);
     for entry in [None, Some(0)] {
-        let checked = check(&original, &bytes, entry).unwrap();
+        let checked = check(&original, &bytes, entry)
+            .unwrap_or_else(|error| panic!("check the macro on its full domain: {error:?}"));
         assert!(replay(&original, &bytes, checked.receipt(), entry).is_ok());
-        let value: Value = serde_json::from_slice(checked.receipt()).unwrap();
+        let value: Value = serde_json::from_slice(checked.receipt())
+            .unwrap_or_else(|error| panic!("decode the result packet: {error:?}"));
         // Every scalar leaf, including all identities, body/domain/budget fields.
         fn mutate(v: &Value) -> Vec<Value> {
             match v {
@@ -243,7 +259,8 @@ fn macro_receipt_replay_and_tampering() {
     }
     let mut changed = bytes.clone();
     changed.push(b' ');
-    let c = check(&original, &bytes, None).unwrap();
+    let c = check(&original, &bytes, None)
+        .unwrap_or_else(|error| panic!("check the macro on its full domain: {error:?}"));
     assert!(replay(&original, &changed, c.receipt(), None).is_err());
 }
 #[test]
@@ -256,7 +273,10 @@ fn macro_json_and_obligations() {
     cases.push(canonical_json(&v));
     let mut v = value.clone();
     v["surface"][0] = json!(["Input", 0.0]);
-    cases.push(serde_json::to_string(&v).unwrap());
+    cases.push(
+        serde_json::to_string(&v)
+            .unwrap_or_else(|error| panic!("serialize the fixture: {error:?}")),
+    );
     let mut v = value.clone();
     v["entries"][0]["witnesses"][0][0] = json!("-0");
     cases.push(canonical_json(&v));
@@ -278,7 +298,8 @@ fn macro_json_and_obligations() {
     let mut bad = p.clone();
     bad.entries[0].results[0] = Domain::Int { min: 0, max: 1 };
     refused(&original, &bad, Refusal::Type);
-    let c = check(&original, &wire(&p, &original), None).unwrap();
+    let c = check(&original, &wire(&p, &original), None)
+        .unwrap_or_else(|error| panic!("check the macro on its full domain: {error:?}"));
     let failure = observe(&c.expansion, &[i128::MIN, 1], 4);
     assert_eq!(failure["failure"]["expanded_index"], 3);
     assert_eq!(failure["failure"]["body"], 1);
@@ -294,8 +315,11 @@ fn development() -> Vec<(String, Vec<u8>)> {
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/i128-door-programs");
     let mut paths = std::fs::read_dir(root)
-        .unwrap()
-        .map(|p| p.unwrap().path())
+        .unwrap_or_else(|error| panic!("list fixture directories: {error:?}"))
+        .map(|p| {
+            p.unwrap_or_else(|error| panic!("admit the test fixture: {error:?}"))
+                .path()
+        })
         .filter(|p| p.extension().is_some_and(|x| x == "zcve"))
         .collect::<Vec<_>>();
     paths.sort();
@@ -304,8 +328,12 @@ fn development() -> Vec<(String, Vec<u8>)> {
         .into_iter()
         .map(|p| {
             (
-                p.file_name().unwrap().to_str().unwrap().to_owned(),
-                std::fs::read(p).unwrap(),
+                p.file_name()
+                    .unwrap_or_else(|| panic!("the fixture file has a UTF-8 name"))
+                    .to_str()
+                    .unwrap_or_else(|| panic!("the fixture name is UTF-8"))
+                    .to_owned(),
+                std::fs::read(p).unwrap_or_else(|error| panic!("read the test fixture: {error:?}")),
             )
         })
         .collect()
@@ -321,10 +349,12 @@ fn macro_discovery_and_preservation() {
         .iter()
         .map(|(_, b)| (b.as_slice(), sha256_hex(b)))
         .collect::<Vec<_>>();
-    let discovery = discover(&sources, DEFAULT_MAX_WORK).unwrap();
+    let discovery = discover(&sources, DEFAULT_MAX_WORK)
+        .unwrap_or_else(|error| panic!("discover macros in the test programs: {error:?}"));
     let discovery_time = started.elapsed();
     assert!(discovery_time < std::time::Duration::from_secs(60));
-    let again = discover(&sources, DEFAULT_MAX_WORK).unwrap();
+    let again = discover(&sources, DEFAULT_MAX_WORK)
+        .unwrap_or_else(|error| panic!("discover macros in the test programs: {error:?}"));
     assert_eq!(discovery.packages, again.packages);
     assert_eq!(discovery.work, again.work);
     assert!(discover(&sources, 1).is_err());
@@ -338,12 +368,18 @@ fn macro_discovery_and_preservation() {
     let mut shrunk = 0;
     let mut tuples = 0;
     let mut comparisons = 0;
-    let mut transcript = std::env::var_os("ZENO_MACRO_TRANSCRIPT")
-        .map(|p| std::io::BufWriter::new(std::fs::File::create(p).unwrap()));
+    let mut transcript = std::env::var_os("ZENO_MACRO_TRANSCRIPT").map(|p| {
+        std::io::BufWriter::new(
+            std::fs::File::create(p)
+                .unwrap_or_else(|error| panic!("admit the test fixture: {error:?}")),
+        )
+    });
     for ((name, bytes), p) in inputs.iter().zip(&discovery.packages) {
-        let original = zeno_fcis_synthesis::finite_runtime::import_program(bytes).unwrap();
+        let original = zeno_fcis_synthesis::finite_runtime::import_program(bytes)
+            .unwrap_or_else(|error| panic!("import the test program: {error:?}"));
         let package = wire(p, bytes);
-        let checked = check(bytes, &package, None).unwrap();
+        let checked = check(bytes, &package, None)
+            .unwrap_or_else(|error| panic!("check the discovered macro: {error:?}"));
         assert!(replay(bytes, &package, checked.receipt(), None).is_ok());
         let n = original.nodes().len();
         expanded += n;
@@ -371,9 +407,9 @@ fn macro_discovery_and_preservation() {
                             &json!({"program":name,"input":values_json(&input),"budget":budget,
                         "original":format!("{a:?}"),"expanded":format!("{b:?}")})
                         )
-                        .unwrap()
+                        .unwrap_or_else(|error| panic!("serialize the fixture: {error:?}"))
                     )
-                    .unwrap();
+                    .unwrap_or_else(|error| panic!("write the measurement row: {error:?}"));
                 }
                 comparisons += 1;
             }
@@ -386,11 +422,13 @@ fn macro_discovery_and_preservation() {
     for i in 0..3 {
         let b = &inputs[0].1;
         let p = wire(&discovery.packages[0], b);
-        let c = check(b, &p, Some(i)).unwrap();
+        let c = check(b, &p, Some(i))
+            .unwrap_or_else(|error| panic!("check the discovered macro: {error:?}"));
         assert!(replay(b, &p, c.receipt(), Some(i)).is_ok());
     }
     if let Some(mut t) = transcript {
-        t.flush().unwrap();
+        t.flush()
+            .unwrap_or_else(|error| panic!("flush the measurement output: {error:?}"));
     }
     assert_eq!(
         (expanded, shrunk, tuples, comparisons),
@@ -500,7 +538,7 @@ fn macro_generated_packages_totality() {
         let bytes = wire(&p, &original);
         let result = std::panic::catch_unwind(|| admit(&original, &bytes));
         assert!(result.is_ok(), "panic case={case} seed=0");
-        match result.unwrap() {
+        match result.unwrap_or_else(|error| panic!("admit the test fixture: {error:?}")) {
             Ok((parsed, c)) => {
                 assert!(!expected_invalid, "accepted fault at {case}");
                 accepted += 1;

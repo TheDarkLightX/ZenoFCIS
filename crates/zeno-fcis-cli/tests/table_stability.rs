@@ -132,10 +132,10 @@ const STABILITY_REQUIRED: &str = "stable law must expand to true";
 fn one_update_withdrawal_window() -> String {
     let (first, rest) = WITHDRAWAL_WINDOW
         .split_once("derived table 702 z2")
-        .expect("z2");
+        .unwrap_or_else(|| panic!("z2"));
     let (_, stable) = rest
         .split_once("derived table 704 stable")
-        .expect("stability table");
+        .unwrap_or_else(|| panic!("stability table"));
     format!("{first}derived table 704 stable{stable}")
         .replace(
             "(!z2[i] || z3[i]) && (!z3[i] || z2[i])",
@@ -147,12 +147,13 @@ fn one_update_withdrawal_window() -> String {
 fn assert_game_refusal(source: &str, reason: &str) {
     let output = expand(source, &[REQUIRE_STABLE, "--format", "json"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let packet: serde_json::Value = serde_json::from_slice(&output.stdout).expect("refusal JSON");
+    let packet: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("refusal JSON: {error:?}"));
     assert_eq!(packet["error"]["code"], "unstable-table-game");
     assert!(
         packet["error"]["message"]
             .as_str()
-            .expect("reason")
+            .unwrap_or_else(|| panic!("reason"))
             .contains(reason),
         "{packet}"
     );
@@ -217,18 +218,23 @@ fn plain_json_expansion_reports_a_nonliteral_stability_formula() {
     let law = "law 502 stable on commit = post.100.130 == post.100.130;";
     let output = expand(&format!("{source}\n{law}\n"), &["--format", "json"]);
     assert!(output.status.success(), "{output:?}");
-    let packet: serde_json::Value = serde_json::from_slice(&output.stdout).expect("expansion JSON");
+    let packet: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("expansion JSON: {error:?}"));
     assert_eq!(packet["status"], "expanded");
     assert_eq!(packet["canonical_match"], true);
     assert!(
         packet["expansion"]
             .as_str()
-            .expect("expansion")
+            .unwrap_or_else(|| panic!("expansion"))
             .contains(law)
     );
-    let warnings = packet["warnings"].as_array().expect("warnings array");
+    let warnings = packet["warnings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("warnings array"));
     assert_eq!(warnings.len(), 1, "{packet}");
-    let message = warnings[0]["message"].as_str().expect("warning message");
+    let message = warnings[0]["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("warning message"));
     for text in ["`stable`", "nonliteral formula", "`true`", REQUIRE_STABLE] {
         assert!(message.contains(text), "{message}");
     }
@@ -292,20 +298,23 @@ fn expand_refuses_a_buchi_chain_without_its_final_repeat() {
 
     let refused = expand(&truncated, &[REQUIRE_STABLE, "--format", "json"]);
     assert_eq!(refused.status.code(), Some(2), "{refused:?}");
-    let json: serde_json::Value = serde_json::from_slice(&refused.stdout).expect("refusal JSON");
+    let json: serde_json::Value = serde_json::from_slice(&refused.stdout)
+        .unwrap_or_else(|error| panic!("refusal JSON: {error:?}"));
     assert_eq!(json["error"]["code"], "unstable-table-game");
     assert!(json.get("expansion").is_none());
 
     let diagnostic = expand(&truncated, &[REQUIRE_STABLE, "--show-unstable"]);
     assert!(diagnostic.status.success(), "{diagnostic:?}");
     assert!(String::from_utf8_lossy(&diagnostic.stderr).contains("provisional"));
-    let text = String::from_utf8(diagnostic.stdout).expect("diagnostic text");
+    let text = String::from_utf8(diagnostic.stdout)
+        .unwrap_or_else(|error| panic!("diagnostic text: {error:?}"));
     assert!(!closed_table_laws::laws(&text)[&600]);
 
     let full = certificate_source(states, edges, goal, states + 1);
     let accepted = expand(&full, &[REQUIRE_STABLE]);
     assert!(accepted.status.success(), "{accepted:?}");
-    let text = String::from_utf8(accepted.stdout).expect("expansion text");
+    let text = String::from_utf8(accepted.stdout)
+        .unwrap_or_else(|error| panic!("expansion text: {error:?}"));
     let laws = closed_table_laws::laws(&text);
     assert!(laws[&600]);
     assert_eq!(answers(&laws, states), vec![false; states]);
