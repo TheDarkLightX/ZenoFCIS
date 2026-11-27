@@ -75,7 +75,8 @@ _LOOP_EVENT = S.obj({"seq": S.INTEGER, "author": S.STRING, "act": _LOOP_OBJECT, 
                      "english": S.STRING, "prev": S.nullable(S.SHA256), "hash": S.SHA256},
                     {"negative_context": _LOOP_OBJECT, "reply_to": S.INTEGER, "detail": _LOOP_DATA})
 WORKSPACE_SCHEMA = S.check_schema(S.obj({"schema": S.enum(SCHEMA), "loop": S.obj(
-    {"profile": S.enum(Z.PROFILE), "subject": _LOOP_OBJECT, "cli": S.STRING, "questions": _LOOP_OBJECT,
+    # The envelope names the format. The profile records the semantics tracked by the extension journal.
+    {"profile": S.STRING, "subject": _LOOP_OBJECT, "cli": S.STRING, "questions": _LOOP_OBJECT,
      "events": S.array(_LOOP_EVENT), "next_document": S.INTEGER, "next_question": S.INTEGER,
      "meanings": _LOOP_OBJECT, "refuted": _LOOP_OBJECT, "authority": S.enum("none")},
     {"family": S.nullable(S.obj({"name": S.STRING, "manifest": S.STRING})), "contract": S.STRING,

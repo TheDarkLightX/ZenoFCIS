@@ -57,6 +57,12 @@ def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: "):
             _need(False, "binding must have exactly the declared keys")
         if message.startswith("$.ui.title: expected string"):
             _need(False, "ui.title must be visible text")
+        if message == "$.ui: missing key 'events'":
+            _need(False, "ui must have exactly the declared keys")
+        path = message.partition(": ")[0]
+        event = path.removeprefix("$.ui.events.")
+        if event != path and event.isidentifier():
+            _need(False, "event " + event + " must have exactly the declared keys")
         raise behavior2.Refusal(prefix + message)
 
     return S.validate(binding, schema, refuse)

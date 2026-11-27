@@ -30,8 +30,9 @@ class Modes(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         workspace = W.LoopWorkspace(Path(temp.name) / "w.json")
         workspace.data.mkdir()
-        state = {"profile": Z.PROFILE, "subject":deepcopy(COUNTER_SUBJECT),"events":[],"questions":{},"next_question":1,
-                 "next_document":1,"incumbent":{"untouched":True}}
+        state = {"profile": Z.PROFILE, "subject": deepcopy(COUNTER_SUBJECT), "cli": "test-cli",
+                 "events": [], "questions": {}, "next_question": 1, "next_document": 1,
+                 "meanings": {}, "refuted": {}, "authority": "none", "incumbent": {"untouched": True}}
         ctx = Z.Context(state["subject"])
         self.addCleanup(patch.stopall)
         patch.object(workspace,"_contract",return_value=workspace.data).start()
