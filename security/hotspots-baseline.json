@@ -2198,14 +2198,14 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 1941,
+      "production_lines": 1948,
       "rank": 18,
       "score": 93,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
-            642
+            648
           ]
         },
         {
@@ -2217,46 +2217,46 @@
         {
           "id": "external-verifier-result",
           "lines": [
-            1903
+            1912
           ]
         },
         {
           "id": "filesystem-mutation",
           "lines": [
-            893,
-            2079
+            902,
+            2088
           ]
         },
         {
           "id": "generated-source",
           "lines": [
             86,
-            1329
+            1338
           ]
         },
         {
           "id": "host-process-execution",
           "lines": [
-            697
+            703
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            2019
+            2028
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
             285,
-            616,
-            643,
-            674,
-            849,
-            850,
-            1079,
-            1183
+            622,
+            649,
+            680,
+            858,
+            859,
+            1088,
+            1192
           ]
         }
       ],
@@ -4286,22 +4286,22 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 611,
+      "production_lines": 616,
       "rank": 38,
       "score": 89,
       "signals": [
         {
           "id": "json-or-line-protocol",
           "lines": [
-            670
+            676
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
             198,
-            523,
-            604
+            529,
+            610
           ]
         },
         {
@@ -4310,8 +4310,8 @@
             249,
             260,
             301,
-            452,
-            464
+            458,
+            470
           ]
         }
       ],
@@ -4518,33 +4518,33 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 514,
+      "production_lines": 651,
       "rank": 41,
       "score": 89,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
-            120,
-            121
+            123,
+            124
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            35
+            38
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            538
+            601
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            245
+            260
           ]
         }
       ],
@@ -5840,18 +5840,18 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 24142060,
-    "admitted_files": 1639,
-    "inventory_sha256": "04cc501514eb9f33ca6b6b8e1d30d697689ab18fb0a39fa0ffd2872da8e705c9",
-    "ranked_above_minimum": 1452,
+    "admitted_bytes": 24434314,
+    "admitted_files": 1650,
+    "inventory_sha256": "cb9315ff402231a437ecf37452e5a14bfa50edb8b905f4df0cef011f632e4b32",
+    "ranked_above_minimum": 1463,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
     "tier_counts": {
       "priority-1": 84,
-      "priority-2": 448,
-      "priority-3": 570,
-      "priority-4": 251,
-      "priority-5": 286
+      "priority-2": 452,
+      "priority-3": 578,
+      "priority-4": 249,
+      "priority-5": 287
     }
   }
 }

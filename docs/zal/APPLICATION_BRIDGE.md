@@ -113,6 +113,9 @@ The application side needs no new delivery machinery for a first bridge.
 
 ## Design: one qualified bridge for finite models that send messages
 
+Status: design only for the broader bridge described here. The assessment
+and route table record the finite symbolic effect subset available today.
+
 The bridge extends the profile-2 route, which `qualify` already checks. It does
 not attempt every ZAL representation. Each other representation gets an
 explicit route status instead (see "Route status for the rest of ZAL" below).

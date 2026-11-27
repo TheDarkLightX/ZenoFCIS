@@ -1,5 +1,5 @@
 ZAL version 2.
-The machine is relational_delayed_leak.
+The finite state machine is relational_delayed_leak.
 The states are ready.
 The events are copy, reveal.
 The context observations are allowed, noise.

@@ -8,7 +8,7 @@ ASSERTIONS = {
  'any_refusal_discards_all_provisional_states': ('crates/zeno-fcis-contract/src/checked_composition/service_tests.rs', 49, 'one core refuses: neither state may commit'),
  'first_refusal_obeys_manifest_order': ('crates/zeno-fcis-contract/src/checked_composition/service_tests.rs', 68, 'fixed order selects counter refusal: reject:budget:200'),
  'a_field_with_two_owners_is_refused': ('crates/zeno-fcis-contract/src/checked_composition/service_tests.rs', 79, 'shared owner must be refused'),
- 'receipt_covers_all_roots_and_fresh_journal_replay_is_exact': ('crates/zeno-fcis-cli/tests/service_runtime.rs', 129, 'replay must validate every core root: Err(Error { reason: "receipt-replay", usage: None })'),
+ 'receipt_covers_all_roots_and_fresh_journal_replay_is_exact': ('crates/zeno-fcis-cli/tests/service_runtime.rs', 150, 'replay must validate every core root: Err(Error { reason: "receipt-replay", usage: None })'),
 }
 
 def expected_failure(code, output, test):

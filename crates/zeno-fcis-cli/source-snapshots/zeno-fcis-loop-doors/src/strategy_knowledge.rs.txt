@@ -53,7 +53,11 @@ mod caps_sweep {
     #[test]
     #[ignore = "scale measurement; run through the shared heavy lock"]
     fn measure_knowledge_bytes() {
-        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let count = std::env::var("CAPS_SWEEP_COUNT")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|count| *count >= EXAMPLE.len())
+            .unwrap_or_else(|| panic!("CAPS_SWEEP_COUNT must hold the example text"));
         let text = alloc::format!("{EXAMPLE}{}", " ".repeat(count - EXAMPLE.len()));
         let began = std::time::Instant::now();
         run(
@@ -64,7 +68,7 @@ mod caps_sweep {
                 ..Limits::default()
             },
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("{error:?}"));
         std::println!(
             "CAPS_MEASURE {{\"case\":\"knowledge-text\",\"bytes\":{count},\"seconds\":{}}}",
             began.elapsed().as_secs_f64()

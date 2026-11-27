@@ -1,5 +1,5 @@
 ZAL version 1.
-The machine is delivery.
+The finite state machine is delivery.
 The states are absent, applied, bad, good, start.
 The events are apply, drop, hold, retry, stop.
 The context observations are none.

@@ -1,5 +1,5 @@
 ZAL version 1.
-The machine is delivery_idempotent.
+The finite state machine is delivery_idempotent.
 The states are absent, applied, bad, good, start.
 The events are apply, drop, hold, retry, stop.
 The context observations are none.

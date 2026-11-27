@@ -1585,7 +1585,7 @@
           "attestation": "file hashes, not loaded-bytecode attestation",
           "frontend_git_blobs": {
             "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-            "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+            "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
             "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
             "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
           },
@@ -1594,8 +1594,8 @@
             "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
             "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
             "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-            "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-            "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+            "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+            "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
             "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
             "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
             "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -1617,7 +1617,7 @@
           "attestation": "file hashes, not loaded-bytecode attestation",
           "frontend_git_blobs": {
             "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-            "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+            "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
             "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
             "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
           },
@@ -1626,8 +1626,8 @@
             "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
             "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
             "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-            "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-            "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+            "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+            "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
             "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
             "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
             "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -1889,7 +1889,7 @@
             "attestation": "file hashes, not loaded-bytecode attestation",
             "frontend_git_blobs": {
               "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-              "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+              "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
               "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
               "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
             },
@@ -1898,8 +1898,8 @@
               "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
               "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
               "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-              "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-              "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+              "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+              "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
               "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
               "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
               "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -2391,7 +2391,7 @@
           "attestation": "file hashes, not loaded-bytecode attestation",
           "frontend_git_blobs": {
             "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-            "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+            "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
             "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
             "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
           },
@@ -2400,8 +2400,8 @@
             "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
             "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
             "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-            "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-            "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+            "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+            "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
             "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
             "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
             "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -2423,7 +2423,7 @@
           "attestation": "file hashes, not loaded-bytecode attestation",
           "frontend_git_blobs": {
             "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-            "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+            "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
             "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
             "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
           },
@@ -2432,8 +2432,8 @@
             "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
             "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
             "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-            "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-            "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+            "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+            "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
             "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
             "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
             "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -2695,7 +2695,7 @@
             "attestation": "file hashes, not loaded-bytecode attestation",
             "frontend_git_blobs": {
               "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-              "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+              "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
               "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
               "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
             },
@@ -2704,8 +2704,8 @@
               "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
               "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
               "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-              "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-              "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+              "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+              "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
               "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
               "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
               "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",
@@ -2760,7 +2760,7 @@
       "authority": "none",
       "checked_candidates": 19,
       "outcome": "replayed",
-      "receipt_sha256": "ae03203c9b2b159849d13c37bcae8f7e063c3a0f5bf4f6b511455131fce1efd9",
+      "receipt_sha256": "d07696a7b2f85e7aa31b62140f1ed51cd980c0f7e097d5dea1f53f50b46a298f",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2773,7 +2773,7 @@
       "authority": "none",
       "checked_candidates": 5,
       "outcome": "replayed",
-      "receipt_sha256": "ebf26d691b5d403ddd0186e4f11f1419fd06b1e6a039bdd0112f99a72fbc516a",
+      "receipt_sha256": "9b6902757a02745f4865266fa7445c45873f81b0dc29b5709588877e132e268f",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2802,7 +2802,7 @@
       "attestation": "file hashes, not loaded-bytecode attestation",
       "frontend_git_blobs": {
         "LICENSE": "75fc50359a8e802e18044f32fcc6587e71f81ca3",
-        "core.py": "825b37401f520ad9229b9faf34f56c4d4160226b",
+        "core.py": "3b6aeba5ecc071fd7cc6f1d4036cbfd7c9f10cd3",
         "ontology.py": "8d1a91e9a8ff3e9bd96dd88c49aa5cde6171d0c9",
         "ontology_cnl.py": "58aaf1e6220d879b53617aeae96ead2a30e0fc40"
       },
@@ -2811,8 +2811,8 @@
         "zal_notation": "767da8f37f88f3d48ef93614e133b777e38d15508549a29d0729c4559845f2fb",
         "zal_notation.abstractions": "94a8ab795b19898d8badbb2144b311ef4c50929638e81bc8f368d2963d768db1",
         "zal_notation.builtin": "80d00097ce35b2d3fe66b2818d0c444a2f6eda8c56064ed2efa228be7c220d67",
-        "zal_notation.core": "f1e544a8bf53bfe64fca2edecf7c2d8bba2898c6f5731b030cdbfcafde047b22",
-        "zal_notation.lens_library": "2c5c8700834cec172583cf92012fc3b7000659e5233203b05cf8f30b93efc7f8",
+        "zal_notation.core": "ce74c1b37d034cee62cb369e22b606ebf1d3804060569e91e000a00c4b7d468d",
+        "zal_notation.lens_library": "5e4ff1965e31776705ec12af8c4a34c0e1dad7a853930a62814ea600c9113c52",
         "zal_notation.normalizer": "df8bb7bc6f83ce9947bd0c33afcafed881d72e9fe3e11a2312e1d34cbcc2213a",
         "zal_notation.ontology": "124d8c4d5ae435faf12d8cd53dc2d8e703937a733d17ac581ee7b04e13a237b4",
         "zal_notation.ontology_cnl": "a86e5325d866dffbe4252e4c28a37cdd943d39b559727e046a2c2c580c8f658d",

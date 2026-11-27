@@ -16,6 +16,7 @@ DESIGNS = {
     "docs/zal/APPLICATION_BRIDGE.md": {
         "sections": ["The user story", "Assessment", "Design: one qualified bridge for finite models that send messages",
                      "Route status for the rest of ZAL", "Next steps and required evidence", "Scope", "Lineage"],
+        "status_section": "Design: one qualified bridge for finite models that send messages",
         "mentions": ["zal/app-effects/1", "zal/effect-plan/1", "CHANNEL@ORDINAL:IDEMPOTENCY", "zal/typed-fsm/1"],
     },
 }
@@ -29,7 +30,10 @@ class DesignDocuments(unittest.TestCase):
             headings = re.findall(r"^## (.+)$", text, re.M)
             with self.subTest(document=relative):
                 self.assertEqual(headings, expected["sections"])
-                self.assertIn("Status: design only", text)
+                status_text = text
+                if section := expected.get("status_section"):
+                    status_text = text.split(f"\n## {section}\n", 1)[1].split("\n## ", 1)[0]
+                self.assertRegex(status_text, r"(?m)^Status: design only\b")
                 for term in expected["mentions"]:
                     self.assertIn(term, text)
 

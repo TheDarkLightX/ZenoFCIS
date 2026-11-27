@@ -456,6 +456,9 @@ embedded in ZenoFCIS values.
 
 ### Known limitations
 
+- Requirements-only `loop question` needs a positive `--max-domain`. Zero
+  is refused with exit 1. A positive allowance smaller than the declared
+  input domain stops the search inconclusively with exit 2.
 - The optional vendored relational ladder adapter,
   `integrations/zal/relational_profile/vendor/ladder_adapter.py`, which
   `run.py` does not expose, has no refusal handler. Any ladder refusal,
