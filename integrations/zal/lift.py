@@ -14,17 +14,39 @@ import subprocess
 import tempfile
 
 import behavior2 as B
+import input_schema as S
 import model_work
 from behavior import Refusal
 from finite_evidence import card, read_bytes, read_json, sha, write_json
 from workflow import checker_identity
 from zal_notation.core import digest, need
+from shared import WALKER_DEPTH as SNAPSHOT_DEPTH
 
 SCHEMA = 'zal/contract-reading/1'
 # Native contract/refinement.rs MAX_SOURCE_BYTES; source format admission limit.
 NATIVE_SOURCE_BYTES = 1 << 20
-_SOURCES = ('lift.py', 'loop_workspace.py', 'json_numbers.py', 'finite_evidence.py', 'zal_notation/core.py')
+_SOURCES = ('lift.py', 'loop_workspace.py', 'input_schema.py', 'json_numbers.py', 'finite_evidence.py', 'zal_notation/core.py')
 _LOADED = {name: sha(read_bytes(Path(__file__).parent / name)) for name in _SOURCES}
+
+# The optional source-map sidecar is a closed envelope. The retained result's checker records
+# are bounded display data. Replay only uses the mapping after comparing it with fresh interpretation.
+_TEXTS = S.array(S.STRING)
+_RETAINED = S.mapping({"type": "json", "max_depth": SNAPSHOT_DEPTH})
+SOURCE_MAP_SCHEMA = S.check_schema(S.obj({
+    'mapping': S.obj({
+        'schema': S.enum(SCHEMA), 'checker': S.SHA256, 'model_revision': S.SHA256,
+        'source_sha256': S.obj({'project.zeno': S.SHA256, 'v2/policy.json': S.SHA256}),
+        'fields': S.mapping(S.obj({'source': S.STRING, 'kind': S.enum('Bool', 'Int'), 'path': S.STRING,
+                                  'range': {'type': 'tuple', 'items': [S.INTEGER, S.INTEGER]}})),
+        'paths': S.mapping(S.STRING), 'state_fields': S.mapping(S.STRING), 'reason_ids': S.mapping(S.INTEGER),
+        'laws': S.array(S.obj({'id': S.INTEGER, 'scope': _TEXTS, 'zal': S.STRING})),
+        'not_lifted': _TEXTS, 'retained_native': _TEXTS,
+    }),
+    'source_sha256': S.SHA256,
+    'native_seconds': {'type': 'number'},
+    'result': S.obj({'schema': S.enum(SCHEMA), 'status': S.enum('refines'), 'revision': S.SHA256,
+                     'authority': S.enum('none'), 'scope': S.STRING, 'contract_check': _RETAINED, 'card': _RETAINED}),
+}))
 
 
 def identity():
@@ -254,7 +276,7 @@ def check_contract(model, raw, mapping, cli, max_checks, seconds):
 
 
 def replay(model, contract, map_path, cli, max_checks):
-    saved = read_json(map_path)
+    saved = S.validate(read_json(map_path), SOURCE_MAP_SCHEMA, S.raising(Refusal, 'lift source map: '))
     raw = snapshot(contract)
     expected, mapping = interpret(raw)
     need(saved['mapping'] == mapping and expected == model, 'lift: stale or changed source-layout reading')

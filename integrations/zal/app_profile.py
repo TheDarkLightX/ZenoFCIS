@@ -36,34 +36,36 @@ _LABEL_UNIT = S.obj({"label": S.STRING, "unit": S.STRING})
 _UI = {"title": S.STRING, "action": _LABEL_UNIT, "control": _LABEL_UNIT, "variables": S.mapping(_LABEL_UNIT),
        "states": S.mapping(S.STRING), "events": S.mapping(S.obj({"label": S.STRING, "consequential": S.BOOLEAN})),
        "reasons": S.mapping(S.STRING)}
-_PRESENTATION = {"presentation": S.obj({"format": S.STRING, "commands": S.STRING})}
+_PRESENTATION = {"presentation": S.obj({"format": S.enum(PRESENTATION_FORMAT), "commands": S.enum("grouped")})}
 _OBSERVATION = S.obj({key: S.STRING for key in ("name", "kind", "source", "role", "label", "unit")})
 
 
-def _binding_schema(ui):
+def _binding_schema(required_ui):
     return S.check_schema(S.obj({"format": S.STRING, "model_revision": S.STRING, "observations": S.array(_OBSERVATION),
-                                 "ui": S.obj(_UI, ui)}))
+                                 "ui": S.obj({**_UI, **required_ui}, _PRESENTATION)}))
 
 
-BINDING_SCHEMA = _binding_schema(_PRESENTATION)
-EFFECT_BINDING_SCHEMA = _binding_schema({**_PRESENTATION, "channels": S.mapping(
+BINDING_SCHEMA = _binding_schema({})
+EFFECT_BINDING_SCHEMA = _binding_schema({"channels": S.mapping(
     S.obj({"label": S.STRING, "fields": S.mapping(_LABEL_UNIT)}))})
 
 
-def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: ", name=None):
-    """Check a decoded binding against its schema before any field validation reads it.
+def check_binding(binding, schema=BINDING_SCHEMA, prefix="app-binding: "):
+    """Admit a decoded binding before model-relative validation reads it."""
+    def refuse(message):
+        if message.startswith("$: "):
+            _need(False, "binding must have exactly the declared keys")
+        if message.startswith("$.ui.title: expected string"):
+            _need(False, "ui.title must be visible text")
+        if message == "$.ui: missing key 'events'":
+            _need(False, "ui must have exactly the declared keys")
+        path = message.partition(": ")[0]
+        event = path.removeprefix("$.ui.events.")
+        if event != path and event.isidentifier():
+            _need(False, "event " + event + " must have exactly the declared keys")
+        raise behavior2.Refusal(prefix + message)
 
-    The schema decides the refusal. When it refuses, name(binding) may run the profile's own field checks, which
-    walk no deeper than the schema's fields and keep their pinned diagnostics; a refusal there names the refusal."""
-    try:
-        return S.validate(binding, schema, S.raising(behavior2.Refusal, prefix))
-    except behavior2.Refusal as refusal:
-        if name is not None:
-            try:
-                name(binding)
-            except (KeyError, TypeError, AttributeError, IndexError):
-                pass  # A shape the field checks cannot name keeps the schema's diagnostic.
-        raise refusal
+    return S.validate(binding, schema, refuse)
 
 
 def _object(value, keys, where):
@@ -122,7 +124,7 @@ def _parse_binding(model, text):
         raise
     except (ValueError, RecursionError, UnicodeError) as error:
         raise behavior2.Refusal("app-binding: invalid JSON") from error
-    check_binding(binding, name=lambda value: _validate_binding(model, value))
+    check_binding(binding)
     return binding, _validate_binding(model, binding), raw
 
 

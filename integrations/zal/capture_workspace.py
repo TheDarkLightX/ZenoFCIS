@@ -13,6 +13,7 @@ import tempfile
 
 from behavior import Refusal
 import input_schema as S
+import json_numbers
 import report_numbers as N
 from shared import SharedWorkspace
 import loop_doors as D
@@ -25,9 +26,9 @@ MAX_EVENTS = 512  # The transcript bound append() and load() already enforce.
 # The capture workspace this module writes: the native capture packet's ABI (transform.rs domains_json, plus the
 # table's tuple count and enumeration order) and the hash-chained transcript of append(). The ABI is not recursive,
 # so the format's depth is the schema's own.
-_DOMAIN = S.obj({"kind": S.STRING}, {"min": S.STRING, "max": S.STRING})
+_DOMAIN = S.obj({"kind": S.enum("Bool", "Int")}, {"min": S.STRING, "max": S.STRING})
 WORKSPACE_SCHEMA = S.check_schema(S.obj({
-    "schema": S.enum(SCHEMA), "session": S.STRING, "tag": S.STRING, "revision": S.STRING,
+    "schema": S.enum(SCHEMA), "session": S.STRING, "tag": S.enum("capture"), "revision": S.SHA256,
     "abi": S.obj({"inputs": S.array(_DOMAIN), "outputs": S.array(_DOMAIN)}, {"tuples": S.INTEGER, "order": S.STRING}),
     "events": S.array(S.obj({"seq": S.INTEGER, "author": S.STRING, "symbolic": S.STRING, "english": S.STRING,
                              "prev": S.nullable(S.STRING), "hash": S.STRING}))}))
@@ -58,7 +59,9 @@ class CaptureWorkspace:
             text = self.path.read_text(encoding="ascii")
         except UnicodeDecodeError as error:
             raise Refusal("capture-workspace-format") from error
-        saved = S.decode(text, WORKSPACE_SCHEMA, _refuse_workspace)
+        saved = S.decode(text, WORKSPACE_SCHEMA, _refuse_workspace,
+                         **json_numbers.integer_only(json_numbers.raising(Refusal, "capture-workspace-format: "),
+                                                     json_numbers.I128))
         if len(saved["events"]) > MAX_EVENTS:
             raise Refusal("capture-transcript-bound")
         prev = None

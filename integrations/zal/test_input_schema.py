@@ -13,10 +13,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 
@@ -150,16 +152,21 @@ class ValidatorTests(unittest.TestCase):
             with self.subTest(schema=schema), self.assertRaises(TypeError):
                 S.check_schema(schema)
 
+    def native_argument_context(self, arguments):
+        context = json.loads(LADDER.read_bytes())
+        context["symbols"]["f"] = {"native": [{"args": arguments, "before": "pre.100.120"}]}
+        return context
+
     def test_ladder_native_arguments_accept_integer_and_string_values(self):
         schema = production("ladder", "CONTEXT_SCHEMA")
-        context = {"symbols": {"f": {"native": [{"args": [-1, "alice"], "before": "pre.100.120"}]}}}
+        context = self.native_argument_context([-1, "alice"])
         self.assertEqual(self.S.decode(json.dumps(context), schema, self.refuse), context)
 
     def test_ladder_native_arguments_refuse_other_json_types(self):
         schema = production("ladder", "CONTEXT_SCHEMA")
         for value in (True, 1.5, None, [], {}):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, r"\$\.symbols\.f\.native\[0\]\.args\[0\]:"):
-                context = {"symbols": {"f": {"native": [{"args": [value]}]}}}
+                context = self.native_argument_context([value])
                 self.S.decode(json.dumps(context), schema, self.refuse)
 
     def test_decoder_failures_refuse_with_the_readers_type(self):
@@ -173,11 +180,7 @@ class ValidatorTests(unittest.TestCase):
 
 
 # Each registered user-input format: (module, schema attribute).
-FORMATS = (("shared", "WORKSPACE_SCHEMAS"), ("ladder", "CONTEXT_SCHEMA"), ("behavior", "TRACE_SCHEMA"),
-           ("loop_workspace", "POLICY_SCHEMA"), ("loop_coverage", "IDIOMS_SCHEMA"),
-           ("capture_workspace", "WORKSPACE_SCHEMA"), ("observations", "GAME_PROFILE_SCHEMA"),
-           ("relational_observation", "PROFILE_SCHEMA"), ("app_profile", "BINDING_SCHEMA"),
-           ("app_profile", "EFFECT_BINDING_SCHEMA"), ("server", "POST_SCHEMAS"))
+FORMAT_REGISTRY = json.loads((HERE / "qa/input_formats.json").read_bytes())
 
 
 class CorpusTests(unittest.TestCase):
@@ -185,10 +188,20 @@ class CorpusTests(unittest.TestCase):
 
     def schemas(self):
         out = {}
-        for module, attribute in FORMATS:
+        for dialect, entry in FORMAT_REGISTRY.items():
+            self.assertTrue(entry["later_check"], dialect)
+            module, case, method = entry["test"].split(".")
+            self.assertTrue(callable(getattr(production(module, case), method, None)), entry["test"])
+            if entry["schema"] is None:
+                continue
+            module, attribute, *variant = entry["schema"]
             value = production(module, attribute)
-            for name, schema in (value.items() if attribute.endswith("SCHEMAS") else [(attribute, value)]):
-                out[f"{module}.{name}"] = schema
+            if variant:
+                out[dialect] = value[variant[0]]
+            elif attribute == "POST_SCHEMAS":
+                out.update({f"{dialect}/{name}": schema for name, schema in value.items()})
+            else:
+                out[dialect] = value
         return out
 
     def test_every_registered_schema_is_well_formed_and_bounded(self):
@@ -198,17 +211,37 @@ class CorpusTests(unittest.TestCase):
                 S.check_schema(schema)
                 self.assertLess(S.max_depth(schema), DEEP, "the right-shape fixture must exceed every bound")
 
+    def pinned_corpus(self):
+        path = HERE / "qa/input_corpus.json"
+        self.assertTrue(path.is_file(), "pin the exact fixture membership")
+        return json.loads(path.read_bytes())
+
+    def test_historical_workspaces_from_the_predecessor_writer_round_trip(self):
+        shared = production("shared", "SharedWorkspace")
+        directory = HERE / "test-data/historical-workspaces"
+        self.assertEqual({path.name for path in directory.glob("*.json")}, {"v1-proposal.json", "v2-current.json"})
+        v1 = shared(directory / "v1-proposal.json").load()
+        self.assertIsNotNone(v1.proposal)
+        rule = next(rule for rule in v1.proposal["model"].rules if rule.id == "blocked")
+        self.assertIsNone(rule.target)
+        self.assertEqual(rule.reason, "blocked")
+        v2_file = directory / "v2-current.json"
+        v2 = shared(v2_file).load()
+        self.assertEqual(v2.view()["freshness"], {"checks": {"status": "stale"}})
+        self.assertEqual(v2.evidence, json.loads(v2_file.read_bytes())["session"]["evidence"])
+
     def test_shipped_files_pass_their_schemas(self):
+        expected = self.pinned_corpus()["files"]
         S = production("input_schema")
         refuse = S.raising(ValueError)
         policy = production("loop_workspace", "POLICY_SCHEMA")
-        context = production("ladder", "CONTEXT_SCHEMA")
+        context_schema = production("ladder", "context_schema")
         binding = production("app_profile", "BINDING_SCHEMA")
         effects = production("app_profile", "EFFECT_BINDING_SCHEMA")
         game = production("observations", "GAME_PROFILE_SCHEMA")
         relational = production("relational_observation", "PROFILE_SCHEMA")
         files = [path for path in ROOT.rglob("*.json") if "node_modules" not in path.parts and ".git" not in path.parts]
-        counts = dict(policy=0, context=0, binding=0, game=0, relational=0)
+        membership = dict(policy=[], context=[], binding=[], game=[], relational=[])
         for path in files:
             try:
                 value = json.loads(path.read_text(encoding="utf-8"))
@@ -219,7 +252,7 @@ class CorpusTests(unittest.TestCase):
             if path.name == "policy.json" and path.parent.name == "v2":
                 kind, schema = "policy", policy
             elif "theory" in value and isinstance(value.get("domains"), dict):
-                kind, schema = "context", context
+                kind, schema = "context", context_schema(value)
             elif value.get("format") == "zal/app-binding/1":
                 kind, schema = "binding", effects if "channels" in value.get("ui", {}) else binding
             elif value.get("schema") in ("zal/observation-game/1", "zal/observation-game/2"):
@@ -228,33 +261,172 @@ class CorpusTests(unittest.TestCase):
                 kind, schema = "relational", relational
             else:
                 continue
-            counts[kind] += 1
+            membership[kind].append(path.relative_to(ROOT).as_posix())
             with self.subTest(path=str(path.relative_to(ROOT))):
                 S.validate(value, schema, refuse)
-        # The corpus measured on 2026-11-26: 172 policies, 16 contexts, 2 bindings, 4 game and 2 relational profiles.
-        self.assertTrue(all(counts.values()), counts)
+        self.assertEqual({kind: sorted(paths) for kind, paths in membership.items()}, expected)
 
     def test_written_workspaces_pass_their_schemas(self):
+        expected = self.pinned_corpus()["workspace_writers"]
         validate = production("shared", "validate_workspace")
+        shared = production("shared", "SharedWorkspace")
         with tempfile.TemporaryDirectory() as directory:
-            written = 0
-            for source in sorted((HERE / "examples").rglob("*.zal")):
-                path = Path(directory) / f"{written}.json"
-                try:
-                    workspace(path, source.relative_to(HERE / "examples"))
-                except ValueError:
-                    continue  # Not a reviewable model; initialize refuses it before writing.
-                written += 1
-                with self.subTest(source=source.name):
-                    validate(path.read_text(encoding="ascii"))
-            self.assertGreaterEqual(written, 2)
+            examples = HERE / "examples"
+            sources = sorted(path.relative_to(examples).as_posix() for path in examples.rglob("*.zal"))
+            self.assertEqual(sources, sorted(expected))
+            for index, source in enumerate(sources):
+                path = Path(directory) / f"{index}.json"
+                with self.subTest(source=source):
+                    if expected[source] == "refused":
+                        with self.assertRaises(ValueError):
+                            workspace(path, source)
+                        self.assertFalse(path.exists())
+                    else:
+                        saved = workspace(path, source)
+                        self.assertEqual(saved["schema"], expected[source])
+                        self.assertEqual(validate(path.read_text(encoding="ascii")), saved)
+                        self.assertEqual(shared(path).load().model.revision, saved["session"]["model"]["revision"])
+
+
+class WorkspaceRoundTripTests(Routes):
+    def read_workspace(self, path):
+        shared = production("shared")
+        try:
+            return shared.SharedWorkspace(path).load()
+        except ValueError as error:
+            self.fail(f"The workspace writer's output must reopen: {error}")
+
+    def check_readers(self, path, session):
+        def read_terminal(command):
+            return json.loads(self.run_route("terminal.py", "review", "--workspace", path, "--json",
+                                             expected=0, stdin=command + "\nquit\n").stdout)
+
+        current = read_terminal("show")
+        self.assertEqual(current["revision"], session.model.revision)
+        if session.proposal is not None:
+            self.assertEqual(read_terminal("candidate")["revision"], session.proposal["revision"])
+        request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                              "params": {"name": "zal_read", "arguments": {}}}) + "\n"
+        packet = json.loads(self.run_route("mcp.py", "--workspace", path, expected=0, stdin=request).stdout)
+        self.assertFalse(packet["result"]["isError"], packet)
+        payload = json.loads(packet["result"]["content"][0]["text"])
+        self.assertEqual({key: payload[key] for key in session.view()}, session.view())
+
+    def test_current_and_proposed_reject_rules_round_trip(self):
+        shared = production("shared")
+        base = (HERE / "examples/order.zal").read_text()
+        reject = base + "\nrule blocked: draft + approve [true] -> reject blocked unchanged;\n"
+        for writer in ("api", "terminal"):
+            for proposed in (False, True):
+                with self.subTest(writer=writer, proposed=proposed):
+                    target = self.root / f"{writer}-{proposed}.json"
+                    workspace = shared.SharedWorkspace(target)
+                    source = base if proposed else reject
+                    if writer == "api":
+                        workspace.initialize(source)
+                    else:
+                        path = self.write(f"{writer}-{proposed}.zal", source.encode())
+                        result = subprocess.run([sys.executable, "-B", "terminal.py", "init", "--source", path,
+                                                 "--workspace", target, "--json"], cwd=HERE, capture_output=True,
+                                                text=True, timeout=WATCHDOG_SECONDS)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    if proposed:
+                        session = self.read_workspace(target)
+                        session.propose_human(reject, "symbolic", session.model.revision)
+                        workspace.save(session)
+                    saved = json.loads(target.read_bytes())["session"]
+                    model = saved["proposal"]["model"] if proposed else saved["model"]
+                    self.assertIsNone(next(rule["target"] for rule in model["rules"] if rule["id"] == "blocked"))
+                    self.check_readers(target, self.read_workspace(target))
+
+    def test_historical_v2_is_readable_but_acceptance_still_requires_fresh_checks(self):
+        shared = production("shared")
+        review = production("extended_review")
+        base = (HERE / "examples/order2.zal").read_text()
+        for proposed in (False, True):
+            with self.subTest(proposed=proposed):
+                target = self.root / f"historical-{proposed}.json"
+                workspace = shared.SharedWorkspace(target)
+                with patch.object(review, "identity", return_value="0" * 64):
+                    workspace.initialize(base, base=HERE / "examples")
+                    if proposed:
+                        session = self.read_workspace(target)
+                        candidate = base.replace("order_dialogue", "revised_order")
+                        self.assertNotEqual(candidate, base)
+                        session.propose_human(candidate, "symbolic", session.model.revision)
+                        workspace.save(session)
+                saved = target.read_bytes()
+                self.assertEqual(json.loads(saved)["session"]["freshness"]["checks"]["status"], "current")
+                session = self.read_workspace(target)
+                self.assertEqual(session.view()["freshness"]["checks"]["status"], "stale")
+                self.check_readers(target, session)
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    if proposed:
+                        session.accept_human(session.model.revision, session.proposal["revision"], session.display_digest())
+                    else:
+                        session.accept_current_human(session.model.revision, session.display_digest())
+                self.assertEqual(target.read_bytes(), saved)
+
+
+@unittest.skipUnless(NATIVE, "set COVERAGE_TEST_BIN to the pinned zeno-fcis CLI")
+class PolicyConstantTests(Routes):
+    def check_contract(self, subject, edit, project=None):
+        contract = self.root / subject
+        shutil.copytree(ROOT / "examples" / subject, contract)
+        policy = contract / "v2/policy.json"
+        data = json.loads(policy.read_bytes())
+        edit(data)
+        policy.write_text(json.dumps(data), encoding="ascii")
+        if project is not None:
+            source = contract / "project.zeno"
+            text = source.read_text(encoding="ascii")
+            changed = project(text)
+            self.assertNotEqual(text, changed)
+            source.write_text(changed, encoding="ascii")
+        native = subprocess.run([NATIVE, "contract", "diff", contract, contract, "--format", "json"],
+                                capture_output=True, text=True, timeout=WATCHDOG_SECONDS)
+        self.assertEqual(native.returncode, 0, native.stdout + native.stderr)
+        self.assertEqual(json.loads(native.stdout)["status"], "classified")
+        try:
+            fields = production("loop_workspace", "fields_of")(contract)
+        except ValueError as error:
+            self.fail(f"Python refused the native-admitted contract: {error}")
+        self.assertEqual(fields["policy"], data)
+
+    def test_native_and_python_read_constant_variables(self):
+        self.check_contract("guide-counter", lambda policy: policy["variables"].update(zero=0, always=True))
+
+    def test_native_and_python_read_boolean_delivery_payload(self):
+        def boolean_payload(policy):
+            policy["leaf_bindings"]["109"] = ["Bool"]
+            policy["cases"][5]["outbox"][0]["payload"]["132"] = True
+
+        self.check_contract("dual-approval", boolean_payload, lambda source: source.replace(
+            "field 110", "type 109 bool Confirmed;\nfield 132 104 confirmed 109;\nfield 110", 1))
+
+    def test_case_condition_uses_the_expression_grammar_before_type_checking(self):
+        text = (ROOT / "examples/guide-counter/v2/policy.json").read_text()
+        data = json.loads(text)
+        data["cases"][0]["when"] = 0
+        try:
+            parsed = production("loop_workspace", "contract_policy")(json.dumps(data))
+        except ValueError as error:
+            self.fail(f"A numeric expression must reach the native type check: {error}")
+        self.assertIs(type(parsed["cases"][0]["when"]), int)
 
 
 class CalibrationTests(Routes):
     """Recheck each measured walker limit: every route handles a document at the limit, and the schema refuses beyond."""
 
+    def measured_limit(self, format_name):
+        measurements = json.loads((HERE / "test-data/walker-depths.json").read_bytes())
+        positions = measurements[format_name]["positions"]
+        for position in positions:
+            self.assertEqual(position["first_failing_depth"], position["largest_passing_depth"] + 1)
+        return min(position["largest_passing_depth"] for position in positions)
+
     def test_workspace_walker_limit(self):
-        limit = production("shared", "WALKER_DEPTH")
+        limit = self.measured_limit("workspace")
         saved = workspace(self.root / "seed.json")
         (self.root / "seed.json").unlink()
         (self.root / "seed.json.lock").unlink()
@@ -286,7 +458,7 @@ class CalibrationTests(Routes):
                         shutil.rmtree(self.out)
 
     def test_ladder_walker_limit(self):
-        limit = production("ladder", "WALKER_DEPTH")
+        limit = self.measured_limit("ladder")
         source = json.loads(LADDER.read_text())
         for depth, expected in ((limit, None), (limit + 1, "nests deeper than")):
             context = json.loads(json.dumps(source))
@@ -338,16 +510,18 @@ class EntryPointTests(Routes):
                     self.assertTrue(packet["result"]["isError"])
 
     def test_ladder_context_is_checked_before_freeze(self):
-        Refusal = production("ladder", "Refusal")
-        from_data = production("ladder", "Context").from_data
+        ladder = production("ladder")
+        Refusal = ladder.Refusal
+        from_data = ladder.Context.from_data
         context = json.loads(LADDER.read_text())
         context["definitions"][0]["choice"] = nested(DEEP)
-        # from_data admits further scope keys for the relational bridge, free-form within the walker limit.
-        for data, pattern in (({"theory": "steps-over-integers", "value": nested(CONTEXT_DEPTH)},
-                               r"^context: \$\.value: JSON nests deeper than"), (context, r"nests deeper than")):
+        for data, schema, pattern in (({**json.loads(LADDER.read_bytes()), "value": nested(CONTEXT_DEPTH)},
+                                       production("ladder", "RELATIONAL_CONTEXT_SCHEMA"),
+                                       r"^context: \$\.value: JSON nests deeper than"),
+                                      (context, ladder.CONTEXT_SCHEMA, r"nests deeper than")):
             try:
                 with self.assertRaisesRegex(Refusal, pattern):
-                    from_data(data)
+                    from_data(data, schema)
             except RecursionError:
                 self.fail("Context.from_data walked the data before checking it")
         path = self.write("context.json", {"value": nested(CONTEXT_DEPTH)})
@@ -355,6 +529,56 @@ class EntryPointTests(Routes):
             with self.subTest(command=argv[0]):
                 result = self.run_route("ladder.py", *argv)
                 self.assertTrue(result.stdout.startswith("REFUSED: context: "), result.stdout)
+
+    def test_ordinary_ladder_routes_use_the_same_closed_schema(self):
+        data = json.loads(LADDER.read_bytes())
+        data["review_note"] = "draft"
+        path = self.write("project/dex_k.json", data)
+        self.write("terminal.lock", b"")
+        for arguments in (("ladder.py", "render", path), ("run.py", "check", path),
+                          ("terminal.py", "init", "--source", path, "--workspace", self.root / "terminal", "--json")):
+            with self.subTest(route=arguments[:2]):
+                result = self.run_route(*arguments)
+                self.assertIn("unknown key 'review_note'", result.stdout + result.stderr)
+        request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                              "params": {"name": "zal_ladder_read", "arguments": {}}}) + "\n"
+        result = self.run_route("mcp.py", "--workspace", self.out, expected=0, stdin=request,
+                                env={"ZAL_LADDER_DIR": str(path.parent)})
+        packet = json.loads(result.stdout)["result"]
+        self.assertFalse(packet["isError"], packet)
+        statements = json.loads(packet["content"][0]["text"])["statements"]
+        item = next(row for row in statements if row["id"] == "project:dex_k")
+        self.assertEqual(item["status"], "refused", item)
+        self.assertIn("unknown key 'review_note'", item["refusal"])
+
+    def test_schema_refusals_do_not_enter_ladder_or_binding_processing(self):
+        ladder = production("ladder")
+        app = production("app_profile")
+        effects = production("app_effects")
+        data = json.loads(LADDER.read_bytes())
+        data["review_note"] = "draft"
+        with self.subTest(reader="ladder"), patch.object(ladder.Context, "_build", wraps=ladder.Context._build) as build:
+            with self.assertRaisesRegex(ladder.Refusal, "unknown key 'review_note'"):
+                ladder.Context.from_data(data, ladder.CONTEXT_SCHEMA)
+            self.assertEqual(build.call_count, 0)
+        for module, name, call in ((app, "_validate_binding", lambda: app._parse_binding(None, "[]")),
+                                  (effects, "_field_checks", lambda: effects._admit_binding(None, {}, {}, "rev", "[]"))):
+            with self.subTest(reader=name), patch.object(module, name, wraps=getattr(module, name)) as validate:
+                with self.assertRaisesRegex(ValueError, "binding must have exactly the declared keys"):
+                    call()
+                self.assertEqual(validate.call_count, 0)
+
+    def test_relational_context_is_an_explicit_file_dialect(self):
+        ladder = production("ladder")
+        source = HERE / "relational_profile/vendor/examples/owner_cars_context.json"
+        data = json.loads(source.read_bytes())
+        data["review_note"] = {"bound_value": 1.5}
+        path = self.write("bridge.json", data)
+        with self.assertRaisesRegex(ladder.Refusal, "unknown key 'review_note'"):
+            ladder.Context.from_data(data)
+        result = self.run_route("-m", "relational_profile", "lower", "--context", path,
+                                "--text", "exists x in D: Owner(x)", "--domain-size", "2", expected=0)
+        self.assertEqual(json.loads(result.stdout)["status"], "Lowered")
 
 
 class TopLevelShapeTests(Routes):
@@ -390,6 +614,26 @@ class TopLevelShapeTests(Routes):
         self.write("wrong.json.lock", b"")
         with self.subTest(argv="terminal.py capture show"):
             self.run_route("terminal.py", "capture", "show", "--workspace", wrong, "--cli", sys.executable, expected=1)
+
+
+class TemporalAssumptionsTests(Routes):
+    def test_null_is_allowed_for_safety_and_requires_assumptions_for_eventuality(self):
+        data = json.loads((HERE / "examples/temporal/vault_drain.json").read_bytes())
+        data["assumptions"] = None
+        source = self.write("safety.json", data)
+        result = self.run_route("ladder.py", "render", source, expected=0)
+        self.assertIn("Assumptions: none declared", result.stdout)
+        data["formula"] = re.sub(r"\balways\b", "eventually", data["formula"], count=1)
+        eventual = self.write("eventual.json", data)
+        result = self.run_route("ladder.py", "render", eventual)
+        self.assertIn("temporal:explicit-assumptions-required", result.stdout)
+
+    def test_assumption_object_has_exactly_three_declared_fields(self):
+        data = json.loads((HERE / "examples/temporal/vault_drain.json").read_bytes())
+        data["assumptions"]["review_note"] = "typo"
+        source = self.write("extra.json", data)
+        result = self.run_route("ladder.py", "render", source)
+        self.assertIn("$.assumptions: unknown key 'review_note'", result.stdout)
 
 
 class CoverageTests(Routes):

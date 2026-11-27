@@ -69,6 +69,27 @@ SCHEMA_ROWS = frozenset({
     'ladder-same-left', 'ladder-same-right', 'ladder-find-subject', 'ladder-find-corpus', 'terminal-review-workspace', 'workspace-export', 'workspace-verify', 'mcp-workspace', 'server-workspace',
     'terminal-loop-policy', 'observations-game', 'observations-relational',
     'relational-observation', 'observation-diagrams-game', 'observation-diagrams-relational'})
+BINDING_ROWS = frozenset({'effect-app-plan', 'effect-app-export', 'app-effects-plan', 'app-effects-export', 'app-profile'})
+_INVOCATION_MARKER = 'ZAL-QA binding schema invocations: '
+_BINDING_INVOCATION = '''
+import atexit, runpy, sys
+import app_profile, input_schema
+
+schema = getattr(app_profile, sys.argv.pop(1))
+validate = input_schema.validate
+count = 0
+
+def observe(value, declaration, refuse):
+    global count
+    if declaration == schema:
+        count += 1
+    return validate(value, declaration, refuse)
+
+input_schema.validate = observe
+atexit.register(lambda: print({marker!r} + str(count), file=sys.stderr))
+sys.argv.pop(0)
+runpy.run_path(sys.argv[0], run_name='__main__')
+'''.format(marker=_INVOCATION_MARKER)
 # Fixtures whose workspace rows are refused for depth; the right-shape value is first refused for its unknown key.
 DEPTH_FIXTURES = {'deep-30000', 'deep-evidence-workspace'}
 NON_DEPTH = ('right-shape-2000', 'deep-evidence-workspace', 'wrong-top-level')
@@ -217,7 +238,7 @@ def refusal_output(name, stdout, stderr, fixture='deep-30000'):
     import json_numbers
 
     output = (stderr or stdout).strip()
-    if output.lower().startswith(('refused:', 'refusal:')):
+    if name != 'coverage-policy' and output.lower().startswith(('refused:', 'refusal:')):
         return True
     try:
         packet = json.loads(output, **json_numbers.hooks(json_numbers.raising(ValueError)))
@@ -225,6 +246,10 @@ def refusal_output(name, stdout, stderr, fixture='deep-30000'):
         return False
     if not isinstance(packet, dict):
         return False
+    if name == 'coverage-policy':
+        return (not stdout and set(packet) == {'status', 'authority', 'reason'}
+                and packet['status'] == 'refused' and packet['authority'] == 'none'
+                and isinstance(packet['reason'], str) and packet['reason'].startswith('v2/policy.json: '))
     if name == 'mcp-workspace':
         error = packet.get('result', {})
         # A depth fixture keeps the MCP wording clients read; any other refused workspace is still a tool error.
@@ -241,12 +266,74 @@ def refusal_output(name, stdout, stderr, fixture='deep-30000'):
     }
 
 
+def accepted_result(name, process, directory, changes):
+    if name == 'story-trace':
+        from workflow import checker_identity
+
+        golden = (ZAL / 'qa/accepted/empty-story.json').read_bytes().replace(b'@checker@', checker_identity().encode())
+        if changes or process.stderr or process.stdout.encode() != golden:
+            return ['empty trace output bytes or side effects differ']
+        return []
+    # Baseline for the pinned contract and empty idiom list. The first review and the four
+    # subsequent checks retain their real requests, whose absolute scratch paths vary.
+    coverage = b'{"schema": "zeno-fcis/coverage-loop/1", "status": "no-residual-witness", "exit": 0, "before": {"gaps": 24, "admitted_mutants": 43}, "after": {"gaps": 0, "admitted_mutants": 0}}\n'
+    subject = ('project.zeno', 'v2/policy.json', 'tests/decision-examples.txt')
+    expected = {'out', 'out/COVERAGE.md', 'out/coverage.json', 'out/packets', 'out/subject',
+                'out/subject/v2', 'out/subject/tests', *('out/subject/' + name for name in subject)}
+    for call in range(1, 6):
+        stem = f'out/packets/{call:04d}'
+        expected.update(stem + '.' + suffix for suffix in ('request.json', 'stdout', 'stderr'))
+        if call > 1:
+            expected.add(stem + '.laws')
+    if (process.stderr or process.stdout.encode() != coverage or set(changes) != expected
+            or any((directory / 'contract' / file).read_bytes() != (directory / 'out/subject' / file).read_bytes()
+                   for file in subject)):
+        return ['empty idiom output bytes or side effects differ']
+    return []
+
+
+def recorded_attempt(directory, before, changes, process):
+    session = directory / 'language_session'
+    attempt = session / 'runs/nested'
+    try:
+        before_state = json.loads(before)
+        after = json.loads((session / 'state.json').read_bytes())
+        event = after['events'][-1]
+        payload = (directory / 'deep.json').read_bytes()
+        payload_hash = hashlib.sha256(payload).hexdigest()
+        canonical = payload + b'\n'
+        result_hash = hashlib.sha256(canonical).hexdigest()
+        expected = {'language_session/state.json', 'language_session/runs/nested',
+                    *(f'language_session/runs/nested/{name}.json' for name in ('admission', 'language', 'failure', 'results')),
+                    f'language_session/blobs/{payload_hash}', f'language_session/blobs/{result_hash}'}
+        if (set(changes) != expected or after['revision'] != before_state['revision'] + 1
+                or after['remaining'] != before_state['remaining'] - 1 or after['events'][:-1] != before_state['events']
+                or after['pending'] is not None or event['id'] != 'nested' or event['raw_payload_hash'] != payload_hash
+                or event['results_key'] != result_hash
+                or event['result']['status'] != 'malformed' or json.loads(process.stdout)['attempt'] != 'nested'
+                or (attempt / 'language.json').read_bytes() != canonical
+                or (attempt / 'results.json').read_bytes() != canonical
+                or (session / 'blobs' / payload_hash).read_bytes() != payload
+                or (session / 'blobs' / result_hash).read_bytes() != canonical):
+            return ['recorded candidate attempt or changed paths differ']
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return ['missing or malformed recorded candidate attempt']
+    return []
+
+
 def check_route(name, expected, arguments, native, fixture='deep-30000', payload=None):
     with tempfile.TemporaryDirectory(prefix=f'zal-json-{name}-') as scratch:
         directory = Path(scratch)
         inputs = Inputs(directory, native, fixture, payload)
         # Complete format-independent preparation before observing filesystem changes.
         command = [sys.executable, '-B', *(arg.format_map(inputs) for arg in arguments)]
+        expected, outcome, _ = OUTCOMES.get((fixture, name), (expected, 'refused', None))
+        observes_binding = fixture == 'wrong-top-level' and name in BINDING_ROWS
+        if observes_binding:
+            schema = 'BINDING_SCHEMA' if name == 'app-profile' else 'EFFECT_BINDING_SCHEMA'
+            command = [*command[:2], '-c', _BINDING_INVOCATION, schema, *command[2:]]
+        state_file = directory / 'language_session/state.json'
+        before_state = state_file.read_bytes() if outcome == 'recorded' and state_file.is_file() else None
         before = snapshot(directory)
         request = ''
         if name == 'mcp-workspace':
@@ -254,14 +341,22 @@ def check_route(name, expected, arguments, native, fixture='deep-30000', payload
                        '"params":{"name":"zal_read","arguments":{}}}\n')
         elif name == 'terminal-review-propose':
             request = f'propose {shlex.quote(str(inputs["object"]))}\nquit\n'
-        process = subprocess.run(command, cwd=ZAL, input=request, capture_output=True, text=True,
+        process = subprocess.run(command, cwd=ZAL, input=request.encode('utf-8'), capture_output=True,
                                  env={**os.environ, 'ZENO_FCIS_BIN': str(native)}, timeout=WATCHDOG_SECONDS)
+        # Preserve emitted line endings for the accepted-output byte comparison.
+        process.stdout = process.stdout.decode('utf-8')
+        process.stderr = process.stderr.decode('utf-8')
         after = snapshot(directory)
         changes = sorted(path for path in before.keys() | after.keys()
                          if path not in before or path not in after or before[path] != after[path])
-        diagnostics = process.stdout + process.stderr
         failures = []
-        expected, outcome, _ = OUTCOMES.get((fixture, name), (expected, 'refused', None))
+        if observes_binding:
+            lines = process.stderr.splitlines(keepends=True)
+            counts = [line.removeprefix(_INVOCATION_MARKER).strip() for line in lines if line.startswith(_INVOCATION_MARKER)]
+            if counts != ['1']:
+                failures.append('expected exactly one binding schema invocation')
+            process.stderr = ''.join(line for line in lines if not line.startswith(_INVOCATION_MARKER))
+        diagnostics = process.stdout + process.stderr
         if process.returncode != expected:
             failures.append(f'expected exit {expected}, got {process.returncode}')
         if 'Traceback (most recent call last)' in diagnostics:
@@ -277,6 +372,10 @@ def check_route(name, expected, arguments, native, fixture='deep-30000', payload
                 failures.append('missing negative verdict')
         elif outcome != 'accepted' and not refusal_output(name, process.stdout, process.stderr, fixture):
             failures.append('missing refusal output')
+        if outcome == 'accepted':
+            failures.extend(accepted_result(name, process, directory, changes))
+        elif outcome == 'recorded':
+            failures.extend(recorded_attempt(directory, before_state, changes, process))
         if fixture == 'wrong-top-level' and name in SCHEMA_ROWS and SCHEMA_REFUSAL not in diagnostics:
             failures.append('refusal does not come from the schema')
         return {'route': name, 'fixture': fixture, 'outcome': outcome, 'argv': arguments,

@@ -340,10 +340,10 @@ def _refuse(prefix):
 
 def read_policy(text):
     """The contract rules file as coverage reads it, checked against the loop's policy schema."""
-    from loop_workspace import POLICY_SCHEMA
+    from loop_workspace import contract_policy
 
-    return S.decode(text, POLICY_SCHEMA, _refuse("v2/policy.json: "), **json_numbers.integer_only(
-        json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
+    prefix = "v2/policy.json: "
+    return contract_policy(text, ValueError, prefix, refuse=_refuse(prefix))
 
 
 def native_contract_check(binary, subject):
@@ -354,6 +354,10 @@ def native_contract_check(binary, subject):
         packet = json.loads(run.stdout)
     except (OSError, ValueError):
         return  # No packet: the first review reports the binary's own failure, as before.
+    _refuse_contract_invalid(packet)
+
+
+def _refuse_contract_invalid(packet):
     error = packet.get("error") if isinstance(packet, dict) else None
     if isinstance(error, dict) and error.get("code") == "contract-invalid":
         raise ValueError(f"contract-invalid: {error.get('place')}: {error.get('message')}")
@@ -518,7 +522,8 @@ def run(options):
     subject = out / "subject"
     # Admit proposals against the same owned bytes the native judge will read.
     with tempfile.TemporaryDirectory(prefix="zal-coverage-") as scratch:
-        snapshot_dir = Path(scratch) / "subject"
+        stage = Path(scratch)
+        snapshot_dir = stage / "subject"
         _snapshot_subject(contract, snapshot_dir)
         project = read_text(snapshot_dir / "project.zeno")
         policy = read_policy(read_text(snapshot_dir / "v2/policy.json"))
@@ -527,10 +532,19 @@ def run(options):
         allocate = _law_id_allocator(project)
         supplied = _proposals(options.proposals, model, allocate)
         supplied += _proposals(getattr(options, "idioms", None), model, allocate, idioms=True)
+        judge = Judge(binary, snapshot_dir, stage, options.max_work)
+        first_stop = None
+        try:
+            code, packet, packet_path = judge.review()
+        except JudgeStop as stop:
+            first_stop = stop
+        else:
+            _refuse_contract_invalid(packet)
         out.mkdir(parents=True, exist_ok=True)
         if any(out.iterdir()):
             raise ValueError("--out must be an empty directory")
-        shutil.copytree(snapshot_dir, subject)
+        shutil.copytree(stage, out, dirs_exist_ok=True)
+        judge.contract, judge.out = subject, out
     report = {"schema": SCHEMA, "authority": "none", "status": "ran", "exit_code": 0, "rounds": [],
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "sources": {"project_sha256": hashlib.sha256(project.encode()).hexdigest(),
@@ -539,12 +553,13 @@ def run(options):
     here = Path(__file__).resolve().parent
     report["adapter_sources"] = {name: hashlib.sha256((here / name).read_bytes()).hexdigest()
                                  for name in ("loop_coverage.py", "factory.py", "behavior.py", "behavior2.py",
-                                              "loop_language.py", "loop_judges.py", "run.py")}
-    judge = Judge(binary, subject, out, options.max_work)
+                                              "loop_language.py", "loop_judges.py", "run.py", "loop_workspace.py",
+                                              "input_schema.py", "json_numbers.py")}
     kept_laws, settled = [], set()
     current = None
     try:
-        code, packet, packet_path = judge.review()
+        if first_stop is not None:
+            raise first_stop
         if disagreement(packet):
             report["baseline_disagreement"] = disagreement(packet)
             raise JudgeStop(1, "disagreement")

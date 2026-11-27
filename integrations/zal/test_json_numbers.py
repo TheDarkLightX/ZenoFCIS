@@ -91,7 +91,6 @@ FULL = {
     "ladder hooks": lambda text: json.loads(text, **ladder._number_hooks())["v"],
     "loop_learn.strict_json": lambda text: loop_learn.strict_json(text)["v"],
     "run.user_json": lambda text: zal_run.user_json(text)["v"],
-    "terminal.trace_inputs": lambda text: terminal.trace_inputs("[" + text + "]")[0]["v"],
 }
 # Readers that admit integers only; fraction lexemes keep each reader's own refusal.
 INTEGER = {
@@ -99,6 +98,8 @@ INTEGER = {
     "observations.decode": lambda text: observations.decode(text)["v"],
     "relational_observation.load_profile": file_reader(lambda path: relational_observation.load_profile(path)[0]["v"]),
     "word_kernel.read_json": file_reader(lambda path: word_kernel.read_json(path)["v"]),
+    "terminal.trace_inputs": lambda text: terminal.trace_inputs(
+        '[{"event":"submit","context":' + text + '}]')[0]["context"]["v"],
 }
 # Readers whose structure checks follow parsing; only their number refusals are observable here.
 REFUSING = {
@@ -211,13 +212,12 @@ UNCOVERED = {
     "zal_notation/lenses.py:SourceSnapshot.context": "internal copy", "zal_notation/normalizer.py:alpha_normalize": "internal copy",
     "app_profile.py:lower": "own output: source map written by the factory",
     "app_profile.py:_main": "own output: source map written by the factory",
-    "loop_workspace.py:LoopWorkspace.load": "own output: persisted workspace",
-    "loop_workspace.py:LoopWorkspace.init": "own output: workspace manifest and instances",
-    "input_schema.py:decode": "passes each caller's own json.loads keywords; the shared and capture workspaces, "
-                              "own persisted output, pass none, as their readers did before",
+    "loop_workspace.py:LoopWorkspace._prepare_subject": "owned family manifest and core-instance metadata",
+    "input_schema.py:decode": "delegates numeric hooks to the separately inventoried schema callers",
     "loop_coverage.py:native_contract_check": "native CLI reply: only its error code is read, never a decision",
     "qa/deep_json_routes.py:check_route": "developer QA tool: fixture or observed reply, no decision authority",
     "qa/deep_json_routes.py:deep_evidence_workspace": "developer QA tool: its own generated workspace fixture",
+    "qa/deep_json_routes.py:recorded_attempt": "developer QA tool: checks the route's attempt record and reply",
     "withdrawal_pilot.py:load_graph": "checked tool output: the native graph CLI",
     "check_lowering.py:run": "checked tool output", "factory.py:refine_check": "checked tool output",
     "loop_coverage.py:Judge.review": "checked tool output", "loop_doors.py:run": "checked tool output",
@@ -230,24 +230,39 @@ UNCOVERED = {
 
 
 def json_reads(path):
-    """(function, covered) for each json.load(s) call; covered means it passes the policy's integer hook."""
+    """(function, covered) for each JSON loader, including the schema decoder at its call site."""
     found = []
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    schema_aliases = {"S", "input_schema"}  # ladder.py also loads the validator as S from captured bytes.
+    decoder_aliases = set()
+    for statement in ast.walk(tree):
+        if isinstance(statement, ast.Import):
+            schema_aliases.update(alias.asname or alias.name for alias in statement.names if alias.name == 'input_schema')
+        if isinstance(statement, ast.ImportFrom) and statement.module == 'input_schema':
+            decoder_aliases.update(alias.asname or alias.name for alias in statement.names if alias.name == 'decode')
 
     def walk(node, where):
         for child in ast.iter_child_nodes(node):
             inner = where
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 inner = child.name if where == "<module>" else where + "." + child.name
-            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr in ("load", "loads")
-                    and isinstance(child.func.value, ast.Name) and child.func.value.id == "json"):
+            if isinstance(child, ast.Call):
+                call = child.func
+                owner = call.value.id if isinstance(call, ast.Attribute) and isinstance(call.value, ast.Name) else None
+                schema_decode = ((owner in schema_aliases and call.attr == 'decode') or
+                                 (isinstance(call, ast.Name) and call.id in decoder_aliases))
+                if not (schema_decode or (owner == 'json' and call.attr in ('load', 'loads'))):
+                    walk(child, inner)
+                    continue
                 # zal_notation/core.py and finite_library/prototype.py write the same policy inline as
                 # _number_hooks(), because the category capsule pins their import closure.
-                covered = any(k.arg == "parse_int" or (k.arg is None and ast.unparse(k.value).split("(")[0] in
-                                                       ("json_numbers.hooks", "json_numbers.integer_only", "_number_hooks"))
-                              for k in child.keywords)
+                names = {arg.arg for arg in child.keywords}
+                required = {'parse_int', 'parse_float', 'parse_constant'} if schema_decode else {'parse_int'}
+                covered = required <= names or any(arg.arg is None and ast.unparse(arg.value).split("(")[0] in
+                        ("json_numbers.hooks", "json_numbers.integer_only", "_number_hooks") for arg in child.keywords)
                 found.append((where, covered))
             walk(child, inner)
-    walk(ast.parse(path.read_text(encoding="utf-8")), "<module>")
+    walk(tree, "<module>")
     return found
 
 
@@ -293,6 +308,23 @@ class IntegerOnly(unittest.TestCase):
 
 
 class Readers(unittest.TestCase):
+    def test_schema_decoder_calls_require_the_caller_numeric_hooks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'sample.py'
+            path.write_text('''import input_schema as aliases
+from input_schema import decode as decode_value
+
+def bypass(text):
+    return aliases.decode(text, schema, refuse)
+
+def direct(text):
+    return decode_value(text, schema, refuse)
+
+def covered(text):
+    return S.decode(text, schema, refuse, **json_numbers.hooks(reject))
+''')
+            self.assertEqual(json_reads(path), [('bypass', False), ('direct', False), ('covered', True)])
+
     def test_full_readers_agree_with_source_and_canonical_form(self):
         for lexeme in ACCEPTED:
             values = {name: read(wrap(lexeme)) for name, read in FULL.items()}

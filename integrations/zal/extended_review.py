@@ -25,6 +25,7 @@ REVIEW_KINDS = frozenset({'machine','typed-machine','ladder','ontology','shift',
 # host, not just the review wrapper and the machine-profile interpreter.
 _FILES = (Path(__file__), Path(__file__).with_name('json_numbers.py'),
           Path(__file__).with_name('finite_resources.py'),
+          Path(__file__).with_name('loop_workspace.py'),
           Path(__file__).resolve().parents[2] / 'tools/trace_game/resource_policy.py',
           *sorted((Path(__file__).parent / 'zal_notation').glob('*.py')))
 _LOADED = {str(p.relative_to(Path(__file__).resolve().parents[2])): sha(read_bytes(p)) for p in _FILES}
@@ -287,7 +288,12 @@ class Session:
             p = deepcopy(data['proposal']); p['model'] = document(p['model'])
             need(p['base_revision'] == model.revision and p['revision'] == p['model'].revision and p['binding'] == binding(p['model'],p['evidence']), 'review proposal binding mismatch')
             session.proposal = p
-        need(session.view() == data, 'review workspace snapshot mismatch')
+        view = session.view()
+        saved_current = {'checks': {'status': 'current'}}
+        if view['freshness']['checks']['status'] == 'stale' and data['freshness'] == saved_current:
+            # A checker upgrade makes a saved current check stale at read time.
+            view['freshness'] = saved_current
+        need(view == data, 'review workspace snapshot mismatch')
         return session
 
     def review(self, candidate=False):

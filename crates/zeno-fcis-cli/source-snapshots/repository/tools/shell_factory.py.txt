@@ -17,7 +17,7 @@ sys.path.insert(0,str(ROOT/'integrations/zal'))
 import effects
 from finite_resources import parser_policy
 CATALOG=ROOT/'test-data/shell-factory/sqlite.json'
-AUTHORING=['effects.py','adt.py','behavior.py','constructs.py']
+AUTHORING=['effects.py','adt.py','behavior.py','constructs.py','finite_resources.py']
 REQUIRED={'common-model','production-boundaries','publication-binding','store-identity','ingress-recovery','ingress-durable','independent-protocol','generated-journey','ingress-dependencies','foreign-publication-restored','missing-pending-restored','exclusive-reopen-restored','exclusive-external-refusal'}
 
 def need(condition,message):
@@ -33,7 +33,7 @@ def pairs(items):
 def read_json(path):return json.loads(path.read_text(encoding='utf-8'),object_pairs_hook=pairs)
 
 def seal(record):
-    """Register a completed real backend run against the current exact source."""
+    """Verify the backend run's recorded Rust and test sources, then bind the current selector inputs."""
     proof=read_json(record)
     need(proof.get('format')=='zeno-fcis/backend-qualification/1' and proof.get('status')=='passed','incomplete qualification')
     need(proof['sources']==source_closure() and proof['test_sources']==test_closure(),'qualification source changed')

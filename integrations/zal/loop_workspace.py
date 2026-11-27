@@ -55,7 +55,7 @@ import loop_judges as J
 import loop_language as Z
 import loop_versions as versions
 import loop_learn as L
-from shared import SharedWorkspace
+from shared import WALKER_DEPTH as SHARED_WALKER_DEPTH, SharedWorkspace
 
 SCHEMA = "zeno-fcis/zal-loop-workspace/1"
 VIEW_SCHEMA = "zeno-fcis/zal-loop-view/2"
@@ -66,6 +66,24 @@ JUDGE_KINDS = ("accepted", "refuted", "region", "site", "completed", "unrealizab
                "expected", "interface", "exact", "holds", "exception", "missing", "same")
 ROUTED = ("law", "invariant", "scenario", "probe", "rule", "decompose")
 ROOT_KINDS = ("state", "command", "context")
+
+# A loop transcript uses the same local snapshot depth allowance as shared review. The fields with
+# operation-specific receipts are bounded JSON data. The event chain and mode checker validate their meaning.
+_LOOP_DATA = {"type": "json", "max_depth": SHARED_WALKER_DEPTH}
+_LOOP_OBJECT = S.mapping(_LOOP_DATA)
+_LOOP_EVENT = S.obj({"seq": S.INTEGER, "author": S.STRING, "act": _LOOP_OBJECT, "symbolic": S.STRING,
+                     "english": S.STRING, "prev": S.nullable(S.SHA256), "hash": S.SHA256},
+                    {"negative_context": _LOOP_OBJECT, "reply_to": S.INTEGER, "detail": _LOOP_DATA})
+WORKSPACE_SCHEMA = S.check_schema(S.obj({"schema": S.enum(SCHEMA), "loop": S.obj(
+    # The envelope names the format. The profile records the semantics tracked by the extension journal.
+    {"profile": S.STRING, "subject": _LOOP_OBJECT, "cli": S.STRING, "questions": _LOOP_OBJECT,
+     "events": S.array(_LOOP_EVENT), "next_document": S.INTEGER, "next_question": S.INTEGER,
+     "meanings": _LOOP_OBJECT, "refuted": _LOOP_OBJECT, "authority": S.enum("none")},
+    {"family": S.nullable(S.obj({"name": S.STRING, "manifest": S.STRING})), "contract": S.STRING,
+     "subject_files": S.mapping(S.SHA256), "original_program": S.STRING, "session": S.nullable(S.STRING),
+     "incumbent": S.nullable(_LOOP_OBJECT), "original": S.nullable(_LOOP_OBJECT),
+     **{name: _LOOP_OBJECT for name in ("version_space", "learn", "proposed", "decompositions", "invariants", "rules")},
+     "confirmed": S.array(_LOOP_DATA), "imported_negatives": S.array(_LOOP_DATA)})}))
 
 # Learn replies remain judge-only in EVERY workspace, including ordinary ones.
 JUDGE_KINDS += L.JUDGE_KINDS
@@ -83,23 +101,24 @@ def _zeno_lines(text: str):
 # The contract rules file (v2/policy.json) as coverage, lift and the loop read it. The key sets are the native
 # reader's allowlists (crates/zeno-fcis-contract/src/internals/rules.rs FILE_KEYS, CLOCK_KEYS, ROOT_KEYS,
 # CASE_KEYS, DELIVERY_KEYS, ADOPTION_KEYS, EVOLUTION_KEYS, SHORTCUT_KEYS and the delivery-law keys); the native
-# reader remains the authority on each value. Expressions are strings, so the format is not recursive and its depth
-# is the schema's own.
-_ID = {"type": "string", "pattern": "[0-9]+"}
+# reader remains the authority on expression types in context. Expressions are Boolean or integer constants,
+# or text, so the format is not recursive and its depth is the schema's own.
+_ID = {"type": "string", "pattern": "0|[1-9][0-9]*"}
 _SCALAR = {"any_of": [S.BOOLEAN, S.INTEGER, S.STRING]}
 _DELIVERY = S.obj({"ordinal": S.INTEGER, "channel": S.INTEGER, "destination": S.STRING,
-                   "payload": S.mapping({"any_of": [S.INTEGER, S.STRING]}, keys=_ID), "idempotency_ordinal": S.INTEGER})
-_CASE = S.obj({"when": {"any_of": [S.BOOLEAN, S.STRING]}, "class": S.STRING},
-              {"reason": S.nullable(S.INTEGER), "post": S.mapping(_SCALAR), "outbox": S.array(_DELIVERY),
-               "rule": S.STRING})
+                   "payload": S.mapping(_SCALAR, keys=_ID), "idempotency_ordinal": S.INTEGER})
+_CASE = S.obj({"when": _SCALAR, "class": S.enum("Accept", "Reject", "CommittedFailure"),
+               # Native post destinations include indexed accesses such as 110[command.101.121].
+               "reason": S.nullable(S.INTEGER), "post": S.mapping(_SCALAR), "outbox": S.array(_DELIVERY)},
+              {"rule": S.STRING})
 _OBSERVATION = S.obj({"channel": S.INTEGER}, {"field": S.INTEGER, "destination": S.STRING})
 POLICY_SCHEMA = S.check_schema(S.obj(
-    {"schema": S.STRING, "template": S.STRING, "roots": S.obj({"state": S.INTEGER, "command": S.INTEGER,
-                                                               "context": S.INTEGER}),
-     "cases": S.array(_CASE), "genesis": S.mapping(_SCALAR)},
-    {"leaf_bindings": S.mapping(S.array({"any_of": [S.INTEGER, S.STRING]}), keys=_ID),
-     "variables": S.mapping(S.STRING), "law_kinds": S.mapping(S.STRING, keys=_ID),
-     "delivery_laws": S.mapping(S.obj({"max_deliveries": S.INTEGER, "observations": S.mapping(_OBSERVATION)}),
+    {"schema": S.STRING, "template": S.STRING, "roots": S.obj({name: {"type": "integer", "enum": [root]}
+        for name, root in zip(ROOT_KINDS, (100, 101, 102), strict=True)}),  # Native rules.rs root type IDs.
+     "cases": S.array(_CASE), "genesis": S.mapping(_SCALAR, keys=_ID),
+     "leaf_bindings": S.mapping(S.array({"any_of": [S.INTEGER, S.STRING]}), keys=_ID),
+     "variables": S.mapping(_SCALAR), "law_kinds": S.mapping(S.STRING, keys=_ID)},
+    {"delivery_laws": S.mapping(S.obj({"max_deliveries": S.INTEGER, "observations": S.mapping(_OBSERVATION)}),
                                 keys=_ID),
      "framework_failure_law": S.INTEGER, "framework_reject_law": S.INTEGER,
      "adoptions": S.array(S.obj({"candidate_sha256": S.STRING, "receipt_sha256": S.STRING, "usage": S.STRING,
@@ -111,9 +130,17 @@ POLICY_SCHEMA = S.check_schema(S.obj(
      "idempotency": S.STRING, "original_domain": S.STRING}))
 
 
-def contract_policy(text, error_type=Refusal, prefix="v2/policy.json: "):
+def contract_policy(text, error_type=Refusal, prefix="v2/policy.json: ", *, refuse=None):
     """Decode and check a contract rules file with the Rust reader's i128-only numeric policy."""
-    return S.decode(text, POLICY_SCHEMA, S.raising(error_type, prefix),
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise Refusal(prefix + "duplicate JSON key: " + S._shown(key))
+            result[key] = value
+        return result
+
+    return S.decode(text, POLICY_SCHEMA, refuse or S.raising(error_type, prefix), object_pairs_hook=unique,
                     **json_numbers.integer_only(json_numbers.raising(error_type, prefix), json_numbers.I128))
 
 
@@ -342,12 +369,13 @@ class LoopWorkspace:
             raise Refusal("No loop workspace here; run terminal.py loop init first")
         if self.path.stat().st_size > MAX_BYTES:
             raise Refusal("Loop workspace exceeds its size bound")
-        try:
-            saved = json.loads(self.path.read_text(encoding="ascii"))
-        except RecursionError as error:
-            raise Refusal("Loop workspace JSON nests too deeply") from error
-        if not isinstance(saved, dict) or set(saved) != {"schema", "loop"} or saved["schema"] != SCHEMA:
-            raise Refusal("Unknown loop workspace format")
+        def refuse(message):
+            if message == S.NESTS_TOO_DEEPLY:
+                raise Refusal("Loop workspace JSON nests too deeply")
+            raise Refusal("Unknown loop workspace format: " + message)
+
+        saved = S.decode(self.path.read_text(encoding="ascii"), WORKSPACE_SCHEMA, refuse,
+                         **json_numbers.hooks(json_numbers.raising(Refusal, "Loop workspace: ")))
         state = saved["loop"]
         prev = None
         for event in state["events"]:
@@ -393,79 +421,86 @@ class LoopWorkspace:
         return doors.resolve_cli(self.cli_given or (state or {}).get("cli"))
 
     # -- lifecycle ---------------------------------------------------------------------------------------------
+    def _initialize(self, prepare):
+        import negative_memory as NM
+
+        with self.locked():
+            outputs = (self.data, self.view_path, NM.journal(self).path, self.path)
+            if any(path.exists() or path.is_symlink() for path in outputs):
+                raise Refusal("Loop workspace already exists; existing work is preserved")
+            with tempfile.TemporaryDirectory(prefix=f".{self.path.name}.stage-", dir=self.path.parent) as directory:
+                staged = LoopWorkspace(Path(directory) / self.path.name, self.cli_given)
+                view = prepare(staged)
+                view["workspace"] = str(self.path)
+                staged._atomic(staged.view_path, json.dumps(view, ensure_ascii=True, sort_keys=True, indent=1) + "\n")
+                prepared = (staged.data, staged.view_path, NM.journal(staged).path, staged.path)
+                published = []
+                try:
+                    # Publish the workspace record last, after the cooperating client's other files are ready.
+                    for source, target in zip(prepared, outputs):
+                        if source.exists():
+                            os.rename(source, target)
+                            published.append((source, target))
+                except BaseException:
+                    for source, target in reversed(published):
+                        os.rename(target, source)
+                    raise
+                return view
+
     def init_learn(self, specification: Path) -> dict:
         """Owner-declared vocabulary/examples, using the ordinary lock and transcript."""
-        with self.locked():
-            if self.path.exists() or self.data.exists():
-                raise Refusal("Loop workspace already exists; existing work is preserved")
-            return L.initialize(self, specification)
+        return self._initialize(lambda staged: L.initialize(staged, specification))
 
     def init(self, contract: Path | None = None, family: str | None = None, parameters: list | None = None,
              fit: list | None = None, specification: Path | None = None, version_limits: dict | None = None) -> dict:
         """A workspace for one contract, or for a family of core components (instances generated here)."""
-        with self.locked():
-            if self.path.exists() or self.data.exists():
-                raise Refusal("Loop workspace already exists; existing work is preserved")
-            if specification is not None:
-                if contract is not None or family is not None:
-                    raise Refusal("give exactly one of specification, contract or family")
-                return versions.initialize(self, specification, version_limits or {})
-            cli = doors.resolve_cli(self.cli_given)
-            family_block = None
-            if family:
-                self.data.mkdir(parents=True)
-                params = parameters if parameters is not None else doors.family_instances(family)
-                manifest = doors.generate_family(cli, family, self.data / "family",
-                                                 lambda contract: vocabulary(fields_of(contract)), params, fit=fit)
-                listed = json.loads(manifest.read_text(encoding="ascii"))
-                first_entry = listed["instances"][0]
-                contract = self.data / "family" / first_entry["name"] / "contract"
-                original = self.data / "family" / first_entry["program"]
-                tag = first_entry["name"]
-                contract = self._bind_subject(contract)
-                family_block = {"name": family, "manifest": "family/manifest.json"}
-                parameters_of = first_entry["parameters"]
-            else:
-                if contract is None:
-                    raise Refusal("Give a contract directory or a family")
-                source = Path(contract).absolute()
-                instance = source / "core-instance.json"
-                parameters_of = json.loads(instance.read_text())["parameters"] if instance.is_file() else {}
-                # Every judge reads the session's own copy, never the source directory, which may change. The copy
-                # and the original program are staged in a fresh sibling, which becomes the workspace directory
-                # only after export-program succeeds; a refusal leaves no workspace behind.
-                stage = Path(tempfile.mkdtemp(prefix=f".{self.data.name}.stage-", dir=self.data.parent))
-                try:
-                    report = doors.export_program(cli, self._bind_subject(source, stage), stage / "original.zcve")
-                    os.rename(stage, self.data)
-                except BaseException:
-                    shutil.rmtree(stage)
-                    raise
-                contract, original = self.data / "subject", self.data / "original.zcve"
-                tag = re.sub(r"[^A-Za-z0-9_-]", "-", str(report.get("application") or source.name))[:64] or "core"
-            session = self.data / "session"
-            try:
-                opened = doors.open_session(cli, original, session)
-            except BaseException:
-                if family is None:  # This call created the directory under the lock.
-                    shutil.rmtree(self.data)
-                raise
-            view = opened["detail"]["view"]
-            sha = opened["detail"]["request"]["original"]["sha256"]
-            subject = describe(contract, view["original"]["program"], tag, sha, parameters_of, family)
-            state = {"profile": Z.PROFILE, "subject": subject, "cli": str(cli), "session": "session",
-                     "family": family_block, "contract": str(contract.relative_to(self.data)),
-                     "subject_files": _subject_hashes(contract),
-                     "incumbent": {"by": "original", "nodes": view["original"]["nodes"],
-                                   "bytes": view["original"]["bytes"], "sha256": sha,
-                                   "program": view["original"]["program"]},
-                     "original": {"nodes": view["original"]["nodes"], "bytes": view["original"]["bytes"]},
-                     "original_program": str(original.relative_to(self.data)) if original.is_relative_to(self.data)
-                     else str(original),
-                     "questions": {}, "refuted": {}, "meanings": {}, "next_question": 1, "next_document": 1,
-                     "events": [], "authority": "none"}
-            self.save(state)
-            return self.view(state)
+        if specification is not None:
+            if contract is not None or family is not None:
+                raise Refusal("give exactly one of specification, contract or family")
+            return self._initialize(lambda staged: versions.initialize(staged, specification, version_limits or {}))
+        return self._initialize(lambda staged: staged._prepare_subject(contract, family, parameters, fit))
+
+    def _prepare_subject(self, contract, family, parameters, fit):
+        cli = doors.resolve_cli(self.cli_given)
+        family_block = None
+        if family:
+            params = parameters if parameters is not None else doors.family_instances(family)
+            manifest = doors.generate_family(cli, family, self.data / "family",
+                                             lambda contract: vocabulary(fields_of(contract)), params, fit=fit)
+            listed = json.loads(manifest.read_text(encoding="ascii"))
+            first_entry = listed["instances"][0]
+            contract = self.data / "family" / first_entry["name"] / "contract"
+            original = self.data / "family" / first_entry["program"]
+            tag = first_entry["name"]
+            contract = self._bind_subject(contract)
+            family_block = {"name": family, "manifest": "family/manifest.json"}
+            parameters_of = first_entry["parameters"]
+        else:
+            if contract is None:
+                raise Refusal("Give a contract directory or a family")
+            source = Path(contract).absolute()
+            instance = source / "core-instance.json"
+            parameters_of = json.loads(instance.read_text())["parameters"] if instance.is_file() else {}
+            contract = self._bind_subject(source)
+            original = self.data / "original.zcve"
+            report = doors.export_program(cli, contract, original)
+            tag = re.sub(r"[^A-Za-z0-9_-]", "-", str(report.get("application") or source.name))[:64] or "core"
+        opened = doors.open_session(cli, original, self.data / "session")
+        view = opened["detail"]["view"]
+        sha = opened["detail"]["request"]["original"]["sha256"]
+        subject = describe(contract, view["original"]["program"], tag, sha, parameters_of, family)
+        state = {"profile": Z.PROFILE, "subject": subject, "cli": str(cli), "session": "session",
+                 "family": family_block, "contract": str(contract.relative_to(self.data)),
+                 "subject_files": _subject_hashes(contract),
+                 "incumbent": {"by": "original", "nodes": view["original"]["nodes"],
+                               "bytes": view["original"]["bytes"], "sha256": sha,
+                               "program": view["original"]["program"]},
+                 "original": {"nodes": view["original"]["nodes"], "bytes": view["original"]["bytes"]},
+                 "original_program": str(original.relative_to(self.data)),
+                 "questions": {}, "refuted": {}, "meanings": {}, "next_question": 1, "next_document": 1,
+                 "events": [], "authority": "none"}
+        self.save(state)
+        return self.view(state)
 
     # -- transcript -------------------------------------------------------------------------------------------
     def _record(self, state: dict, ctx: Z.Context, author: str, a: Z.Act, detail=None, reply_to=None) -> dict:
@@ -831,7 +866,7 @@ class LoopWorkspace:
                    {"negative_trigger": {"kind": "law-accepted", "detail": {"question_id": a.id}}})
 
     # -- routed to the contract judges -------------------------------------------------------------------------
-    def _bind_subject(self, source: Path, root: Path | None = None) -> Path:
+    def _bind_subject(self, source: Path) -> Path:
         """A read-only copy of the contract's ``project.zeno`` and ``v2/policy.json`` in the workspace (or its
         staging directory): the revision, the original program and every routed judge read these bytes."""
         files = {}
@@ -842,7 +877,7 @@ class LoopWorkspace:
                 raise Refusal(f"The contract's {name} exceeds the workspace's size bound")
             files[name] = data
         _contract_policy(files["v2/policy.json"].decode("ascii"))
-        copy = (self.data if root is None else root) / "subject"
+        copy = self.data / "subject"
         for name, data in files.items():
             target = copy / name
             target.parent.mkdir(parents=True, exist_ok=True)

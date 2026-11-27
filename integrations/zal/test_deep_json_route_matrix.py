@@ -10,8 +10,10 @@ output, no traceback and no written path, or the per-fixture outcome the driver 
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("zal_deep_json_routes", HERE / "qa/deep_json_routes.py")
@@ -46,6 +48,48 @@ class RouteMatrixTests(unittest.TestCase):
                     ran += 1
                     self.assertEqual(row["failures"], [], (row["stdout"][-500:], row["stderr"][-500:]))
         self.assertGreater(ran, 0)
+
+
+class RouteOracleTests(unittest.TestCase):
+    def check(self, name, code, stdout=b'', stderr=b'', *, extra=False):
+        def substitute(command, **kwargs):
+            if extra:
+                Path(command[-1]).with_name('unexpected.txt').write_text('unregistered write')
+            if kwargs.get('text'):
+                return subprocess.CompletedProcess(command, code, stdout.decode().replace('\r\n', '\n'), stderr.decode())
+            return subprocess.CompletedProcess(command, code, stdout, stderr)
+
+        with patch.object(routes.subprocess, 'run', side_effect=substitute):
+            return routes.check_route(name, code, ['irrelevant', '{deep}'], Path(sys.executable),
+                                      'wrong-top-level', (b'[]', b'[]'))['failures']
+
+    def test_each_binding_route_requires_a_schema_invocation(self):
+        for name in ('effect-app-plan', 'effect-app-export', 'app-effects-plan', 'app-effects-export', 'app-profile'):
+            with self.subTest(route=name):
+                failures = self.check(name, 2, stderr=b'REFUSED: app-binding: binding must have exactly the declared keys')
+                self.assertTrue(any('schema invocation' in reason for reason in failures), failures)
+
+    def test_coverage_policy_requires_a_policy_refusal_packet(self):
+        self.assertFalse(routes.refusal_output('coverage-policy', '{"status":"different-problem"}', ''))
+        self.assertFalse(routes.refusal_output('coverage-policy', '', '{"status":"refused","authority":"none"}'))
+        self.assertTrue(routes.refusal_output('coverage-policy', '', '{"status":"refused","authority":"none",'
+                                                   '"reason":"v2/policy.json: $: expected object, got array"}'))
+
+    def test_recorded_and_accepted_results_require_their_own_artifacts_and_bytes(self):
+        for name, code, output in (('language-revise-candidate-file', 2, b'{"status":"malformed"}'),
+                                   ('story-trace', 0, b''), ('coverage-idioms', 0, b'')):
+            for extra in (False, True):
+                with self.subTest(route=name, extra=extra):
+                    self.assertTrue(self.check(name, code, output, extra=extra))
+
+    def test_accepted_story_requires_exact_bytes_and_allows_no_writes(self):
+        from workflow import checker_identity
+
+        output = (HERE / 'qa/accepted/empty-story.json').read_bytes().replace(
+            b'@checker@', checker_identity().encode('ascii'))
+        self.assertEqual(self.check('story-trace', 0, output), [])
+        self.assertTrue(self.check('story-trace', 0, output, extra=True))
+        self.assertTrue(self.check('story-trace', 0, output.replace(b'\n', b'\r\n')))
 
 
 if __name__ == "__main__":

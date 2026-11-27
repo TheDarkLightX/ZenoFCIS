@@ -15,22 +15,22 @@ import time
 
 from behavior import Refusal, canonical, parse
 import input_schema as S
+import json_numbers
 from workflow import Session, owned_examples
 
 
 MAX_SNAPSHOT = 32 * 1024 * 1024
-# Measured walker limit for the checker-produced fields of a shared workspace (evidence, cards, diffs, event data):
-# the largest document depth at which every route that loads a workspace (terminal review, workspace export and
-# verify, run.py ui, mcp.py and server.py) finishes without RecursionError. Measured by
-# work/calibrate_walkers.py workspace on ead1d6b6 and again on the round-15 candidate with this bound lifted (496
-# both times, at v2 event data), CPython 3.12.3 (recursion limit 1000), x86_64 Linux, 2026-11-26;
-# test_input_schema.CalibrationTests rechecks it.
+# The smallest observed walker limit across v1/v2 evidence and event data is v2 event data.
+# Measured 2026-11-27 on the Ryzen Threadripper 1950X (CPU 17), x86_64 Linux, CPython 3.12.3, recursion limit 1000.
+# taskset -c 17 python3 -B work/calibrate_walkers.py CALIBRATION_TREE workspace OUTPUT.json
+# The calibration copy lifts the schema bound. See test-data/walker-depths.json and CalibrationTests.
 WALKER_DEPTH = 496
 _FREE = {"type": "json", "max_depth": WALKER_DEPTH}
 _TEXT, _NAMES = S.STRING, S.array(S.STRING)
 # Version 1 (workflow.Session.view): the loader reads the model source and revision, the evidence binding, status,
 # events, selection, owner examples and proposal; the other view fields are display copies of the same session.
-_RULE = S.obj({"id": _TEXT, "source": _TEXT, "event": _TEXT, "target": _TEXT, "guard": _FREE},
+_RULE = S.obj({"id": _TEXT, "source": _TEXT, "event": _TEXT, "target": S.nullable(_TEXT),
+               "guard": S.array(_FREE, min_items=1)},
               {"reason": S.nullable(_TEXT), "guard_text": _TEXT, "guard_english": _TEXT})
 _MODEL_1 = S.obj({"symbolic": _TEXT, "revision": _TEXT},
                  {"profile": _TEXT, "name": _TEXT, "states": _NAMES, "events": _NAMES, "context": _NAMES,
@@ -38,10 +38,10 @@ _MODEL_1 = S.obj({"symbolic": _TEXT, "revision": _TEXT},
                   "invariants": S.array(_FREE), "obligations": S.array(_FREE), "rules": S.array(_RULE),
                   "english": _TEXT})
 _EVIDENCE_1 = S.obj({"status": _TEXT, "revision": _TEXT, "profile": _TEXT, "checker": _TEXT},
-                    {key: _FREE for key in ("scope", "checks", "obligations", "input_tuples", "reachable_states",
-                                            "unreachable_rules", "invariant_count", "advisories", "default_count",
-                                            "default_witness", "unresolved", "factory", "authority", "obligation",
-                                            "witness", "rules", "invariant")})
+                    {"input_tuples": S.INTEGER, **{key: _FREE for key in (
+                        "scope", "checks", "obligations", "reachable_states", "unreachable_rules", "invariant_count",
+                        "advisories", "default_count", "default_witness", "unresolved", "factory", "authority",
+                        "obligation", "witness", "rules", "invariant")}})
 _EVENT_1 = S.obj({"sequence": S.INTEGER, "act": _TEXT, "actor": S.enum("human", "agent"), "revision": _TEXT,
                   "data": _FREE})
 _PROPOSAL_1 = S.obj({"base_revision": _TEXT, "revision": _TEXT, "model": _MODEL_1},
@@ -82,8 +82,15 @@ def _refuse_workspace(message):
 
 def validate_workspace(raw):
     """Decode a saved workspace and check it against its version's schema before any session code reads it."""
-    saved = S.decode(raw, WORKSPACE_ENVELOPE, _refuse_workspace)
+    saved = S.decode(raw, WORKSPACE_ENVELOPE, _refuse_workspace,
+                     **json_numbers.hooks(json_numbers.raising(Refusal, "Shared workspace JSON: ")))
     return S.validate(saved, WORKSPACE_SCHEMAS[saved["schema"]], _refuse_workspace)
+
+
+def _check_guard_display(model, saved):
+    if "rules" in saved and [(rule["id"], rule["guard"]) for rule in saved["rules"]] != [
+            (rule.id, rule.guard.data()) for rule in model.rules]:
+        raise Refusal("Workspace rule guard display mismatch")
 
 
 class SharedWorkspace:
@@ -122,6 +129,7 @@ class SharedWorkspace:
             return ExtendedSession.restore(saved["session"])
         data = saved["session"]
         session = Session(parse(data["model"]["symbolic"]), evidence=data["evidence"])
+        _check_guard_display(session.model, data["model"])
         if session.model.revision != data["model"]["revision"] or data["agreement"] not in {"seed-example", "human-accepted"} or data["realization"] != "not-run":
             raise Refusal("Workspace identity/status mismatch")
         events = data["events"]
@@ -139,6 +147,7 @@ class SharedWorkspace:
         proposal = data["proposal"]
         if proposal:
             candidate = parse(proposal["model"]["symbolic"])
+            _check_guard_display(candidate, proposal["model"])
             if proposal["base_revision"] != session.model.revision or candidate.revision != proposal["revision"]:
                 raise Refusal("Workspace proposal identity mismatch")
             session.proposal = {**proposal, "model": candidate}

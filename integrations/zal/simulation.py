@@ -20,11 +20,18 @@ PROFILE='zal/simulation-map/1'
 OBLIGATIONS=frozenset({'C1','C2','nonvacuity'})
 _FILES=(Path(__file__),Path(M.__file__),Path(P.__file__),Path(__file__).with_name('finite_evidence.py'),
         Path(__file__).parent/'zal_notation/core.py')
-_LOADED={str(p):sha(read_bytes(p)) for p in _FILES}
+_ROOT=Path(__file__).resolve().parents[2]
+
+
+def _source_hashes():
+    return {p.resolve().relative_to(_ROOT).as_posix():sha(read_bytes(p)) for p in _FILES}
+
+
+_LOADED=_source_hashes()
 
 
 def identity():
-    need({str(p):sha(read_bytes(p)) for p in _FILES}==_LOADED,'simulation checker changed; restart before checking')
+    need(_source_hashes()==_LOADED,'simulation checker changed; restart before checking')
     return digest({'sources':_LOADED,'interpreter':checker_identity(),'machine_adapter':M.identity()})
 
 

@@ -35,7 +35,7 @@ SCOPE = ("All finite synchronized histories of this ZAL v2 transition model, "
          "Only the declared observations are compared. No native implementation, "
          "liveness, physical delivery, timing or resource-cost guarantee.")
 SOURCES = ("relational_observation.py", "behavior.py", "behavior2.py", "model_work.py", "finite_program.py",
-           "diagnostics.py", "symmetry2.py")
+           "diagnostics.py", "symmetry2.py", "input_schema.py", "json_numbers.py")
 
 
 def need(condition, message):

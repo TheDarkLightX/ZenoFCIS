@@ -292,21 +292,8 @@ class Context:
 
     @classmethod
     def from_data(cls, data, schema=None):
-        """Check data against its schema, then build the context. The schema decides a refusal; when it refuses, the
-        context's own checks run under a guard and, if they refuse too, their named reason is the refusal."""
-        try:
-            check_context(data, schema)
-        except ShapeRefusal as refusal:
-            try:
-                cls._build(data)
-            except ShapeRefusal:
-                pass
-            except Refusal as named:
-                raise named from refusal
-            except (RecursionError, KeyError, TypeError, AttributeError, IndexError, ValueError):
-                pass  # The walk the schema exists to prevent, or an unnamed shape error: the schema names it.
-            raise
-        return cls._build(data)
+        """Admit the complete context before building it."""
+        return cls._build(check_context(data, schema))
 
     @classmethod
     def _build(cls, data):
@@ -602,12 +589,10 @@ def _number_hooks():
     return {"parse_int": parse_int, "parse_float": parse_float, "parse_constant": parse_constant}
 
 
-# Measured walker limit for the free-form fields of a ladder context, a definition's or symbol's `choice`, which
-# admit_choice inspects and names, and `theory` and `profile`, which from_data names: the largest document depth at
-# which every route that loads a context (ladder.py render, lower, parse --context, same and find, and
-# relational_profile lower) finishes without RecursionError. Measured by work/calibrate_walkers.py ladder on the
-# round-15 candidate with this bound lifted (991; ead1d6b6 gave 992), CPython 3.12.3 (recursion limit 1000), x86_64
-# Linux, 2026-11-26; test_input_schema.CalibrationTests rechecks it.
+# The measured walker limit for a definition's or symbol's `choice` also bounds relational scope extensions.
+# Measured 2026-11-27 on the Ryzen Threadripper 1950X (CPU 17), x86_64 Linux, CPython 3.12.3, recursion limit 1000.
+# taskset -c 17 python3 -B work/calibrate_walkers.py CALIBRATION_TREE ladder OUTPUT.json
+# The calibration copy lifts the schema bound. See test-data/walker-depths.json and CalibrationTests.
 WALKER_DEPTH = 991
 _TEXT, _INT, _BOOL = S.STRING, S.INTEGER, S.BOOLEAN
 _VALUE = {'any_of': [_INT, _TEXT]}
@@ -617,11 +602,10 @@ _CHOICE = {'type': 'json', 'max_depth': WALKER_DEPTH}
 # writers in ladder_tools and relational_profile, and docs/zal/LADDER.md. Context.from_data and the theory checks
 # decide every value; the schema fixes the keys and their JSON types, so the format's depth is the schema's own
 # apart from `choice` and `theory`.
-CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
-    'theory': _CHOICE,  # theory_info names every missing or non-string theory as unsupported-theory.
-    'profile': _CHOICE,  # from_data names every profile that is not its theory's as profile-theory-mismatch.
+_CONTEXT_PROPERTIES = {
+    'theory': _TEXT, 'profile': _TEXT,
     'id': _TEXT, 'kind': _TEXT, 'scope': _TEXT, 'formula': _TEXT,
-    'authority': S.obj({}, {'status': _TEXT, 'source': _TEXT}),
+    'authority': S.obj({'status': _TEXT}, {'source': _TEXT}),
     'domains': S.mapping(S.obj({}, {'member': _TEXT, 'plural': _TEXT, 'noun': _TEXT, 'article': _TEXT,
                                     'definition': _TEXT, 'values': S.array(_VALUE), 'integer': _BOOL,
                                     'trace': _BOOL})),
@@ -649,19 +633,42 @@ CONTEXT_SCHEMA = S.check_schema(S.obj({}, {
     # The refund recovery question (refund_context): its bound, observer, actions and source binding.
     'bound': _INT, 'observer': _TEXT, 'allowed_actions': S.array(_TEXT), 'source_sha256': _TEXT,
     'checker_route': _TEXT,
-}))
+}
+_CONTEXT_REQUIRED = ('theory', 'kind', 'authority', 'domains', 'symbols', 'definitions')
+CONTEXT_SCHEMA = S.check_schema(S.obj({key: _CONTEXT_PROPERTIES[key] for key in _CONTEXT_REQUIRED},
+                                      _CONTEXT_PROPERTIES))
+
+TEMPORAL_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'properties': {**CONTEXT_SCHEMA['properties'], 'assumptions': S.nullable(S.obj({
+        key: _TEXT for key in ('formula', 'definition', 'version')
+    }))},
+})
+REFUND_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'properties': {**CONTEXT_SCHEMA['properties'], 'assumptions': S.obj({key: _TEXT for key in (
+        'attempt', 'retry', 'receiver', 'identity', 'business_during_recovery', 'resources',
+    )})},
+})
 
 
-# Context.from_data is also the library entry of the relational bridge, whose contexts may carry further scope keys
-# that it binds into its context identity (relational_profile test_scope_keeps_exact_json_number_tokens_and_types);
-# those keys are free-form, bounded by the same walker limit, and keep the bridge's own number tokens.
-DATA_SCHEMA = S.check_schema({**CONTEXT_SCHEMA, 'additional': {'type': 'json', 'max_depth': WALKER_DEPTH,
-                                                               'nonfinite': True}})
+# The relational bridge dialect admits extra scope metadata. The bridge binds those keys and exact JSON number
+# tokens into its context identity. Admission applies the same walker bound to each extension value.
+RELATIONAL_CONTEXT_SCHEMA = S.check_schema({
+    **CONTEXT_SCHEMA, 'additional': {'type': 'json', 'max_depth': WALKER_DEPTH, 'nonfinite': True},
+})
+
+
+def context_schema(data):
+    theory = data.get('theory') if isinstance(data, Mapping) else None
+    if theory == TEMPORAL_THEORY:
+        return TEMPORAL_CONTEXT_SCHEMA
+    if theory == REFUND_THEORY:
+        return REFUND_CONTEXT_SCHEMA
+    return CONTEXT_SCHEMA
 
 
 def check_context(data, schema=None):
     """Check context or theory data against its schema before freezing or reading it."""
-    return S.validate(data, DATA_SCHEMA if schema is None else schema, _refuse_context)
+    return S.validate(data, context_schema(data) if schema is None else schema, _refuse_context)
 
 
 class ShapeRefusal(Refusal):
@@ -671,6 +678,12 @@ class ShapeRefusal(Refusal):
 def _refuse_context(message):
     if message == S.NESTS_TOO_DEEPLY:
         raise Refusal('context: ' + message)
+    if re.match(r'^\$\.readings\[\d+\]\.horizon:', message):
+        raise ShapeRefusal('temporal:reading-horizon: ' + message)
+    if message.startswith('$.theory:') or message == "$: missing key 'theory'":
+        raise ShapeRefusal('unsupported-theory: ' + message)
+    if message.startswith('$.profile:'):
+        raise ShapeRefusal('context:profile-theory-mismatch: ' + message)
     raise ShapeRefusal('context: ' + message)
 
 
@@ -683,8 +696,8 @@ def _file_json(path):
 
 
 def load(path):
-    """A context file: the closed CONTEXT_SCHEMA, since only in-memory callers carry further scope keys."""
-    return Context.from_data(_file_json(path), CONTEXT_SCHEMA)
+    """Read an ordinary context file with the closed schema."""
+    return Context.from_data(_file_json(path))
 
 
 def expand(n, ctx, stack=(), derived=True):
@@ -1860,7 +1873,7 @@ def fixture_text(n,ctx,fixture):
 
 
 def file_theory(path):
-    name=check_context(_file_json(path), CONTEXT_SCHEMA).get('theory')
+    name=check_context(_file_json(path)).get('theory')
     if not isinstance(name,str) or not name:
         raise Refusal('unsupported-theory: '+str(name))
     return name

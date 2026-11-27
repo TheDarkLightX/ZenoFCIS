@@ -1,0 +1,56 @@
+{
+  "kind": "narrative",
+  "schema": "zal/narrative/1",
+  "profile": "zal/finite-fsm/1",
+  "revision": "a2f11dc7c2519e58354c4f0da47a17d0577a75d04fedf57f23dd55127bab02f6",
+  "checker": "@checker@",
+  "source": "trace",
+  "status": "narrated",
+  "scope": "Assumed inputs replayed from the declared initial state; context facts are assumptions.",
+  "sentences": [
+    {
+      "n": 1,
+      "template": "start",
+      "facts": {
+        "state": "draft"
+      },
+      "backing": {
+        "state": [
+          "initial"
+        ]
+      },
+      "english": "The finite state machine starts in draft.",
+      "symbolic": "initial draft;"
+    },
+    {
+      "n": 2,
+      "template": "end",
+      "facts": {
+        "count": 0,
+        "state": "draft"
+      },
+      "backing": {
+        "count": {
+          "length_of": [
+            "trace"
+          ]
+        },
+        "state": [
+          "initial"
+        ]
+      },
+      "english": "After 0 steps the state is draft.",
+      "symbolic": "state == draft"
+    }
+  ],
+  "english": [
+    "The finite state machine starts in draft.",
+    "After 0 steps the state is draft."
+  ],
+  "symbolic": [
+    "initial draft;",
+    "state == draft"
+  ],
+  "method": "registered sentence templates filled from witness values, each re-derived from the model; no language model",
+  "authority": "none"
+}

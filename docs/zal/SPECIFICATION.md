@@ -756,6 +756,31 @@ use, not against any handler. The file CLI selects typed machines and effect
 signatures by header. The review terminal and MCP also admit typed machines
 and check their finite carriers. The browser workspace supports profile 1.
 
+## Input formats and model checks
+
+The input format registry names the ZAL profile files, workspace versions,
+transport bodies and auxiliary files checked by the input contract. Each entry
+identifies its schema or route parser, the checks performed after admission,
+and a regression test. The relational bridge context includes exact-token
+scope extensions. Ordinary project ladder contexts use closed object shapes.
+Observation diagrams use game profile version 1. Checking game profile version
+2 requires an explicit matching caller policy. [Input format registry](../../integrations/zal/qa/input_formats.json)
+
+## Source identity migration in 2.8
+
+Machine lens and simulation identities hash repository-relative source names
+with their file digests. A copy of the same source tree produces the same
+identities. Certificates that carry the prior checkout-dependent identities
+need a new check before they can be used with the current checkers.
+
+Observation bundles, temporal lowering, ladder comparisons, contract readings
+and coverage reports now bind their input-admission sources. Replay of an
+observation bundle issued before this migration reports source drift. A
+relational ladder comparison takes `zal/relational-lowering/4` envelopes with
+`zal/relational-ladder-context/3` descriptors. Both bind the exact validator
+bytes. Generate a fresh lowering of each retained source before comparing
+envelopes from the earlier format.
+
 ## Future profiles and release gates
 
 `unresolved effects`, `liveness`, `fairness`, `arithmetic` and `concurrency`

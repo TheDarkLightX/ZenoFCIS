@@ -23,7 +23,8 @@ SCHEMA = "zal/observation-bundle/1"
 MAX_RESULT = LEGACY.max_artifact_bytes
 SOURCES = tuple("integrations/zal/" + name for name in (
     "observations.py", "observation_game.py", "observation_symmetry.py", "relational_observation.py",
-    "behavior.py", "behavior2.py", "model_work.py", "finite_program.py", "diagnostics.py", "symmetry2.py", "finite_resources.py")) + tuple(
+    "behavior.py", "behavior2.py", "model_work.py", "finite_program.py", "diagnostics.py", "symmetry2.py",
+    "finite_resources.py", "input_schema.py", "json_numbers.py")) + tuple(
     "tools/trace_game/" + name for name in ("knowledge.py", "arena_spec.py", "arena_check.py", "game_spec.py", "resource_policy.py"))
 
 

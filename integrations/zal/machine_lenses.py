@@ -23,11 +23,18 @@ PROFILE='zal/lens-machine/1'
 IDS=frozenset({'automorphism-group','execution-tree'})
 _FILES=(Path(__file__),Path(M.__file__),Path(P.__file__),Path(symmetry2.__file__),
         Path(__file__).with_name('finite_evidence.py'),Path(__file__).parent/'zal_notation/core.py')
-_LOADED={str(p):sha(read_bytes(p)) for p in _FILES}
+_ROOT=Path(__file__).resolve().parents[2]
+
+
+def _source_hashes():
+    return {p.resolve().relative_to(_ROOT).as_posix():sha(read_bytes(p)) for p in _FILES}
+
+
+_LOADED=_source_hashes()
 
 
 def identity():
-    need({str(p):sha(read_bytes(p)) for p in _FILES}==_LOADED,'machine lens source changed; restart before checking')
+    need(_source_hashes()==_LOADED,'machine lens source changed; restart before checking')
     return digest({'sources':_LOADED,'machine_table':M.identity()})
 
 
