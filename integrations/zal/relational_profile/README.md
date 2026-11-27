@@ -55,7 +55,7 @@ domain_size)` translates a supported current-ladder AST. For source-bound
 text input, `bridge.lower_text(...)` records the original reading and hashes of
 the raw context, executed ladder and bridge bytes, the registry read by that
 ladder, syntax tree, canonical query and provider manifest. It returns a
-`zal/relational-lowering/3` envelope; `bridge.lower_and_execute` retains that
+`zal/relational-lowering/4` envelope; `bridge.lower_and_execute` retains that
 envelope with the answer in a `zal/relational-ladder-result/3` packet. Parsing
 or lowering does not imply human semantic approval.
 

@@ -553,7 +553,8 @@ def run(options):
     here = Path(__file__).resolve().parent
     report["adapter_sources"] = {name: hashlib.sha256((here / name).read_bytes()).hexdigest()
                                  for name in ("loop_coverage.py", "factory.py", "behavior.py", "behavior2.py",
-                                              "loop_language.py", "loop_judges.py", "run.py")}
+                                              "loop_language.py", "loop_judges.py", "run.py", "loop_workspace.py",
+                                              "input_schema.py", "json_numbers.py")}
     kept_laws, settled = [], set()
     current = None
     try:

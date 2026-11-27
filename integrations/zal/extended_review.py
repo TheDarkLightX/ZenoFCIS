@@ -25,6 +25,7 @@ REVIEW_KINDS = frozenset({'machine','typed-machine','ladder','ontology','shift',
 # host, not just the review wrapper and the machine-profile interpreter.
 _FILES = (Path(__file__), Path(__file__).with_name('json_numbers.py'),
           Path(__file__).with_name('finite_resources.py'),
+          Path(__file__).with_name('loop_workspace.py'),
           Path(__file__).resolve().parents[2] / 'tools/trace_game/resource_policy.py',
           *sorted((Path(__file__).parent / 'zal_notation').glob('*.py')))
 _LOADED = {str(p.relative_to(Path(__file__).resolve().parents[2])): sha(read_bytes(p)) for p in _FILES}

@@ -8,7 +8,8 @@ from pathlib import Path
 import ladder as l
 
 # Import-time acquisition; decision calls use this immutable source identity.
-IMPLEMENTATION_ID=hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes() for name in ('ladder.py','ladder_en.json','temporal_lowering.py'))).hexdigest()
+IMPLEMENTATION_ID=hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes() for name in (
+    'ladder.py','ladder_en.json','input_schema.py','temporal_lowering.py'))).hexdigest()
 
 # Pinned to spec ProjectLimits and formal-tools ExportLimits. These are
 # conservative producer checks; native admission/export still check independently.

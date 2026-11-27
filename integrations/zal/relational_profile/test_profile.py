@@ -452,8 +452,10 @@ class LadderBridgeControls(unittest.TestCase):
     def test_comparison_requires_bound_matching_context_and_query(self):
         lowered = bridge.lower_text(CONTEXT, 'every owner has a car.', 'intuitive', 2)
         assumptions = bridge.lower_text(CONTEXT, 'forall x in D: x = x', 'typed', 2)
-        self.assertEqual(lowered['schema'], 'zal/relational-lowering/3')
-        self.assertEqual(lowered['bindings']['context_identity']['schema'], 'zal/relational-ladder-context/2')
+        self.assertEqual(lowered['schema'], 'zal/relational-lowering/4')
+        self.assertEqual(lowered['bindings']['context_identity']['schema'], 'zal/relational-ladder-context/3')
+        self.assertEqual(lowered['bindings']['input_schema_sha256'],
+                         lowered['bindings']['context_identity']['input_schema_sha256'])
         result = bridge.comparison_request(lowered, lowered, assumptions, 'implication')
         self.assertEqual(result['relation'], 'implication')
         self.assertEqual(result['context_id'], lowered['query']['context_id'])

@@ -23,7 +23,7 @@ from zal_notation.core import digest, need
 SCHEMA = 'zal/contract-reading/1'
 # Native contract/refinement.rs MAX_SOURCE_BYTES; source format admission limit.
 NATIVE_SOURCE_BYTES = 1 << 20
-_SOURCES = ('lift.py', 'loop_workspace.py', 'json_numbers.py', 'finite_evidence.py', 'zal_notation/core.py')
+_SOURCES = ('lift.py', 'loop_workspace.py', 'input_schema.py', 'json_numbers.py', 'finite_evidence.py', 'zal_notation/core.py')
 _LOADED = {name: sha(read_bytes(Path(__file__).parent / name)) for name in _SOURCES}
 
 

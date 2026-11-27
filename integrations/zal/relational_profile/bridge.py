@@ -15,6 +15,8 @@ from . import profile
 LADDER = Path(__file__).resolve().parent.parent / 'ladder.py'
 REGISTRY = LADDER.with_name('ladder_en.json')
 VALIDATOR = LADDER.with_name('input_schema.py')  # ladder.py loads its schema validator from beside itself.
+LOWERING_SCHEMA = 'zal/relational-lowering/4'
+CONTEXT_SCHEMA = 'zal/relational-ladder-context/3'
 
 
 class UnsupportedLowering(ValueError):
@@ -68,12 +70,13 @@ def _scope_identity(raw_context):
     return digest.hexdigest()
 
 
-def _context_descriptor(ladder, source, registry, bridge_sha256, raw_context):
+def _context_descriptor(ladder, source, registry, validator, bridge_sha256, raw_context):
     if ladder.plain_data(ladder.REGISTRY) != json.loads(registry):
         raise ValueError('loaded ladder registry differs from its bound source')
-    return {'schema': 'zal/relational-ladder-context/2',
+    return {'schema': CONTEXT_SCHEMA,
             'scope_sha256': _scope_identity(raw_context),
             'ladder_sha256': profile._sha(source), 'registry_sha256': profile._sha(registry),
+            'input_schema_sha256': profile._sha(validator),
             'bridge_sha256': bridge_sha256,
             'provider_manifest_sha256': profile.MANIFEST_SHA256}
 
@@ -170,26 +173,26 @@ def comparison_request(left, right, assumptions, relation='equivalence'):
     if relation not in ('equivalence', 'implication'):
         raise UnsupportedLowering('comparison relation is unsupported')
     def bound(envelope):
-        if (type(envelope) is not dict or envelope.get('schema') != 'zal/relational-lowering/3'
+        if (type(envelope) is not dict or envelope.get('schema') != LOWERING_SCHEMA
                 or envelope.get('status') != 'Lowered'):
             raise ValueError('comparison requires source-bound lowering envelopes')
         bindings, query = envelope.get('bindings'), envelope.get('query')
         if type(bindings) is not dict or type(query) is not dict:
             raise ValueError('comparison requires source-bound lowering envelopes')
         descriptor = bindings.get('context_identity')
-        fields = {'schema', 'scope_sha256', 'ladder_sha256', 'registry_sha256',
-                  'bridge_sha256', 'provider_manifest_sha256'}
+        shared_pins = {'ladder_sha256', 'registry_sha256', 'bridge_sha256', 'provider_manifest_sha256',
+                       'input_schema_sha256'}
+        fields = {'schema', 'scope_sha256'} | shared_pins
         try:
             tree_sha = profile._sha(_canonical(envelope.get('tree')))
             query_sha = profile._sha(_canonical(query))
         except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError('invalid lowering envelope data') from exc
         if (type(descriptor) is not dict or set(descriptor) != fields
-                or descriptor.get('schema') != 'zal/relational-ladder-context/2'
+                or descriptor.get('schema') != CONTEXT_SCHEMA
                 or any(type(descriptor[key]) is not str or not re.fullmatch(r'[a-f0-9]{64}', descriptor[key])
                        for key in fields - {'schema'})
-                or any(bindings.get(key) != descriptor[key] for key in
-                       ('ladder_sha256', 'registry_sha256', 'bridge_sha256', 'provider_manifest_sha256'))
+                or any(bindings.get(key) != descriptor[key] for key in shared_pins)
                 or type(bindings.get('context_sha256')) is not str
                 or not re.fullmatch(r'[a-f0-9]{64}', bindings['context_sha256'])
                 or descriptor.get('provider_manifest_sha256') != profile.MANIFEST_SHA256
@@ -221,7 +224,7 @@ def comparison_request(left, right, assumptions, relation='equivalence'):
 
 def lower_text(context_path, text, rung, domain_size):
     """Return source-bound lowering or an explicit refusal; never infer approval."""
-    schema = 'zal/relational-lowering/3'
+    schema = LOWERING_SCHEMA
     module_name = '_zenofcis_relational_ladder_' + uuid.uuid4().hex
     try:
         bridge_sha256 = globals().get('__verified_source_sha256__')
@@ -258,7 +261,7 @@ def lower_text(context_path, text, rung, domain_size):
             exec(compile(source, str(LADDER), 'exec'), ladder.__dict__)  # noqa: S102 - captured local parser
             context = ladder.Context.from_data(context_data, ladder.RELATIONAL_CONTEXT_SCHEMA)
             tree = ladder.parse(text, rung, context)
-            descriptor = _context_descriptor(ladder, source, registry, bridge_sha256, raw_context)
+            descriptor = _context_descriptor(ladder, source, registry, validator, bridge_sha256, raw_context)
             query = lower_tree(ladder, context, tree, domain_size, _bound_context_id=_context_id(descriptor))
         if profile._read(LADDER) != source or profile._read(REGISTRY) != registry or profile._read(VALIDATOR) != validator:
             raise RuntimeError('ladder source or registry changed during lowering')
@@ -269,6 +272,7 @@ def lower_text(context_path, text, rung, domain_size):
                 'tree': tree, 'query': query, 'human_semantic_approval': 'not inferred',
                 'authority': 'none', 'bindings': {'context_sha256': profile._sha(raw_context),
                 'ladder_sha256': profile._sha(source), 'registry_sha256': profile._sha(registry),
+                'input_schema_sha256': descriptor['input_schema_sha256'],
                 'tree_sha256': profile._sha(tree_json), 'bridge_sha256': bridge_sha256,
                 'provider_manifest_sha256': profile.MANIFEST_SHA256,
                 'context_identity': descriptor, 'query_sha256': profile._sha(_canonical(query))}}

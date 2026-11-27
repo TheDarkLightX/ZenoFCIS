@@ -1,6 +1,7 @@
 """Refusal and retry on fresh coverage and loop output paths."""
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -21,6 +22,15 @@ class RefusalStagingTests(Routes):
         result = subprocess.run([NATIVE, *args, "--format", "json"], capture_output=True, text=True,
                                 timeout=WATCHDOG_SECONDS)
         return result.returncode, json.loads(result.stdout)
+
+    def test_coverage_report_binds_policy_admission_sources(self):
+        contract = lowered_contract(self.root / "contract")
+        result = self.command("run.py", "coverage", contract, "--zal", "examples/order2.zal", "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        sources = json.loads((self.out / "coverage.json").read_bytes())["adapter_sources"]
+        for name in ("input_schema.py", "loop_workspace.py"):
+            with self.subTest(source=name):
+                self.assertEqual(sources.get(name), hashlib.sha256((HERE / name).read_bytes()).hexdigest())
 
     def test_first_native_review_contract_invalid_refuses_before_output_and_can_retry(self):
         contract = lowered_contract(self.root / "contract")
