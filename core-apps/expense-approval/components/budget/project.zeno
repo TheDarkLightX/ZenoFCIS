@@ -30,5 +30,5 @@ law 541 acceptance_eligibility on accept = ((true) && !(context.102.130 == 0)) &
 law 542 no_committed_failure on failure = false;
 // Core seed consumable-budget/1; parameters {"C": 7}.
 // Instance source-set SHA256 9c2b6a5b69a5e005bdaace18bda30b7de81822af8c8e9b9f6a723b6f240bc31e.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/consumable-budget.json SHA256 cc5cd794854fde01bad9c627e856462d875b8308fee93de721e5f2d76e205c36; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/consumable-budget.json SHA256 ed7b19de3a6bd50e9bbab3970da2bff7dce3155d2f28df501261fe777daf3fa3; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
