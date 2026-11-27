@@ -896,7 +896,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "parallel-transform-parity": AcceptanceScenario(
         "Check large domains in parallel with the serial checker's exact verdicts",
-        (("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked",
+        (("python3", "-B", "tools/test_check_transform_parallel.py"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked",
           "transform_parallel::"),
          ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-shell-sqlite", "--lib", "--locked",
           "equivalence::checker::ranges::"),
@@ -928,7 +929,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "contract-review": AcceptanceScenario(
         "Review a contract with distinguishing examples before it is trusted",
-        (("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked",
+        (("python3", "-B", "tools/test_numeric_symbolic_solver_tests.py"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked",
           "contract::review::tests::"),
          ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--test", "contract_review", "--locked"),
          ("python3", "tools/numeric_symbolic_solver_tests.py")),
