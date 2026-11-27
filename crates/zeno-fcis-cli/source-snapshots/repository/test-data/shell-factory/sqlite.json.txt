@@ -3,7 +3,8 @@
     "integrations/zal/adt.py": "061c048cb0ed7aa9683ea39e47e0fcf9aa6def7794d6acebdd3d467e28ae77f5",
     "integrations/zal/behavior.py": "43ea478b1296056004ab15dc9775e7b12ffb41473e7c69cad37d55a6186d0fc0",
     "integrations/zal/constructs.py": "a4e8394b2107679a4d16d84c8929c5c3fc14f451d6781ffff6cadcf24247a3f1",
-    "integrations/zal/effects.py": "aa411cd0ba4d0fda259895bebb27c846cf469373f3d8114b1e313eec89d8812d"
+    "integrations/zal/effects.py": "aa411cd0ba4d0fda259895bebb27c846cf469373f3d8114b1e313eec89d8812d",
+    "integrations/zal/finite_resources.py": "5acd2fc0f6434d47a51f29536bb145dd84cbb8eb6330ff2fdd1236a161a6096e"
   },
   "checks": {
     "common-model": {
