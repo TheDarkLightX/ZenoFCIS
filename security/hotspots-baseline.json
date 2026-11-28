@@ -2861,7 +2861,7 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 2681,
+      "production_lines": 2718,
       "rank": 23,
       "score": 90,
       "signals": [
@@ -2869,61 +2869,61 @@
           "id": "ambient-context",
           "lines": [
             312,
-            534,
-            535,
-            553,
-            554,
+            537,
+            538,
             556,
             557,
-            567
+            559,
+            560,
+            570
           ]
         },
         {
           "id": "concurrency-primitive",
           "lines": [
-            434,
-            435,
-            440,
-            445,
-            449,
-            645,
-            647,
-            698
+            437,
+            438,
+            443,
+            448,
+            452,
+            648,
+            650,
+            701
           ]
         },
         {
           "id": "filesystem-mutation",
           "lines": [
-            1998,
-            2004,
-            2019,
-            2837,
-            2859,
-            2862,
-            2869,
-            2885
+            2017,
+            2023,
+            2038,
+            2883,
+            2905,
+            2908,
+            2915,
+            2931
           ]
         },
         {
           "id": "filesystem-read-path",
           "lines": [
             314,
-            453,
-            469,
-            513,
-            520,
-            563,
-            568,
-            878
+            456,
+            472,
+            516,
+            523,
+            566,
+            571,
+            881
           ]
         },
         {
           "id": "host-process-execution",
           "lines": [
-            1032,
-            1360,
-            1908,
-            2029
+            1051,
+            1379,
+            1927,
+            2048
           ]
         },
         {
@@ -2942,7 +2942,7 @@
         {
           "id": "network-boundary",
           "lines": [
-            791
+            794
           ]
         },
         {
@@ -2956,14 +2956,14 @@
         {
           "id": "potential-amplification",
           "lines": [
-            656,
-            794,
-            823,
-            917,
-            930,
-            953,
+            659,
+            797,
+            826,
+            920,
+            933,
             956,
-            966
+            959,
+            969
           ]
         },
         {
@@ -2971,8 +2971,8 @@
           "lines": [
             148,
             181,
-            1855,
-            2329
+            1874,
+            2375
           ]
         }
       ],
@@ -5831,9 +5831,9 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 24456515,
+    "admitted_bytes": 24458857,
     "admitted_files": 1650,
-    "inventory_sha256": "58e62584e39917607db0737bece17bf874b05656f01e0c08d6072301b27e5c09",
+    "inventory_sha256": "38c16a66382e83f31ac68bcf8c86f075ea2b9f7ea3631ec9343d97edafe3f406",
     "ranked_above_minimum": 1463,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
