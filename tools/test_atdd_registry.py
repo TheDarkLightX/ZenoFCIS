@@ -1619,6 +1619,63 @@ class InventoryRunnerTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertTrue(output.endswith("atdd: complete PASS (3 scenarios)\n"), output)
 
+    def test_zal_dialogue_blocks_before_running_any_command_without_both_packet_files(self):
+        scenario_id = "zal-dialogue"
+        checkout = self.root / "repo"
+        (checkout / "node_modules/@modelcontextprotocol/sdk").mkdir(parents=True)
+        setting = "ZENO_FCIS_ZAL_REVIEW_PACKET"
+        filenames = ("CONTROL-MANIFEST.json", "REGISTRATION.md")
+        os.environ.pop(setting, None)
+        atdd.SCENARIOS[scenario_id] = REGISTERED_SCENARIOS[scenario_id]
+        with (mock.patch.object(atdd, "ROOT", checkout),
+              mock.patch.object(atdd.shutil, "which", return_value="/usr/bin/node"),
+              mock.patch.object(atdd, "run_command") as run):
+            run_dir = self.root / "missing-default"
+            code, output = self.inventory(scenario=scenario_id, run_dir=run_dir)
+            self.assertEqual(code, 2, output)
+            self.assertIn(f"atdd: BLOCKED {scenario_id}", output)
+            self.assertIn(setting, output)
+            for name in filenames:
+                self.assertIn(str(self.root / "packet" / name), output)
+            receipt = self.receipt(run_dir, scenario_id)
+            self.assertEqual((receipt["status"], receipt["commands"]), ("blocked", []))
+
+            packet = self.root / "custom"
+            packet.mkdir()
+            os.environ[setting] = "../custom"
+            for present, missing in (filenames, filenames[::-1]):
+                with self.subTest(missing=missing):
+                    (packet / present).write_text("fixture for prerequisite check")
+                    (packet / missing).mkdir()
+                    with (mock.patch.object(atdd, "parse_args", return_value=run_arguments(scenario=scenario_id)),
+                          mock.patch.object(atdd, "validate_registry"),
+                          contextlib.redirect_stdout(io.StringIO()) as stdout):
+                        self.assertEqual(atdd.main(), 2, stdout.getvalue())
+                    self.assertIn(f"atdd: BLOCKED {scenario_id}", stdout.getvalue())
+                    self.assertIn(missing, stdout.getvalue())
+                    self.assertNotIn("complete PASS", stdout.getvalue())
+                    (packet / missing).rmdir()
+                    (packet / present).unlink()
+            run.assert_not_called()
+
+            # Presence alone supplies no authority. The registered commands still decide the verdict.
+            for name in filenames:
+                (packet / name).write_text("fixture for prerequisite check")
+            commands = REGISTERED_SCENARIOS[scenario_id].commands
+            discovery, = (command for command in commands if "discover" in command)
+
+            def fail_discovery(command, log):
+                if command == discovery:
+                    raise subprocess.CalledProcessError(1, command)
+
+            run.side_effect = fail_discovery
+            run_dir = self.root / "checker-failed"
+            code, output = self.inventory(scenario=scenario_id, run_dir=run_dir)
+            self.assertEqual(code, 1, output)
+            receipt = self.receipt(run_dir, scenario_id)
+            self.assertEqual((receipt["status"], receipt["missing"]), ("fail", []))
+            self.assertEqual(receipt["commands"][-1]["argv"], list(discovery))
+
     def test_shards_partition_the_sorted_scenarios_deterministically(self):
         names = [f"s{index:02d}" for index in range(11)]
         for count in range(1, 6):

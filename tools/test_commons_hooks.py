@@ -36,9 +36,7 @@ class HookTests(unittest.TestCase):
             reader.close()
 
     def scenario(self, *commands):
-        return mock.patch.dict(atdd.SCENARIOS, {"hook-probe": atdd.SCENARIOS[next(iter(atdd.SCENARIOS))]._replace(
-            title="hook probe", commands=commands)} if hasattr(atdd.SCENARIOS[next(iter(atdd.SCENARIOS))], "_replace")
-            else {"hook-probe": type("S", (), {"title": "hook probe", "commands": commands})()})
+        return mock.patch.dict(atdd.SCENARIOS, {"hook-probe": atdd.AcceptanceScenario("hook probe", commands)})
 
     def test_acceptance_scenarios_report_pass_and_fail_with_the_failing_command(self):
         ok = ("python3", "-c", "print(1)")

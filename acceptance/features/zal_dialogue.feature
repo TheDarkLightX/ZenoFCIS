@@ -5,6 +5,7 @@ Feature: Finite behavior dialogue with deterministic meaning help
   @atdd-zal-dialogue
   Scenario: Review finite behavior through deterministic language help and exact revisions
     Given the declared finite control-state profile and its exact source revision
+    And the original frozen ZAL review packet is available
     When paired rendering, contextual help, exact-input explanation and stale-review cases run
     Then parser, domain, terminal, MCP and cooperative shared-workspace tests pass
     And deterministic UI-state tests pass without claiming native browser coverage

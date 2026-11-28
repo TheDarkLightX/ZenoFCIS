@@ -59,12 +59,34 @@ class HostTool:
 
 
 @dataclass(frozen=True)
+class ExternalFiles:
+    """An input supplied outside the source tree and checked in every run mode."""
+
+    name: str
+    directory_env: str
+    default_sibling: str
+    filenames: tuple[str, ...]
+
+    def missing(self) -> str | None:
+        # The scenario commands run from ROOT, including when the caller passes a relative override.
+        directory = ROOT / os.environ.get(self.directory_env, str(ROOT.parent / self.default_sibling))
+        absent = [str(directory / name) for name in self.filenames if not (directory / name).is_file()]
+        if absent:
+            return f"{self.name}: {', '.join(absent)} absent (set {self.directory_env} to the packet directory)"
+        return None
+
+
+@dataclass(frozen=True)
 class AcceptanceScenario:
     """One reviewable acceptance scenario with fixed executable commands."""
 
     title: str
     commands: tuple[tuple[str, ...], ...]
     requires: tuple[HostTool, ...] = ()
+    inputs: tuple[ExternalFiles, ...] = ()
+
+    def missing_inputs(self) -> list[str]:
+        return [reason for item in self.inputs if (reason := item.missing()) is not None]
 
 
 NODE = HostTool("Node.js (node on PATH)", executable="node")
@@ -515,6 +537,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-B", "integrations/zal/check_lowering.py"),
          ("python3", "integrations/zal/run.py", "qualify", "integrations/zal/examples/order.zal")),
         requires=(NODE, HostTool("npm dependencies (npm ci)", paths=("node_modules/@modelcontextprotocol/sdk",))),
+        inputs=(ExternalFiles("frozen ZAL review packet", "ZENO_FCIS_ZAL_REVIEW_PACKET", "packet",
+                              ("CONTROL-MANIFEST.json", "REGISTRATION.md")),),
     ),
     "core-component-families": AcceptanceScenario(
         "Replay every supported finite component instance and refuse bad family evidence",
@@ -1858,12 +1882,18 @@ def run_command(command: tuple[str, ...], log: TextIO | None = None) -> None:
         raise AcceptanceError(f"{shlex.join(command)} ran no tests")
 
 
-def run_scenario(scenario_id: str) -> None:
+def run_scenario(scenario_id: str) -> int:
     """Run one scenario's fixed commands without interpreting feature prose."""
 
     scenario = SCENARIOS[scenario_id]
     print(f"atdd: RUN {scenario_id}: {scenario.title}", flush=True)
     started = time.monotonic()
+    missing = scenario.missing_inputs()
+    if missing:
+        report("atdd", "scenario-blocked", scenario_id, {"seconds": round(time.monotonic() - started, 1),
+                                                        "missing": missing, "failure": None})
+        print(f"atdd: BLOCKED {scenario_id}: {'; '.join(missing)}", flush=True)
+        return 2
     command: tuple[str, ...] = ()
     try:
         for command in scenario.commands:
@@ -1876,6 +1906,7 @@ def run_scenario(scenario_id: str) -> None:
     report("atdd", "scenario-passed", scenario_id, {"commands": len(scenario.commands),
                                                    "seconds": round(time.monotonic() - started, 1)})
     print(f"atdd: PASS {scenario_id}", flush=True)
+    return 0
 
 
 # Fixed integrity checks that run before any scenario in every run mode.
@@ -2009,13 +2040,14 @@ def archive_attempt(run_dir: Path, scenario_id: str) -> None:
 
 
 def record_scenario(scenario_id: str, run_dir: Path, state: dict[str, object]) -> dict:
-    """Run one scenario, or block it on a missing host tool, and write its receipt.
+    """Run one scenario, or block it on a missing prerequisite, and write its receipt.
     A failing scenario never stops the run; its first failing command ends the scenario."""
 
     scenario = SCENARIOS[scenario_id]
     print(f"atdd: RUN {scenario_id}: {scenario.title}", flush=True)
     started = time.monotonic()
-    missing = [reason for tool in scenario.requires if (reason := missing_tool(tool)) is not None]
+    missing = scenario.missing_inputs()
+    missing.extend(reason for tool in scenario.requires if (reason := missing_tool(tool)) is not None)
     commands: list[dict] = []
     problem = None
     path = log_path(run_dir, scenario_id)
@@ -2196,7 +2228,8 @@ def main() -> int:
         if args.shard is not None:
             selected = shard_of(selected, args.shard)
         for scenario_id in selected:
-            run_scenario(scenario_id)
+            if code := run_scenario(scenario_id):
+                return code
         if args.shard is None:
             print(f"atdd: complete PASS ({len(selected)} scenarios)")
         else:

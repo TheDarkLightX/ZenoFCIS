@@ -50,8 +50,16 @@ Every run first passes the fixed preflight: `tools/test_atdd_registry.py`,
 `tools/test_scaffold_versions.py`, `tools/check_authority_v2.py
 --check-sources` and the `v2_evaluator_identity` test. A preflight failure
 stops every mode with exit 1. An ordinary run then stops at the first failing
-scenario (exit 1) and prints `atdd: complete PASS (N scenarios)` only when
-every selected scenario passed.
+scenario (exit 1) or blocked external input (exit 2). It prints
+`atdd: complete PASS (N scenarios)` only when every selected scenario passed.
+
+`zal-dialogue` requires the original frozen `CONTROL-MANIFEST.json` and
+`REGISTRATION.md` from the ZAL review workspace. Set
+`ZENO_FCIS_ZAL_REVIEW_PACKET` to the directory containing both files. The
+default is `packet/` beside the checkout. In every run mode, a missing file
+blocks the scenario before its first command. When both files are present,
+unittest discovery checks the registration digest, exact control inventory and
+mutation refusals.
 
 ### Inventory, receipts, shards and resume
 
@@ -67,7 +75,7 @@ python3 tools/atdd.py run --resume RUN_DIR
   first failing command ends that scenario, and the run continues) or
   `blocked`. Without `--run-dir`, a new directory is created under the
   temporary directory and printed. `--run-dir` must be absent or empty.
-- A scenario is `blocked` when a host prerequisite it declares is missing,
+- A scenario is `blocked` when a host prerequisite or external input it declares is missing,
   and none of its commands run. The receipt and the summary name the missing
   tool, the unset variable or the absent path. A blocked scenario is never a
   pass; its acceptance claim stays open. The declared prerequisites are OCaml
@@ -97,7 +105,7 @@ python3 tools/atdd.py run --resume RUN_DIR
   through `elan run`, which downloads a missing toolchain. QEMU is not
   declared because no scenario executes it: RV64I execution under QEMU runs
   only in the machine-code workflow, which requires it explicitly. Ordinary
-  runs do not check prerequisites, so there a missing cvc5 skips those
+  runs check external inputs only, so there a missing cvc5 skips those
   checks without failing either scenario.
 - `RUN_DIR/receipts/ID.json` (`zeno-fcis/atdd-receipt/1`) records the
   scenario's status, the commit, its tree, whether tracked files differ from
