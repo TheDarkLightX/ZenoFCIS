@@ -1,6 +1,7 @@
 """Manifest admission controls; no solver or fixture generation in these tests."""
 import copy
 import json
+import os
 from pathlib import Path
 import unittest
 
@@ -9,7 +10,8 @@ from check_review_workspace import check_registration
 
 class ManifestTests(unittest.TestCase):
     def setUp(self):
-        packet = Path(__file__).resolve().parents[3] / 'packet'
+        packet = Path(os.environ.get('ZENO_FCIS_ZAL_REVIEW_PACKET',
+                                     Path(__file__).resolve().parents[3] / 'packet'))
         self.manifest = json.loads((packet / 'CONTROL-MANIFEST.json').read_text())
         self.registration = (packet / 'REGISTRATION.md').read_text()
 

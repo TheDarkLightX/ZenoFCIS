@@ -230,6 +230,46 @@ def run_arguments(**given):
 
 
 class RepairedRegistryTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "Linux serial driver policy")
+    def test_zal_discovery_runs_with_the_serial_driver_machine_policy(self):
+        import shift_witness_qa as qa
+
+        command, = (cmd for cmd in REGISTERED_SCENARIOS["zal-dialogue"].commands if "discover" in cmd)
+        self.assertEqual(command[:3], ("python3", "-B", "tools/shift_witness_qa.py"))
+        self.assertEqual(command[3:], ("python3", "-B", "-m", "unittest", "discover",
+                                       "-s", "integrations/zal", "-p", "test_*.py", "-v"))
+
+        for setting, cpu in ((None, 4), ("9", 9), ("0", None)):
+            with self.subTest(setting=setting), tempfile.TemporaryDirectory() as parent:
+                env = {} if setting is None else {"TMPDIR": parent, "ZAL_QA_CPU": setting}
+                scratch = []
+
+                def child(argv, *, env):
+                    self.assertEqual(argv, command[3:])
+                    scratch.append(Path(env["TMPDIR"]))
+                    self.assertTrue(scratch[0].is_dir())
+                    if setting is not None:
+                        self.assertEqual(scratch[0].parent, Path(parent))
+                    return subprocess.CompletedProcess(argv, 1)
+
+                with (mock.patch.dict(os.environ, env, clear=True),
+                      mock.patch.object(os, "sched_getaffinity", return_value={4, 9}),
+                      mock.patch.object(os, "sched_setaffinity") as pin,
+                      mock.patch.object(os, "setpriority") as priority,
+                      mock.patch.object(qa.resource, "getrlimit", return_value=(-1, -1)),
+                      mock.patch.object(qa.resource, "setrlimit") as limit,
+                      mock.patch.object(qa.subprocess, "run", side_effect=child) as run):
+                    if cpu is None:
+                        with self.assertRaisesRegex(ValueError, "assigned affinity"):
+                            qa.run_serial(command[3:])
+                        run.assert_not_called()
+                    else:
+                        self.assertEqual(qa.run_serial(command[3:]), 1)
+                        pin.assert_called_once_with(0, {cpu})
+                        priority.assert_called_once_with(os.PRIO_PROCESS, 0, qa.NICE)
+                        limit.assert_called_once_with(qa.resource.RLIMIT_AS, (qa.ADDRESS_SPACE_BYTES, -1))
+                        self.assertFalse(scratch[0].exists())
+
     def test_crash_refinement_suites_enable_crash_injection(self):
         # Default store builds hide the interruption APIs. Both acceptance
         # routes must opt in so their atomicity controls cannot silently skip.
