@@ -34,5 +34,5 @@ law 541 acceptance_eligibility on accept = ((true) && !(context.102.130 == 0)) &
 law 542 no_committed_failure on failure = false;
 // Core seed idempotency-slot/1; parameters {"C": 2}.
 // Instance source-set SHA256 c80ea160ae0c81b82736a094b707febf603bf7373dd4656d62f86fa6aa1b8409.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/idempotency-slot.json SHA256 6daa53d62734d05d932355ae885fe91c339c40b979c29755136c0d2b9962334c; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/idempotency-slot.json SHA256 dcb0d24569c41dd0269addabb6a06ac2ef95edfd59fe1a4c2cd62f3b5e511463; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
