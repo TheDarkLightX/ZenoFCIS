@@ -812,7 +812,7 @@ fn malformed_doors_are_refused_before_any_work() {
 }
 
 #[test]
-fn a_door_that_cannot_confirm_in_time_is_inconclusive_and_spends_nothing() {
+fn a_door_that_cannot_confirm_in_time_spends_no_candidate_attempt() {
     let directory = Directory::new();
     // Too short for any contained stage: neither the confirming check nor
     // the sketch's solving can run.
@@ -829,10 +829,12 @@ fn a_door_that_cannot_confirm_in_time_is_inconclusive_and_spends_nothing() {
             "keep",
         ]),
     );
+    let ledger = Path::new(&session).join("ledger.jsonl");
     for (command, door, path) in [
         ("candidate", "--expressions", &right),
         ("sketch", "--sketch", &sketch),
     ] {
+        let before = fs::read(&ledger).unwrap_or_else(|error| panic!("{error}"));
         let (exit, report) = run(&[
             "loop",
             command,
@@ -842,15 +844,29 @@ fn a_door_that_cannot_confirm_in_time_is_inconclusive_and_spends_nothing() {
             &path.to_string_lossy(),
         ]);
         assert_eq!(exit, Some(2), "{report}");
-        assert_eq!(report["status"], "inconclusive", "{report}");
         let detail = &report["detail"];
-        assert_ne!(detail["door"]["check"]["verdict"], "equivalent", "{report}");
-        // no attempt spent, the incumbent unchanged and the session still open
-        assert_ne!(report["accounting_complete"], false, "{report}");
         assert!(
             report["acquisition"]["observed_intake"].is_object(),
             "{report}"
         );
+        if report["status"] == "resume-inconclusive" {
+            // Intake can use the deadline before the door reaches its own check.
+            let reason = detail["refusal"].get("reason").unwrap_or(&detail["reason"]);
+            assert_eq!(reason, "deadline", "{report}");
+            assert!(detail["trusted_incumbent"].is_null(), "{report}");
+            assert!(detail.get("door").is_none(), "{report}");
+            // This session has no replacement or witness to reserve replay
+            // work for. Its ledger must retain exactly the previous bytes.
+            assert_eq!(
+                fs::read(&ledger).unwrap_or_else(|error| panic!("{error}")),
+                before
+            );
+            continue;
+        }
+        assert_eq!(report["status"], "inconclusive", "{report}");
+        assert_ne!(detail["door"]["check"]["verdict"], "equivalent", "{report}");
+        // no attempt spent, the incumbent unchanged and the session still open
+        assert_ne!(report["accounting_complete"], false, "{report}");
         assert_eq!(detail["report"]["accounting"]["complete"], true, "{report}");
         assert_eq!(detail["report"]["attempts"], json!([]), "{report}");
         assert_eq!(
