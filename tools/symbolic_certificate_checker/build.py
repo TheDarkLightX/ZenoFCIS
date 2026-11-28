@@ -70,7 +70,9 @@ def main():
            for name, expected in inventory.items()):
         raise ValueError('compiled source changed during the build')
     target = Path(__import__('os').environ.get('CARGO_TARGET_DIR', str(wrapper / 'target'))).resolve()
-    executable = target / 'debug/zfcis-carcara-root-check'
+    # The build record and caller manifests must outlive a disposable Cargo target.
+    executable = destination / 'zfcis-carcara-root-check'
+    shutil.copy2(target / 'debug' / executable.name, executable)
     version = subprocess.run([str(executable), '--version'], check=True, capture_output=True).stdout
     expected = ('zfcis-carcara-root-check ' + pin['wrapper_version'] + ' ' + pin['revision'] + '\n').encode()
     if version != expected: raise ValueError('unexpected checker version')
