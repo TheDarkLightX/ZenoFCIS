@@ -41,12 +41,14 @@ class Outcomes(unittest.TestCase):
 
     def test_unmodified_exact_planted_detected_missing_invalid_and_crash_inconclusive(self):
         second = next(d for d in planted.DEFECTS if d.name == "second-result-unobserved")
+        unproved = next(d for d in planted.DEFECTS if d.name == "duplicate-without-proof")
         syntactic = next(d for d in planted.DEFECTS if d.name == "input-required-syntactically")
         # Small case subsets keep this test short; the campaign runs every case.
         two, irrelevant, plain = "x86-profile2-two-results", "x86-profile1-irrelevant-input", "x86-profile1"
         cases = [
             (None, "survived", (two, irrelevant)),
             (second, "detected", (two,)),
+            (unproved, "detected", ("rv64i-profile2-duplicates",)),
             (syntactic, "detected", (irrelevant, plain)),
             (planted.Defect("missing", "this text is not in footprint.py", "x", "test"), "invalid-specimen", ()),
             (planted.Defect("crash", 'SCHEME = "exact-footprint/', 'raise RuntimeError("planted crash")\n'

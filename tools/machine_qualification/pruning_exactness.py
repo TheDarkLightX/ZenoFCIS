@@ -115,8 +115,12 @@ CASES = (
     Grammar("x86-profile2-duplicates", v2.X86, (("mov", "rax", "rdi"), ("xor", "rdx", "rdx"), ("sub", "rdx", "rdx"),
                                                 ("add", "rax", "rsi"), ("adc", "rax", "rdx")), 3, 1, spec=(SUM,)),
     Grammar("rv64i-profile2-one-result", v2.RV64, RV64_PROFILE2, 3, 1, spec=(SUM,)),
+    # SLTU writes one for every nonzero input, as does the constant ADDI
+    # on all fingerprint samples. At a0 == 0 their results differ. Copy the
+    # result back to a0 so a wrong dominance has an observable consequence.
     Grammar("rv64i-profile2-duplicates", v2.RV64, (("add", "t0", "a0", "zero"), ("addi", "t0", "a0", 0),
-                                                   ("add", "a0", "t0", "a1"), ("addi", "a1", "zero", 1)),
+                                                   ("add", "a0", "t0", "a1"), ("addi", "a1", "zero", 1),
+                                                   ("sltu", "a1", "zero", "a0")),
             3, 1, spec=(SUM,)),
     Grammar("rv64i-profile2-two-results", v2.RV64, RV64_PROFILE2, 3, 2, spec=(SUM, CARRY)),
     Grammar("rv64i-profile2-irrelevant-input", v2.RV64, (("add", "a0", "a1", "zero"), ("addi", "a0", "zero", 0),
