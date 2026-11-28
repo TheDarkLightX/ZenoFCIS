@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from planted_sources import copy_scratch_sources
+
 ROOT=Path(__file__).resolve().parents[2]
 ZAL=ROOT/'integrations/zal'
 
@@ -42,9 +44,7 @@ def planted(env,logs):
         print('KILLED '+label+' by '+test,flush=True)
     with tempfile.TemporaryDirectory(prefix='zal-defects-') as directory:
         work=Path(directory)
-        for filename in ('ladder.py','ladder_en.json','test_ladder.py','test_ladder_temporal.py','temporal_lowering.py'):
-            shutil.copyfile(ZAL/filename,work/filename)
-        shutil.copytree(ZAL/'examples',work/'examples')
+        copy_scratch_sources(ZAL, work, 'test_ladder', 'test_ladder_temporal')
         original=(work/'ladder.py').read_text();tests=(work/'test_ladder_temporal.py').read_text()
         first="if len(distinct)==2:\n            raise Refusal('ambiguous at token 0; expected exactly one expanded normalized tree')"
         first_defect="if len(distinct)==2:\n            return name_implicit(next(iter(distinct.values())))"

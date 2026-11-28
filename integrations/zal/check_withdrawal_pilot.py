@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 
+from planted_sources import copy_scratch_sources
+
 ROOT=Path(__file__).resolve().parents[2]
 ZAL=ROOT/'integrations/zal'
 sys.path.insert(0,str(ZAL))
@@ -121,10 +123,7 @@ def planted(env,logs,lean):
         print(('KILLED ' if expect_fail else 'BASELINE ')+label+' by '+test,flush=True)
     with tempfile.TemporaryDirectory(prefix='zal-withdrawal-defects-') as directory:
         work=Path(directory)
-        for filename in ('ladder.py','ladder_en.json','temporal_lowering.py','withdrawal_pilot.py','withdrawal_pilot.lean',
-                         'withdrawal_pilot_refutation.lean','test_withdrawal_pilot.py'):
-            shutil.copyfile(ZAL/filename,work/filename)
-        shutil.copytree(ZAL/'examples',work/'examples')
+        copy_scratch_sources(ZAL, work, 'test_withdrawal_pilot')
         # The copy reads the contract sources from this checkout.
         source=(work/'withdrawal_pilot.py').read_text()
         rooted=source.replace("ROOT=Path(__file__).resolve().parents[2]",'ROOT=Path(%r)'%str(ROOT))
