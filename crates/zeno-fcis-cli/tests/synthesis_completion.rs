@@ -187,7 +187,10 @@ fn failure_cases_are_inert_portable_and_replay_the_actual_claim_exit_code() {
     let mut rejected_change = source();
     rejected_change["step"] = json!({"nodes": [["bool", false], ["int", 0]], "roots": [0, 1]});
     let mut limited = source();
-    limited["limits"] = json!({"max_transitions": 0});
+    // The four counter states and two commands each fit this allowance
+    // independently, but their transition product is one over budget.
+    let transitions = 4 * 2;
+    limited["limits"] = json!({"max_transitions": transitions - 1});
     for (index, (source, expected_exit, status)) in [
         (no_exit, 1, "no-exit"),
         (trap, 1, "evaluation-trap"),
@@ -200,7 +203,7 @@ fn failure_cases_are_inert_portable_and_replay_the_actual_claim_exit_code() {
         let problem = directory.write(&format!("source-{index}.json"), &source);
         let out = directory.path(&format!("case-{index}"));
         let (exit, found) = run(cli().arg("find").arg(&problem).arg("--out").arg(&out));
-        assert_eq!(exit, expected_exit);
+        assert_eq!(exit, expected_exit, "{found}");
         assert_eq!(found["status"], status);
         assert_eq!(names(&out), ["problem.json", "result.json"]);
         assert!(
@@ -212,7 +215,7 @@ fn failure_cases_are_inert_portable_and_replay_the_actual_claim_exit_code() {
             assert_eq!(found["detail"]["state"], json!([1]));
         }
         if status == "resource-limit" {
-            assert_eq!(found["detail"]["required"], 8);
+            assert_eq!(found["detail"]["required"], transitions);
         }
         let (exit, replayed) = run(cli().arg("replay").arg(&problem).arg("--case").arg(&out));
         let mut expected = found;
@@ -235,6 +238,7 @@ fn source_grammar_remains_closed_and_rejects_primitive_aliases() {
         ("extra", json!(true)),
         ("limits", Value::Null),
         ("limits", json!({"extra": 1})),
+        ("limits", json!({"max_transitions": 0})),
         ("limits", json!({"max_steps": true})),
         ("limits", json!({"max_steps": "100"})),
     ] {
