@@ -186,6 +186,8 @@ fn failure_cases_are_inert_portable_and_replay_the_actual_claim_exit_code() {
     ]);
     let mut rejected_change = source();
     rejected_change["step"] = json!({"nodes": [["bool", false], ["int", 0]], "roots": [0, 1]});
+    let mut zero_allowance = source();
+    zero_allowance["limits"] = json!({"max_transitions": 0});
     let mut limited = source();
     // The four counter states and two commands each fit this allowance
     // independently, but their transition product is one over budget.
@@ -196,6 +198,7 @@ fn failure_cases_are_inert_portable_and_replay_the_actual_claim_exit_code() {
         (trap, 1, "evaluation-trap"),
         (rejected_change, 1, "rejected-state-change"),
         (limited, 2, "resource-limit"),
+        (zero_allowance, 1, "invalid-problem"),
     ]
     .into_iter()
     .enumerate()
@@ -238,7 +241,6 @@ fn source_grammar_remains_closed_and_rejects_primitive_aliases() {
         ("extra", json!(true)),
         ("limits", Value::Null),
         ("limits", json!({"extra": 1})),
-        ("limits", json!({"max_transitions": 0})),
         ("limits", json!({"max_steps": true})),
         ("limits", json!({"max_steps": "100"})),
     ] {
