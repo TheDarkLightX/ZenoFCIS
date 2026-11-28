@@ -156,7 +156,7 @@ class ComposedBuildSpaceTests(unittest.TestCase):
                                     return_value=subprocess.CompletedProcess(['cargo'], 0, '', '')) as child):
                 invoke = lambda: composed_controls.run_native(
                     ['cargo', '+1.97.1', 'test', '--locked', '--offline'],
-                    work, root, 'build', {'CARGO_TARGET_DIR': str(target / 'new')})
+                    work, root, 'build', {'CARGO_TARGET_DIR': str(target / 'new')}, timeout=None)
                 if low_mount:
                     with self.assertRaisesRegex(RuntimeError, low_mount + ' free space'):
                         invoke()
