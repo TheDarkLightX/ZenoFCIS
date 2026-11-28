@@ -498,7 +498,7 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
         (("python3", "-B", "integrations/zal/check_ladder_temporal.py", "native-build"),
          ("python3", "-B", "integrations/zal/check_withdrawal_pilot.py", "native-build"),
          ("python3", "-B", "integrations/zal/check_effects.py", "native-build"),
-         ("python3", "-B", "tools/shift_witness_qa.py",
+         ("tools/shift_witness_qa.py",
           "python3", "-B", "-m", "unittest", "discover", "-s", "integrations/zal", "-p", "test_*.py", "-v"),
          ("python3", "-B", "integrations/zal/check_ladder_temporal.py", "planted"),
          ("python3", "-B", "integrations/zal/check_zal_tools.py"),

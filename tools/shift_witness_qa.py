@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The caller's machine policy, shared by the serial witness QA drivers."""
 import os
 import resource

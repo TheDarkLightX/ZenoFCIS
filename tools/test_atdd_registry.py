@@ -235,8 +235,8 @@ class RepairedRegistryTests(unittest.TestCase):
         import shift_witness_qa as qa
 
         command, = (cmd for cmd in REGISTERED_SCENARIOS["zal-dialogue"].commands if "discover" in cmd)
-        self.assertEqual(command[:3], ("python3", "-B", "tools/shift_witness_qa.py"))
-        self.assertEqual(command[3:], ("python3", "-B", "-m", "unittest", "discover",
+        self.assertEqual(command[0], "tools/shift_witness_qa.py")
+        self.assertEqual(command[1:], ("python3", "-B", "-m", "unittest", "discover",
                                        "-s", "integrations/zal", "-p", "test_*.py", "-v"))
 
         for setting, cpu in ((None, 4), ("9", 9), ("0", None)):
@@ -245,7 +245,7 @@ class RepairedRegistryTests(unittest.TestCase):
                 scratch = []
 
                 def child(argv, *, env):
-                    self.assertEqual(argv, command[3:])
+                    self.assertEqual(argv, command[1:])
                     scratch.append(Path(env["TMPDIR"]))
                     self.assertTrue(scratch[0].is_dir())
                     if setting is not None:
@@ -261,10 +261,10 @@ class RepairedRegistryTests(unittest.TestCase):
                       mock.patch.object(qa.subprocess, "run", side_effect=child) as run):
                     if cpu is None:
                         with self.assertRaisesRegex(ValueError, "assigned affinity"):
-                            qa.run_serial(command[3:])
+                            qa.run_serial(command[1:])
                         run.assert_not_called()
                     else:
-                        self.assertEqual(qa.run_serial(command[3:]), 1)
+                        self.assertEqual(qa.run_serial(command[1:]), 1)
                         pin.assert_called_once_with(0, {cpu})
                         priority.assert_called_once_with(os.PRIO_PROCESS, 0, qa.NICE)
                         limit.assert_called_once_with(qa.resource.RLIMIT_AS, (qa.ADDRESS_SPACE_BYTES, -1))
