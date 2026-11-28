@@ -5831,9 +5831,9 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 24451977,
+    "admitted_bytes": 24451963,
     "admitted_files": 1650,
-    "inventory_sha256": "a564b9f66128a47bdafe018ad0b69805bd450281b39d1eb15ac233914ae32cf1",
+    "inventory_sha256": "c82cc4bdb3aea09f5b6210c8755918693f9db0b6faed943643cfcb3f41bcddd8",
     "ranked_above_minimum": 1463,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
