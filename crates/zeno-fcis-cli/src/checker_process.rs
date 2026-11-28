@@ -412,6 +412,9 @@ mod linux {
     /// cannot reach it; SO_PEERCRED of a socket pair names only its creator.
     const STDIN_CHANNEL: &str = "stdin";
     const OUTPUT_LIMIT: usize = 1024 * 1024;
+    // Keep nonblocking capture and reap responsive on the millisecond scale
+    // without spinning while a child owns the CPU or its output is idle.
+    const CONTROL_POLL_INTERVAL: Duration = Duration::from_millis(2);
     use crate::containment_policy::WORKER_MEMORY_BYTES;
     // Host5: 30 idle +30 eight-burner same-core startups all passed; standalone
     // manager loaded p95=98ms, max=128ms. Keep 5s (~39x observed max) for
@@ -970,28 +973,44 @@ mod linux {
             if Instant::now() >= deadline {
                 return Err("control-process-cleanup-unknown".into());
             }
-            std::thread::sleep(Duration::from_millis(2));
+            std::thread::sleep(CONTROL_POLL_INTERVAL);
         }
     }
 
     pub(super) fn control_process(
-        mut command: Command,
+        command: Command,
         deadline: Instant,
         limit: usize,
     ) -> Result<std::process::Output, String> {
         if Instant::now() >= deadline {
             return Err("control-process-deadline".into());
         }
-        let (mut stdout, output) = CapturedOutput::new(limit)?;
-        let (mut stderr, errors) = CapturedOutput::new(limit)?;
-        let mut child = command
+        let (child, stdout, stderr) = spawn_control_process(command, limit)?;
+        capture_control_process(child, stdout, stderr, deadline)
+    }
+
+    fn spawn_control_process(
+        mut command: Command,
+        limit: usize,
+    ) -> Result<(Child, CapturedOutput, CapturedOutput), String> {
+        let (stdout, output) = CapturedOutput::new(limit)?;
+        let (stderr, errors) = CapturedOutput::new(limit)?;
+        let child = command
             .stdin(Stdio::null())
             .stdout(output)
             .stderr(errors)
             .spawn()
             .map_err(|e| e.to_string())?;
-        // Command owns the configured writer descriptors even after spawn.
-        drop(command);
+        // Returning drops Command and closes the parent's writer descriptors.
+        Ok((child, stdout, stderr))
+    }
+
+    fn capture_control_process(
+        mut child: Child,
+        mut stdout: CapturedOutput,
+        mut stderr: CapturedOutput,
+        deadline: Instant,
+    ) -> Result<std::process::Output, String> {
         let result = (|| {
             let mut status = None;
             loop {
@@ -1013,7 +1032,7 @@ mod linux {
                         stderr: std::mem::take(&mut stderr.bytes),
                     });
                 }
-                std::thread::sleep(Duration::from_millis(2));
+                std::thread::sleep(CONTROL_POLL_INTERVAL);
             }
         })();
         if result.is_err() {
@@ -2061,21 +2080,48 @@ mod linux {
 
         #[test]
         fn control_capture_deadline_kills_and_reaps_an_actual_sleeping_process() {
-            let path = pid_path();
-            assert!(!path.exists());
-            let mut command = python(
-                "import os, sys, time\nwith open(sys.argv[1], 'x') as f: f.write(str(os.getpid()))\ntime.sleep(60)",
-            );
-            command.arg(&path);
+            // Retain the original timing contract: allow the capture loop to
+            // poll before expiry and leave time for its one-second reap budget.
+            const CAPTURE_WINDOW: Duration = Duration::from_millis(500);
+            const RETURN_BUDGET: Duration = Duration::from_secs(3);
+            let command = python("import os, signal; os.write(1, b'R'); signal.pause()");
+            let (child, mut stdout, stderr) = test_ok(spawn_control_process(command, 8192));
+            let pid = Path::new("/proc").join(child.id().to_string());
+            // Reuse the measured host allowance for a control subprocess to start
+            // and respond. The deadline below starts after this one-byte handshake.
+            let ready_by = Instant::now() + STARTUP_MANAGER_QUERY_BUDGET;
+            let ready = loop {
+                if let Err(error) = stdout.read_available(ready_by) {
+                    break Err(error);
+                }
+                if Instant::now() >= ready_by {
+                    break Err("control child readiness deadline".into());
+                }
+                if !stdout.bytes.is_empty() || stdout.closed {
+                    break Ok(stdout.bytes == b"R" && !stdout.closed);
+                }
+                std::thread::sleep(
+                    CONTROL_POLL_INTERVAL.min(ready_by.saturating_duration_since(Instant::now())),
+                );
+            };
             let started = Instant::now();
-            let error = test_err(control_process(
-                command,
-                started + Duration::from_millis(500),
-                8192,
-            ));
+            let deadline = if matches!(ready, Ok(true)) {
+                started + CAPTURE_WINDOW
+            } else {
+                // Use the ordinary deadline cleanup even if readiness fails.
+                started
+            };
+            let result = capture_control_process(child, stdout, stderr, deadline);
+            assert!(
+                test_ok(ready),
+                "control child missed its readiness handshake"
+            );
+            let error = test_err(result);
             assert!(error.contains("deadline"), "{error}");
-            assert!(started.elapsed() < Duration::from_secs(3));
-            assert_reaped(&path);
+            assert!(!error.contains("cleanup-unknown"), "{error}");
+            assert!(Instant::now() >= deadline);
+            assert!(started.elapsed() < RETURN_BUDGET);
+            assert!(!pid.exists(), "control child still exists at {pid:?}");
         }
 
         #[test]
