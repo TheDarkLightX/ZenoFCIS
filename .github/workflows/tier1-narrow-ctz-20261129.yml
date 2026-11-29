@@ -48,7 +48,8 @@ jobs:
           assert run("git","hash-object",source,cwd=up).strip()=="545c79528cbb10fb1280623f23f53880b9762e49"
           needle="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
           rule=""";; Experiment: the stop bit makes zero impossible and dominates all unspecified high bits.
-          (rule tier1_ctz_narrow_nonzero 2 (lower (ctz (ty_8_or_16 ty) src))
+          ;; Priority 3 avoids conservative overlap with the priority-2 wide rule.
+          (rule tier1_ctz_narrow_nonzero 3 (lower (ctz (ty_8_or_16 ty) src))
                 (if-let false (has_bmi1))
                 (let ((stopbit Gpr (x64_or $I32 src (RegMemImm.Imm (u32_wrapping_shl 1 (ty_bits ty))))))
                   (emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))))
