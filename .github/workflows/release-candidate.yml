@@ -19,6 +19,7 @@ on:
       - "v2.2.*"
       - "v2.3.*"
       - "v2.7.*"
+      - "v2.8.*"
 
 permissions:
   contents: read
