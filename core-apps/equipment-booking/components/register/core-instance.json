@@ -10,7 +10,7 @@
     "replay": "python3 tools/prove_core_families.py replay --cli CLI --work-dir NEW_DIR",
     "replay_required": true,
     "scope": "closed finite family",
-    "sha256": "9f508ec1f1c7334f9b0c26a5d82011fbcada97cce61753a22088b2ad9b261a14"
+    "sha256": "8bacd72efd9b34d00731ca3a49f3302f05f03868f2ee493185c9feb1540b0e00"
   },
   "input_domains": [
     [

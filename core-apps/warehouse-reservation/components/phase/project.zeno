@@ -33,5 +33,5 @@ law 541 acceptance_eligibility on accept = (((true) && !(context.102.130 == 0)) 
 law 542 no_committed_failure on failure = false;
 // Core seed finite-phase-machine/1; parameters {"C": 2}.
 // Instance source-set SHA256 ee88afe2b3175493773681c20a324e19a1b3690e821b6c90091fbdea3b659783.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/finite-phase-machine.json SHA256 511fd19f9a5303b76c1d954f47ce284c11c7fc2e257bfc9a7b9625566c1663f6; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/finite-phase-machine.json SHA256 f000383654a5bcd9ee8add3e1961a315f8848153885e9ecad9b5bc71e330878a; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
