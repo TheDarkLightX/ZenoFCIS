@@ -1,0 +1,107 @@
+name: tier1-ctz-rust-reachability-20261130
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-rust-reachability-20261130.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reachability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Compile ordinary Rust integer and bitmap idioms with pinned cg_clif
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-rust-reachability"
+          mkdir -p "$out"
+          cd "$out"
+          tc=nightly-2026-11-26
+          rustup toolchain install "$tc" --profile minimal
+          rustup component add rustc-codegen-cranelift-preview --toolchain "$tc"
+          rustc +"$tc" -Vv > rustc.txt
+          rustup component list --toolchain "$tc" --installed > components.txt
+          lscpu > cpu.txt
+          objdump --version > objdump.txt
+          cat > idioms.rs <<'RS'
+          #![no_std]
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn trailing8(x: u8) -> u32 { x.trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn trailing16(x: u16) -> u32 { x.trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn bitmap8(mut x: u8) -> u32 {
+              let mut sum = 0u32;
+              while x != 0 {
+                  sum = sum.wrapping_add(x.trailing_zeros() + 1);
+                  x &= x.wrapping_sub(1);
+              }
+              sum
+          }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn bitmap16(mut x: u16) -> u32 {
+              let mut sum = 0u32;
+              while x != 0 {
+                  sum = sum.wrapping_add(x.trailing_zeros() + 1);
+                  x &= x.wrapping_sub(1);
+              }
+              sum
+          }
+          RS
+          cat > oracle.c <<'C'
+          #include <stdint.h>
+          #include <stdio.h>
+          extern uint32_t trailing8(uint8_t);
+          extern uint32_t trailing16(uint16_t);
+          extern uint32_t bitmap8(uint8_t);
+          extern uint32_t bitmap16(uint16_t);
+          static unsigned first(unsigned x, unsigned n) {
+              for (unsigned i=0;i<n;++i) if ((x>>i)&1u) return i;
+              return n;
+          }
+          static unsigned sum(unsigned x, unsigned n) {
+              unsigned r=0;
+              for (unsigned i=0;i<n;++i) if ((x>>i)&1u) r+=i+1;
+              return r;
+          }
+          int main(void) {
+              for (unsigned x=0;x<65536;++x) {
+                  if (trailing16(x)!=first(x,16) || bitmap16(x)!=sum(x,16)) return 1;
+                  if (x<256 && (trailing8(x)!=first(x,8) || bitmap8(x)!=sum(x,8))) return 2;
+              }
+              puts("131584 finite logical-input checks passed");
+          }
+          C
+          for opt in 0 2; do
+            for feature in -bmi1 +bmi1; do
+              stem="opt$opt-$feature"
+              rustc +"$tc" -Zcodegen-backend=cranelift --edition=2024 --crate-type=lib \
+                --emit=obj -C panic=abort -C opt-level="$opt" -C target-cpu=x86-64 \
+                -C target-feature="$feature" idioms.rs -o "$stem.o" > "$stem.build.log" 2>&1
+              objdump -drwC "$stem.o" > "$stem.disasm"
+              nm -S --defined-only "$stem.o" > "$stem.symbols"
+              # BMI1-enabled binary is not executed on a host without BMI1.
+              if [[ "$feature" == +bmi1 ]] && ! grep -qw bmi1 /proc/cpuinfo; then
+                echo "SKIP: host lacks BMI1" > "$stem.check"
+              else
+                cc -O2 oracle.c "$stem.o" -o "$stem.bin"
+                "./$stem.bin" > "$stem.check"
+              fi
+              cat "$stem.check"
+              # Record instructions, not an assumed successful narrow-lowering match.
+              grep -Ei 'bsf|tzcnt|movz|cmov|[[:space:]]or[lq]?[[:space:]]' "$stem.disasm" > "$stem.screen" || true
+            done
+          done
+          sha256sum *.rs *.c *.o *.disasm *.symbols *.check *.build.log > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-rust-reachability
+          path: ${{ runner.temp }}/ctz-rust-reachability/
+          retention-days: 30
