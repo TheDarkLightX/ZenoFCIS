@@ -1241,7 +1241,7 @@
       "package": "zeno-fcis-spec",
       "target": "lib:zeno_fcis_spec",
       "path": "core-apps/document-release/components/review/project.zeno",
-      "sha256": "e318fa9c399d89209dac585c4eeea0b19c70d17b485dfa278dbcc34ff685bb58"
+      "sha256": "10ef19a2025c24d48b6abe021260f4c38eb3439ede1dcb97d2f9358d3592aea7"
     },
     {
       "package": "zeno-fcis-spec",
