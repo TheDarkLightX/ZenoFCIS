@@ -1,6 +1,6 @@
 # Public release candidates
 
-This checkout is version `2.7.0`, the current release source. The
+This checkout is version `2.8.0`, the current release source. The
 [gap register](FACTORY_GAPS_27.md) records its open requirements, and the
 [continuation guide](DEVELOPMENT_27.md) explains how to continue them.
 

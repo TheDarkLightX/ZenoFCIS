@@ -1,6 +1,6 @@
 # ZenoFCIS feature matrix
 
-The workspace declares version `2.7.0`, the current release source. The
+The workspace declares version `2.8.0`, the current release source. The
 [gap register](FACTORY_GAPS_27.md) records its open requirements, and the
 [continuation guide](DEVELOPMENT_27.md) explains how to continue them. This matrix retains the `2.6.0`
 umbrella API baseline. The breaking V2 API below needs a pinned source
@@ -19,12 +19,12 @@ native callback API.
 
 ## Host platforms
 
-2.7.0 publishes CLI downloads for Linux x86_64 GNU and Apple-silicon macOS.
-No Windows executable is published for 2.7.0. The table below records the
+2.8.0 publishes CLI downloads for Linux x86_64 GNU and Apple-silicon macOS.
+No Windows executable is published for 2.8.0. The table below records the
 2.6.0 host evidence: 2.6.0 also published a Windows x64 download, and its Mac
 platform update has a separate source pin and checksum file. The evidence
 applies to the named host runs, not every version of each operating system,
-and the 2.6.0 artifacts do not qualify 2.7.0.
+and the 2.6.0 artifacts do not qualify 2.8.0.
 
 | Evidence or capability | Linux x86_64 | macOS arm64 | Windows x64 |
 |---|---|---|---|
@@ -151,7 +151,7 @@ graph or production authority.
 ## Common selections
 
 These are alternative dependency declarations against a checkout of the
-matching release tag (`v2.7.0` for the 2.7.0 CLI) at `../ZenoFCIS`. Select
+matching release tag (`v2.8.0` for the 2.8.0 CLI) at `../ZenoFCIS`. Select
 the one declaration whose features your application needs.
 `version = "=1.1.0"` does not supply the current API.
 
@@ -185,7 +185,7 @@ commutativity and sequential-versus-composed parity. Its external evidence
 verifier is a named trust boundary. Native domain and composed-program execution
 are retired; the normal route evaluates one complete checked program.
 
-ZenoFCIS does not yet ship a production parallel component runtime. The 2.7.0
+ZenoFCIS does not yet ship a production parallel component runtime. The 2.8.0
 source includes an offline parallel exhaustive checker whose qualification is
 bound to its release-source checks. That checker is separate from parallel
 application execution. Component composition needs its own coupled

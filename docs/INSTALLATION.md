@@ -1,13 +1,13 @@
 # Installation
 
-This checkout is version `2.7.0`, the current release source. The
+This checkout is version `2.8.0`, the current release source. The
 [gap register](FACTORY_GAPS_27.md) records its open requirements, and the
 [continuation guide](DEVELOPMENT_27.md) explains how to continue them.
 
-ZenoFCIS `2.7.0` publishes CLI downloads for **Linux x86_64 GNU** and
+ZenoFCIS `2.8.0` publishes CLI downloads for **Linux x86_64 GNU** and
 **macOS on Apple silicon**, plus offline Rustdoc and an SBOM. One signed
-`DOWNLOADS.sha256` lists every 2.7.0 download. No Windows executable is
-published for 2.7.0; the 2.6.0 Windows x64 download keeps its own scope, as
+`DOWNLOADS.sha256` lists every 2.8.0 download. No Windows executable is
+published for 2.8.0; the 2.6.0 Windows x64 download keeps its own scope, as
 [Windows x64](#windows-x64-260-only) describes.
 [Supported hosts](#supported-hosts) gives each host's requirements and
 qualification boundary. The [release notes](RELEASE_NOTES.md) describe each
@@ -30,15 +30,15 @@ exact source pins, signed checksum assets and qualification limits.
 - **macOS on Apple silicon** (`aarch64-apple-darwin`) is built and tested on
   GitHub's macOS 15 arm64 runner. Its minimum-version field is macOS 11.0;
   other macOS versions are not qualified. The binary is not Apple-notarized.
-- **Windows x64** has no 2.7.0 executable. The 2.6.0 Windows CLI was tested on
+- **Windows x64** has no 2.8.0 executable. The 2.6.0 Windows CLI was tested on
   a Windows Server 2025 runner with a generated durable-counter application;
   `synth verify` execution is unavailable on Windows in 2.6.0.
 - Intel Macs and mobile apps have no published executable.
 
-## Install the 2.7.0 CLI on Linux
+## Install the 2.8.0 CLI on Linux
 
 The signed `DOWNLOADS.sha256` lists the Linux archive. In the directory where you
-want to keep the archive and the executable, set `export VERSION=2.7.0`, then
+want to keep the archive and the executable, set `export VERSION=2.8.0`, then
 run:
 
 <!-- installed-journey: x86_64-unknown-linux-gnu -->
@@ -62,9 +62,9 @@ CLI in later sessions.
 
 The exact archive filename must appear in `DOWNLOADS.sha256`; a missing entry
 or checksum mismatch stops installation. Other assets need not be downloaded. Verify
-the published release's [detached checksum signature](https://github.com/TheDarkLightX/ZenoFCIS/releases/download/v2.7.0/DOWNLOADS.sha256.sig)
+the published release's [detached checksum signature](https://github.com/TheDarkLightX/ZenoFCIS/releases/download/v2.8.0/DOWNLOADS.sha256.sig)
 separately, under your trusted signing-key policy. Use the published
-[signing key](https://github.com/TheDarkLightX/ZenoFCIS/releases/download/v2.7.0/RELEASE-SIGNING-KEY.pub).
+[signing key](https://github.com/TheDarkLightX/ZenoFCIS/releases/download/v2.8.0/RELEASE-SIGNING-KEY.pub).
 Downloading it beside the artifacts does not independently establish trust, so
 confirm its fingerprint through a trusted channel. See
 [Verify downloads](#verify-downloads).
@@ -75,7 +75,7 @@ The older prerelease downloads, source pins and signatures stay in the
 ## Install on macOS (Apple silicon)
 
 The same signed `DOWNLOADS.sha256` lists the Mac archive. Set
-`export VERSION=2.7.0` and run:
+`export VERSION=2.8.0` and run:
 
 <!-- installed-journey: aarch64-apple-darwin -->
 ```bash
@@ -172,8 +172,8 @@ x86-64. They are not part of the macOS evidence.
 
 ## Windows x64 (2.6.0 only)
 
-No Windows executable is published for 2.7.0. The 2.6.0 Windows CLI stays on
-the `v2.6.0` release page with the 2.6.0 scope and source. A 2.7.0 build
+No Windows executable is published for 2.8.0. The 2.6.0 Windows CLI stays on
+the `v2.6.0` release page with the 2.6.0 scope and source. A 2.8.0 build
 refuses stores created by 2.6.0 builds, so keep each store with the build
 that created it. In PowerShell, download the 2.6.0 archive and its checksum,
 verify the archive, then extract it:
@@ -202,7 +202,7 @@ as described below.
 
 ## Verify downloads
 
-Every 2.7.0 download is listed in `DOWNLOADS.sha256`, with its detached
+Every 2.8.0 download is listed in `DOWNLOADS.sha256`, with its detached
 `DOWNLOADS.sha256.sig`. On the `v2.6.0` release page, the original Linux
 assets use `DOWNLOADS.sha256` and the later Mac and Windows downloads use
 `MACOS.sha256` and `WINDOWS.sha256`, each with its own `.sig` file. Verify the
@@ -229,12 +229,12 @@ fingerprint. Any other namespace, key or edited list fails.
 
 The current V2 API uses source or path dependencies on the revision matching
 your CLI. The historical `1.1.0` package keeps its own V1 API. For the Linux
-and Mac 2.7.0 binaries, clone the signed release tag:
+and Mac 2.8.0 binaries, clone the signed release tag:
 
 ```bash
-git clone --branch v2.7.0 --depth 1 https://github.com/TheDarkLightX/ZenoFCIS.git ZenoFCIS
+git clone --branch v2.8.0 --depth 1 https://github.com/TheDarkLightX/ZenoFCIS.git ZenoFCIS
 git -C ZenoFCIS rev-parse HEAD
-# Expected: the source commit named on the v2.7.0 release page
+# Expected: the source commit named on the v2.8.0 release page
 zeno-fcis new my-counter --template durable-counter --source "$PWD/ZenoFCIS"
 ```
 
@@ -261,7 +261,7 @@ dependency in the graph bound to the same release source.
 
 ## Contained checker runtime
 
-### Backend selection in the 2.7.0 source
+### Backend selection in the 2.8.0 source
 
 Automatic mode uses direct POSIX children for `finite-data/1` and never selects
 systemd. Commands requiring `python-reference/1` (capture open/whole) or

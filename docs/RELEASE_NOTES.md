@@ -1,5 +1,148 @@
 # ZenoFCIS release notes
 
+## 2.8.0
+
+ZenoFCIS 2.8.0 extends machine-code synthesis with budget profiles,
+state-space minimality searches and one replayable portfolio race, adds an
+experimental catalogue workbench with a checked catalogue index, and changes
+the ZAL shift judge: repair mode is the default and per-case shift search is
+new. Much of it is experimental. The [2.7 gap register](FACTORY_GAPS_27.md)
+still records the open requirements, and [Not in 2.8](#not-in-28) names the
+main ones. The [changelog](../CHANGELOG.md) lists every change.
+
+People author the semantic layer: the requirements, design decisions and
+semantic contracts, in plain language or ZAL, chosen from proposals and
+reviewed. Much of the formal specification, code and documentation below that
+layer is LLM-generated; the specification's meaning comes from the people who
+review it, in a loop they oversee. Parts called synthesized are produced by
+ZenoFCIS's own program synthesis, such as machine-code kernels found by the
+bounded searches; the kernel library records whether each entry was proposed
+or searched. Each part is checked by the judges, tests and proofs named in
+its section, and each claim below is stated at the strength its evidence
+supports.
+
+The published CLI has Linux x86_64 GNU and Apple-silicon macOS downloads,
+listed in one signed `DOWNLOADS.sha256`. No Windows executable is published
+for 2.8.0; the 2.6.0 Windows download keeps its 2.6.0 scope. See
+[installation](INSTALLATION.md) for checksums and scope.
+
+### 2.8 highlights
+
+- **Machine-code budget profiles.** `zeno-fcis/machine-problem/1-budget`,
+  `2-budget` and `3-budget` keep the targets, instruction models and checkers
+  of profiles 1 to 3 without the fixed 16-instruction limit. Checking is
+  bounded by the solver time the caller grants, and a timeout is
+  inconclusive, never a pass. Hard bounds on untrusted input, such as 1,024
+  body instructions, are set from 2.8 measurements. Solver times, deadlines
+  and search counts are caller-adjustable with no ceilings; the 2.7 ceilings
+  were never measured and are removed. See
+  [budget profiles](MACHINE_CODE_SYNTHESIS_27.md#budget-profiles-no-fixed-instruction-count).
+- **Minimality searches with replayable proofs.** `statesearch` proves that no
+  cheaper program exists by exhausting machine states on examples instead of
+  instruction strings, for profile-2 palettes that read no flag. It settled
+  the x86 byte reversal (no program below 54 bytes) and packed 16-bit
+  subtraction (none below 41 bytes), which `realize` had left undecided after
+  1,800 s. The portfolio
+  races search, stochastic search, `realize` and the state search on one
+  session; a `nothing_cheaper` result carries its proof, which
+  `portfolio-replay` re-establishes. As in 2.7, a "no program" answer holds
+  for that palette and machine model only.
+- **A larger kernel library.** The register-kernel library has 121 entries
+  (65 x86-64, 56 RV64I), including Hacker's Delight problems of the Brahma
+  benchmark and seven generated proposals for techniques from Sean Eron
+  Anderson's *Bit Twiddling Hacks*. Each of the seven rechecks at its
+  recorded cost and cvc5 1.3.3 confirms its verdict; the three RV64I kernels
+  among them are checked under the RV64I model only and were not executed.
+  The library makes no minimality claim for any entry.
+- **Catalogue workbench (experimental).** ZAL-routed bounded composition
+  search for four registered finite goals, with independent whole-domain
+  checking, pruning certificates and replayable receipts. A catalogue index
+  over goals, operators, recipe examples, 50 algorithm families, kernels, 133
+  machine-word idioms and 10 palettes stores no verdict: each listing reruns
+  the kernels' machine checks and fixed examples and verifies that recorded
+  slow checks still match the bytes they ran on. Stale or failing evidence
+  never counts toward the coverage of the declared 75-problem syllabus.
+  Entries are graded 0 to 4 from their own evidence; goals stop at level 3.
+  See the [catalogue workbench](CATALOGUE_WORKBENCH_28.md).
+- **ZAL shift judge.** With no `--witness-mode`, the shift check runs repair
+  mode with K = 4; first mode stays available with `--witness-mode first`.
+  Per-case shift search (`zal/shift-search-request/2`) judges slot holes and
+  per-case constants, names dead cases with their obligation and replays the
+  chosen whole cards before any Found. Withdrawal shift families now reach
+  the parser's largest admitted pause, C = 21. See
+  [shift search](zal/SHIFT_SEARCH.md).
+- **Other additions.**
+  - Opt-in ZAL Boolean vocabulary synthesis for two pinned families: at cut
+    12, all 20 copy keys and 140 selector keys are surface-expressible
+    (Exact); native learning stopped at its work ceiling in every measured
+    arm (Bounded). See
+    [problem languages](zal/PROBLEM_LANGUAGES.md#opt-in-boolean-vocabulary-synthesis).
+  - Checked representation macros: `transform check` and `transform replay`
+    accept `--macro-package`, which expands to the exact original canonical
+    program.
+  - `synth run`, `discover` and `verify` support `--target haskell`.
+  - Lowering and resource preflight share one Verus-verified helper-frontier
+    walk. Its refusals on arbitrary input are checked by native tests
+    (Bounded), not by the verified theorem.
+  - ZAL user-input JSON is checked against an allowlist schema before any
+    other code reads it.
+  - A symbolic withdrawal-pause example exports inductive Lean statements
+    over admitted `i128` capacities, conditional on exact genesis and runtime
+    conformance; direct Lean kernel evidence is available, and qualified CLI
+    evidence for this fixture is Unchecked.
+  - Contract judge slicing is experimental and opt-in (`--slicing`); full
+    evaluation stays the default, and a re-review showed that a faulty slice
+    can omit witnesses without triggering replay.
+
+### Upgrading from 2.7.0
+
+**Breaking change for stores and adopted contracts.** A store's contract
+identity ends with the evaluator digest, and the digest covers the release
+version. A 2.8.0 build therefore refuses a store created by a 2.7.0 build of
+the same contract with the named refusal `OtherRelease`, and writes nothing.
+Keep such a store on its 2.7.0 build or start a new store. Contracts adopted
+with 2.7.0 refuse to generate until `zeno-fcis contract refresh-receipts DIR`
+runs once. Stores created by 2.4.0 applications remain upgradable. The
+release-independent evaluator identity is a
+[design with an inactive prototype](EVALUATOR_IDENTITY_V2_28.md) in 2.8.0, so
+every release still has this effect.
+
+Checker changes also retire earlier evidence:
+
+- Machine-code receipts bind the changed checker sources, so artifacts and
+  sessions from the 2.7 checker are refused by `replay` and `resume`. The
+  reason `TimeoutMustBePositive` replaces `TimeoutMustBe1To60000Ms` and
+  `TimeoutOutsideSolverBudget`; `SearchLengthBeyondSearchLimit` and
+  `SearchPaletteBeyondSearchLimit` no longer occur; and `realize` records
+  with the 2.7 rules statement no longer replay.
+- ZAL shift evidence recorded under an earlier judge build no longer
+  replays; regenerate it and the value records that depend on it. A
+  `zal/shift-search-request/1` request is refused with the reason, and a
+  review workspace saved under the earlier review build is refused on load.
+- 2.8 keeps the 32-level semantic expansion limit for the extended project
+  grammar: sources that use maps, tables, summaries, `choose` or `u128`
+  receive ZENO-E0207 beyond it. Write associative Boolean chains flat, for
+  example `(a && b && c)`.
+
+### Not in 2.8
+
+The P0 rows of the 2.7 gap register stay open: native-checker refinement,
+worker isolation and installed routing, durable effect authority,
+publication and fencing, current-program subjects across consumers, release,
+platform and evidence closure, and released 2.6.0 compatibility. Also not in
+2.8.0: the release-independent evaluator identity; the Rust readers of ZAL
+JSON; native RV64I execution; timing beyond the host, load, compiler and
+call ABI of a recorded campaign; optimality beyond each stated scope; a
+second method for catalogue families, recipes and goals, and admission of
+any catalogue entry; Schema2 refinement and full-width applications; the
+purity step in generated applications and verified backup and restore, which
+remain designs; and a Windows executable. Palette minimality statements in the catalogue are
+exhaustive search results under footprint pruning rules that are argued
+exact and tested only on small grammars; they are not proofs. The
+[changelog's known limitations](../CHANGELOG.md) list two more: a
+requirements-only `loop question` needs a positive `--max-domain`, and the
+optional vendored relational ladder adapter has no refusal handler.
+
 ## 2.7.0
 
 ZenoFCIS 2.7.0 adds checked machine-code synthesis, default-off full-width

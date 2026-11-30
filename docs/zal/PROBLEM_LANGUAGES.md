@@ -19,7 +19,7 @@ For integer success the reading checker requires a sole output occurrence in a r
 
 ## Run an issued task
 
-Run these commands at the repository root. The issuer supplies the files and the native worker. The optimized fixture identifies itself as `zeno-fcis 2.7.0`.
+Run these commands at the repository root. The issuer supplies the files and the native worker. The optimized fixture identifies itself as `zeno-fcis 2.8.0`.
 
 ```sh
 python3 -B integrations/zal/language_revise.py plan --issue issue.json

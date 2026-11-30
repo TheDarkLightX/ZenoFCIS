@@ -1,6 +1,6 @@
 # API reference
 
-The workspace version is `2.7.0`, the current release source. The
+The workspace version is `2.8.0`, the current release source. The
 [gap register](FACTORY_GAPS_27.md) records its open requirements, and the
 [continuation guide](DEVELOPMENT_27.md) explains how to continue them. This guide retains the `2.6.0` API
 baseline and historical V1 protocol guidance; [the earlier release notes](RELEASE_NOTES.md)

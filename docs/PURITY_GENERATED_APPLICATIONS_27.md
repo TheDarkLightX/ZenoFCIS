@@ -1,6 +1,6 @@
 # Purity check on generated applications (design, F27-30)
 
-Status: design only, not implemented in 2.7.0. Nothing here changes `purity` yet.
+Status: design only, not implemented in 2.8.0. Nothing here changes `purity` yet.
 
 ## The journey that fails today
 

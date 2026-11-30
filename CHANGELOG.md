@@ -4,7 +4,24 @@ All notable Rust API and packaging changes are recorded here. Canonical
 protocol compatibility is governed separately by the identifiers and versions
 embedded in ZenoFCIS values.
 
-## Unreleased: 2.8.0 development
+## 2.8.0 - 2026-11-30
+
+- All workspace packages are version 2.8.0. The release has open
+  requirements: the [2.7 gap register](docs/FACTORY_GAPS_27.md) states each
+  open row's current boundary and the evidence it still needs. The entries
+  that begin "Not qualified" state what this release does not qualify.
+- **Breaking change for stores and adopted contracts:** as in 2.7.0, a store
+  records its contract identity, which ends with the evaluator digest, and
+  that digest covers the release version in the workspace and crate
+  manifests. A 2.8.0 build therefore refuses a store created by a 2.7.0
+  build of the same contract with `OtherRelease`, and writes nothing. Keep
+  using such a store with the 2.7.0 build that created it, or start a new
+  store with the 2.8.0 build in a new, empty file. A contract adopted with
+  2.7.0 refuses to generate until `zeno-fcis contract refresh-receipts DIR`
+  runs once. Stores created by 2.4.0 applications remain upgradable. The
+  release-independent evaluator identity of
+  [docs/EVALUATOR_IDENTITY_V2_28.md](docs/EVALUATOR_IDENTITY_V2_28.md) is a
+  design with an inactive prototype; it is not used by 2.8.0.
 
 - **Parser compatibility:** 2.8 retains the 32-level semantic expansion limit
   for the extended project grammar. Sources that use constructs such as maps,
@@ -303,8 +320,7 @@ embedded in ZenoFCIS values.
   source with negative zero, a decimal that does not round-trip or a number
   over 4,300 characters is now refused. Receipts bind the in-tree source
   identity, and neither finite nor comparison receipts are exported after a
-  core, adapter or ZAL source change. Workspace package versions are
-  unchanged until release.
+  core, adapter or ZAL source change.
 - Add a unified catalogue index over goals, composition operators, recipe
   examples, algorithm families, machine-code kernels, idioms and palettes.
   The index stores no verdict: each listing reruns the kernels' machine

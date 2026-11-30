@@ -7,7 +7,7 @@ with [Get started](#get-started), then follow a tutorial.
 
 - [Installation](INSTALLATION.md)
 - [Quickstart](QUICKSTART.md)
-- [ZenoFCIS release notes](RELEASE_NOTES.md): 2.7.0 and earlier
+- [ZenoFCIS release notes](RELEASE_NOTES.md): 2.8.0 and earlier
 - [Earlier public release candidates](RELEASE_CANDIDATES.md)
 - [V2 normal program API migration](V2_PROGRAM_API_MIGRATION.md)
 
@@ -32,7 +32,7 @@ with [Get started](#get-started), then follow a tutorial.
   and [experiment checklist](ABSTRACT_MACHINE_DISCOVERY_27_PROGRESS.md)
 - [Computational feasibility standard for verification and synthesis research](RESEARCH_FEASIBILITY.md)
 - [Experimental machine-code synthesis and LLM proposal loops](MACHINE_CODE_SYNTHESIS_27.md)
-- Designs not implemented in 2.7.0: [purity check on generated applications](PURITY_GENERATED_APPLICATIONS_27.md)
+- Designs not implemented in 2.8.0: [purity check on generated applications](PURITY_GENERATED_APPLICATIONS_27.md)
   and [application backup and verified restore](APPLICATION_BACKUP_RESTORE_27.md)
 - [Generated durable application milestone](GENERATED_APPLICATION_MILESTONE.md)
 - [Packaged application qualification](PACKAGED_APPLICATION_QUALIFICATION.md)
@@ -224,13 +224,13 @@ supported V2 route.
 
 ## Status
 
-This checkout is version `2.7.0`, the current release source. The
-[changelog](../CHANGELOG.md) states what 2.7 adds and what it does not qualify;
+This checkout is version `2.8.0`, the current release source. The
+[changelog](../CHANGELOG.md) states what 2.8 adds and what it does not qualify;
 the [gap register](FACTORY_GAPS_27.md) records the open requirements, and the
 [continuation guide](DEVELOPMENT_27.md) explains how to continue them.
 
-The released `2.7.0` API follows the first stable V2 line, 2.3.0.
-It differs from the historical crates.io `1.1.0` API and is used from the matching `v2.7.0` source tag; see
+The released `2.8.0` API follows the first stable V2 line, 2.3.0.
+It differs from the historical crates.io `1.1.0` API and is used from the matching `v2.8.0` source tag; see
 [installation](INSTALLATION.md) and the
 [release notes](RELEASE_NOTES.md). The earlier public candidates
 `v2.2.0-rc.1` and `v2.3.0-rc.1` were prereleases; their
