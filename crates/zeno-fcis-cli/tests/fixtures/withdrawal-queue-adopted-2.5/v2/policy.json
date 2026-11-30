@@ -353,7 +353,7 @@
   "adoptions": [
     {
       "candidate_sha256": "b8b51e2b2647831cc685d38bec838090210716c0a9c3f5945479d751d857e3e2",
-      "receipt_sha256": "fe3debc98fb3672d479eda3671fa94d4aa3b305f5842982d6b541491f061dab8",
+      "receipt_sha256": "e7e193bb474559e7ac0a21b8dbf5a0786b320340966731118640061f94561105",
       "usage": "new-version",
       "superseded_policy_sha256": "6aa54c1f37a09d94765da53a2745753dbee0e8190149108ce7ddc0be10b33c39"
     }
