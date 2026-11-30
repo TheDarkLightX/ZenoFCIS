@@ -1,8 +1,18 @@
 name: adopter-acceptance
 
 on:
-  # Manual reruns cover the component evidence refresh without repeating ATDD.
+  # Manual runs replay the component evidence; with portfolio set they run the complete
+  # adopter portfolio, so a fix head can be checked on a branch that triggers nothing else.
   workflow_dispatch:
+    inputs:
+      portfolio:
+        description: Run the complete adopter acceptance portfolio instead of the component replay
+        type: boolean
+        default: false
+      scenarios:
+        description: With portfolio, run only these space-separated scenario IDs (empty runs every scenario)
+        type: string
+        default: ""
   pull_request:
   push:
     branches:
@@ -60,7 +70,7 @@ jobs:
         uses: ./.github/actions/checker-containment
 
       - name: Install the two pinned Lean proof runtimes
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         env:
           ELAN_HOME: ${{ runner.temp }}/lean-proof-tools/elan
         run: |
@@ -110,15 +120,43 @@ jobs:
       - name: Fetch locked crates for offline repository tools
         uses: ./.github/actions/fetch-locked-crates
 
+      - name: Fetch the published 2.6.0 executable and source for released-26-compatibility
+        # The scenario meets stores and an adoption made by the published 2.6.0 CLI. It needs that
+        # executable and an unmodified v2.6.0 checkout, kept outside this checkout, and the crates
+        # locked by 2.6.0 for its offline cargo metadata.
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/released-26"
+          mkdir -p "$base/download" "$base/extracted"
+          curl --fail --location --silent --show-error \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v2.6.0/zeno-fcis-2.6.0-x86_64-unknown-linux-gnu.tar.gz" \
+            --output "$base/download/archive.tar.gz"
+          printf '%s  %s\n' 254640ea741ced298b72058f253edd410706573bed2b0609764b8f0b4a1b4a29 \
+            "$base/download/archive.tar.gz" | sha256sum --check --strict
+          tar -xzf "$base/download/archive.tar.gz" -C "$base/extracted" --no-same-owner --no-same-permissions
+          cli="$base/extracted/zeno-fcis-2.6.0-x86_64-unknown-linux-gnu/zeno-fcis"
+          test -f "$cli" && test ! -L "$cli"
+          printf '%s  %s\n' ce6f0c037c92d9c1c8ec1358e259239f133828e76f583cdc97441ee995f01227 "$cli" \
+            | sha256sum --check --strict
+          chmod 0755 "$cli"
+          git init -q "$base/v260"
+          git -C "$base/v260" fetch -q --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            7d175c47099866939c86acd463ac85219abba882
+          git -C "$base/v260" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$base/v260" rev-parse HEAD)" = 7d175c47099866939c86acd463ac85219abba882
+          cargo +1.97.1 fetch --locked --manifest-path "$base/v260/Cargo.toml"
+          printf 'ZENO_FCIS_RELEASED_26_CLI=%s\nZENO_FCIS_RELEASED_26_SOURCE=%s\n' "$cli" "$base/v260" >> "$GITHUB_ENV"
+
       - name: Install pinned Node
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .node-version
           cache: npm
 
       - name: Install locked guardrail tooling without lifecycle scripts
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         run: npm ci --ignore-scripts
 
       - name: Prove hostile acceptance bindings fail closed
@@ -128,7 +166,7 @@ jobs:
         run: python3 tools/atdd.py check
 
       - name: Prepare genuine tools for mandatory certificate acceptance
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/certificate-checker-target
         working-directory: ${{ runner.temp }}
@@ -158,7 +196,7 @@ jobs:
           PY
 
       - name: Install pinned OCaml for the scalar consumer profile
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
@@ -170,8 +208,28 @@ jobs:
           gcc --version | head -n 1
           ld --version | head -n 1
 
+      - name: Install pinned bubblewrap for the native worker host check
+        # native-worker-host pins /usr/bin/bwrap as a core runtime file; the image does not ship it.
+        # Ubuntu 24.04 may restrict unprivileged user namespaces. The stock bwrap profile from
+        # apparmor-profiles (disabled by default) lets bwrap create its namespaces while its children
+        # keep no capabilities; it is loaded only when the restriction is enforced.
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
+        run: |
+          set -euo pipefail
+          sudo apt-get install --yes --no-install-recommends \
+            bubblewrap=0.9.0-1ubuntu0.3 apparmor-profiles=4.0.1really4.0.1-0ubuntu0.24.04.9
+          sha256sum --check --strict <<'SUMS'
+          e318903862396f96de3df57264e0158682b952fd3fb53ac23d876413e7b30f71  /usr/bin/bwrap
+          11d39094f044f0cda0febb3ad517b830301da6b2ce929664af09ee9e4dd264f9  /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          SUMS
+          if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+            sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+            sudo apparmor_parser --replace /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          /usr/bin/bwrap --version
+
       - name: Install the hash-pinned experimental machine-code checker
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
         shell: bash
         run: |
           set -euo pipefail
@@ -180,11 +238,22 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/machine-code-venv/bin" >> "$GITHUB_PATH"
 
       - name: Run complete adopter acceptance portfolio
-        if: github.event_name != 'workflow_dispatch'
-        run: python3 tools/atdd.py run --all
+        if: github.event_name != 'workflow_dispatch' || inputs.portfolio
+        env:
+          SCENARIOS: ${{ inputs.scenarios }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SCENARIOS:-}" ]; then
+            python3 tools/atdd.py run --all
+          else
+            # A manual run for a fix head: the listed scenarios only; the registry refuses unknown IDs.
+            for scenario in $SCENARIOS; do
+              python3 tools/atdd.py run --scenario "$scenario"
+            done
+          fi
 
       - name: Replay current component certificates
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.portfolio
         run: python3 tools/atdd.py run --scenario core-component-families
 
       - name: Report knowledge inventory failures
