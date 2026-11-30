@@ -1302,6 +1302,15 @@ REPOSITORY_INPUT_FILES = frozenset((
     "test-data/ontology-arithmetic/order.tsv",
     "test-data/ontology-arithmetic/ranges.tsv",
     "test-data/ontology-arithmetic/requirements.tsv",
+    # 2.8 test targets compile these application, table-game and inductive-claim sources; each is still listed
+    # by target and SHA-256 in release/packaged-test-inputs.json.
+    "core-apps/document-release/components/review/project.zeno",
+    "core-apps/equipment-booking/project.zeno",
+    "core-apps/zenodex-spot/components/balance/project.zeno",
+    "examples/apps/library-loans/project.zeno",
+    "examples/apps/task-status/project.zeno",
+    "examples/contract-tables/games/withdrawal-window/project.zeno",
+    "examples/inductive-claims/withdrawal-pause/project.zeno",
 ))
 CONSUMER_TARGET_ARGUMENTS = ("--workspace", "--lib", "--bins", "--examples", "--all-features")
 PACKAGED_TEST_ARGUMENTS = ("--workspace", "--all-targets", "--all-features")
