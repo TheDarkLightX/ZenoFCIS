@@ -37,5 +37,5 @@ law 541 acceptance_eligibility on accept = ((((true) && !(context.102.130 == 0))
 law 542 no_committed_failure on failure = false;
 // Core seed logical-deadline/1; parameters {"C": 4}.
 // Instance source-set SHA256 925c6d27c558dce61bbd0b2f675c44a47b9b9eecf46248a6e107dba3ae76d1d1.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/logical-deadline.json SHA256 fafe26f56688b95d43db5dd0158a56eccfb0a521f5909927eb049ecfad0a36bb; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/logical-deadline.json SHA256 a2c390f67be95113d866cd8871877105af2086ca8b0307e772c19cea8bccdde6; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.

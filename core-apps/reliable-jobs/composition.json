@@ -5,7 +5,7 @@
     {
       "family": "retry-budget",
       "instance": "components/retry/core-instance.json",
-      "instance_sha256": "c1059565f5da5ea2ca5077f0433c16bd8127933c911f026598f75fa63066a4de",
+      "instance_sha256": "6893621246d511672f7647a50c143c48cc20208cf4e81061b20d1a3e745db6b0",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "retry",
       "owns_fields": [
@@ -31,7 +31,7 @@
     {
       "family": "idempotency-slot",
       "instance": "components/memo/core-instance.json",
-      "instance_sha256": "6b05e5f2f9ea39d2aec3bab57bd777e952f5bab61dc2b1594c7f710472df2904",
+      "instance_sha256": "6e36d7d893a1f97b5055e79b6fbb0aa37f45beec6f5636c45ffa48b250d71af0",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "memo",
       "owns_fields": [],
@@ -57,7 +57,7 @@
     {
       "family": "logical-deadline",
       "instance": "components/deadline/core-instance.json",
-      "instance_sha256": "60ecec598a8e0dd8f4d6b6df24b50044192dea54fa87c7919e96ddd665b57fa7",
+      "instance_sha256": "57d36527c72c443bd428b7e9392f05cbd479e340597dca22c66452383fe5dcd7",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "deadline",
       "owns_fields": [
