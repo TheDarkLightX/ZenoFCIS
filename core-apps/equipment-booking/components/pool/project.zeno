@@ -44,5 +44,5 @@ law 541 acceptance_eligibility on accept = (((((true) && !(pre.100.110 + pre.100
 law 542 no_committed_failure on failure = false;
 // Core seed reservation-pool/1; parameters {"C": 2, "Q": 1}.
 // Instance source-set SHA256 e43d8018375fbdab50e53ad8c08ebf7d7ac7ebceb8d12d245ebf4758f4fb1a44.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/reservation-pool.json SHA256 1f9efa4c1066bd37ec7bccdb2db00799abc69327095e316e233707a8a61b6801; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/reservation-pool.json SHA256 75be75431c504bc24e0f9d9971c0f87500652d5e08b5cbff42a0b0f299cb20aa; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
