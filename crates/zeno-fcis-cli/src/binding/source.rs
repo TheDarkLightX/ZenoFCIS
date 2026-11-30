@@ -561,7 +561,10 @@ impl<'t> Parser<'t> {
 /// to the fail-closed purity manifest reader.
 pub(crate) fn without_generated_patch(manifest: &str) -> Option<&str> {
     let (prefix, _) = manifest.split_once("\n[patch.crates-io]\n")?;
-    let workspace = parse(include_str!("../../source-snapshots/repository/Cargo.toml.txt")).ok()?;
+    let workspace = parse(include_str!(
+        "../../source-snapshots/repository/Cargo.toml.txt"
+    ))
+    .ok()?;
     let version = workspace.workspace_version?;
     let binding = bind(prefix, None, &version).ok()?;
     if manifest != format!("{prefix}{}", binding.patch) {
