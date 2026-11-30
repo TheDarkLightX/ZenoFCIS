@@ -1,0 +1,79 @@
+[workspace]
+resolver = "3"
+exclude = ["core-apps/zusd-v1"]
+members = [
+    "crates/zeno-fcis",
+    "crates/zeno-fcis-core",
+    "crates/zeno-fcis-value",
+    "crates/zeno-fcis-codec",
+    "crates/zeno-fcis-crypto",
+    "crates/zeno-fcis-schema",
+    "crates/zeno-fcis-spec",
+    "crates/zeno-fcis-project",
+    "crates/zeno-fcis-catalog",
+    "crates/zeno-fcis-transition",
+    "crates/zeno-fcis-laws",
+    "crates/zeno-fcis-authority",
+    "crates/zeno-fcis-security",
+    "crates/zeno-fcis-secret",
+    "crates/zeno-fcis-patch",
+    "crates/zeno-fcis-plan",
+    "crates/zeno-fcis-receipt",
+    "crates/zeno-fcis-shell",
+    "crates/zeno-fcis-compose",
+    "crates/zeno-fcis-domain",
+    "crates/zeno-fcis-composed-program",
+    "crates/zeno-fcis-refine",
+    "crates/zeno-fcis-profile-zenodex",
+    "crates/zeno-fcis-codegen",
+    "crates/zeno-fcis-generated-code-tests",
+    "crates/zeno-fcis-bootstrap",
+    "crates/zeno-fcis-evidence",
+    "crates/zeno-fcis-adapter",
+    "crates/zeno-fcis-adapter-zenodex",
+    "crates/zeno-fcis-authenticated",
+    "crates/zeno-fcis-authenticated-authority",
+    "crates/zeno-fcis-synthesis",
+    "crates/zeno-fcis-program-search",
+    "crates/zeno-fcis-loop-doors",
+    "crates/zeno-fcis-backend",
+    "crates/zeno-fcis-formal-tools",
+    "crates/zeno-fcis-contract",
+    "crates/zeno-fcis-cli",
+    "crates/zeno-fcis-shell-sqlite",
+    "crates/zeno-fcis-commons",
+    "crates/zeno-fcis-ingress",
+    "crates/zeno-fcis-bls",
+    "crates/zeno-fcis-collections",
+]
+
+[workspace.package]
+version = "2.8.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/TheDarkLightX/ZenoFCIS"
+homepage = "https://github.com/TheDarkLightX/ZenoFCIS"
+authors = ["Dana Edwards (TheDarkLightX) and ZenoFCIS contributors"]
+readme = "README.md"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unused_must_use = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)'] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+overflow-checks = true

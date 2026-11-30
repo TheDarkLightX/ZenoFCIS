@@ -422,7 +422,7 @@ fn identities() -> Result<Value, Refusal> {
         "checker_source":sha256_hex(include_bytes!("transform_macros.rs")),
         "receipt_helpers_source":sha256_hex(include_bytes!("transform.rs")),
         "expander_source":sha256_hex(kernel::SOURCE),"evaluator":evaluator.to_string(),
-        "dependency_lock":sha256_hex(include_bytes!("../../../Cargo.lock"))}),
+        "dependency_lock":sha256_hex(include_bytes!("../source-snapshots/repository/Cargo.lock.txt"))}),
     )
 }
 
