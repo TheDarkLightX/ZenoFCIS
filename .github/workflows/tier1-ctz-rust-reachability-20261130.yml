@@ -38,7 +38,7 @@ jobs:
           pub extern "C" fn bitmap8(mut x: u8) -> u32 {
               let mut sum = 0u32;
               while x != 0 {
-                  sum = sum.wrapping_add(x.trailing_zeros() + 1);
+                  sum = sum.wrapping_add(x.trailing_zeros().wrapping_add(1));
                   x &= x.wrapping_sub(1);
               }
               sum
@@ -48,7 +48,7 @@ jobs:
           pub extern "C" fn bitmap16(mut x: u16) -> u32 {
               let mut sum = 0u32;
               while x != 0 {
-                  sum = sum.wrapping_add(x.trailing_zeros() + 1);
+                  sum = sum.wrapping_add(x.trailing_zeros().wrapping_add(1));
                   x &= x.wrapping_sub(1);
               }
               sum
@@ -94,6 +94,7 @@ jobs:
                 "./$stem.bin" > "$stem.check"
               fi
               cat "$stem.check"
+              cat "$stem.build.log" "$stem.symbols" "$stem.disasm"
               # Record instructions, not an assumed successful narrow-lowering match.
               grep -Ei 'bsf|tzcnt|movz|cmov|[[:space:]]or[lq]?[[:space:]]' "$stem.disasm" > "$stem.screen" || true
             done
