@@ -25,7 +25,8 @@ WORKFLOW = ROOT / ".github" / "workflows" / "miri.yml"
 FORMAT = "zeno-fcis/miri-exclusions/1"
 ENTRY_KEYS = {"group", "package", "test_binary", "test", "reason", "native"}
 NATIVE_KEYS = {"workflow", "job", "command"}
-ROW_KEYS = {"group", "packages", "target", "test", "command", "miri_skip", "part", "parts"}
+# example_args: arguments passed to a `cargo miri run --example` row (miri.yml MIRI_TEST_ARGS, added in c10aa777).
+ROW_KEYS = {"group", "packages", "target", "test", "command", "example_args", "miri_skip", "part", "parts"}
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TEST_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*")
 
@@ -68,7 +69,7 @@ def workflow_skips(rows: list[dict]) -> set[tuple[str, str]]:
     for row in rows:
         if not set(row) <= ROW_KEYS:
             raise ExclusionError(f"Miri row {row.get('group')} has unknown keys")
-        if any("--skip" in str(row.get(key, "")) for key in ("packages", "target", "test")):
+        if any("--skip" in str(row.get(key, "")) for key in ("packages", "target", "test", "example_args")):
             raise ExclusionError(f"Miri row {row['group']} skips tests outside miri_skip")
         names = row.get("miri_skip", [])
         if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
