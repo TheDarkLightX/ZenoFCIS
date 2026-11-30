@@ -214,7 +214,7 @@ pub(super) const HARNESS_INCLUDE_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/evaluator.rs",
-        "fd8075e5cac032cea7142b2376ff09aa900e02cd5088d79efb47866557d0f5d2",
+        "af92a479c3bab8ee79f589031b21ff3ee9481d24f4f0c5c506845ba3065a17f1",
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/family_spec.rs",
@@ -636,11 +636,11 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "Cargo.lock",
-        "f0a1d3e036a8d61161010e4950bd7bd14d07aaf039141b224d15a1aff7f0c8fa",
+        "a021ae3b3c29f25d27b02d275b1cb5c0f51aeaef57a559a481adcb668610f31b",
     ),
     (
         "Cargo.toml",
-        "b346ed1d51a51eb78553ec107cbcadcbcffc93cd20785e2d93d67e179c1d002d",
+        "b230cb43bfc129e19a5d4c97db1d601a706a8c1949c7b4ae93b6a3e3ef31a251",
     ),
     (
         "crates/zeno-fcis-cli/src/symbolic.rs",
@@ -660,7 +660,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-codec/Cargo.toml",
-        "e8934fea2539a3919a04794aafd7daaa7c84ea9edb574e70f0bf36e1acfcec59",
+        "092471aa90be11dec7deadc56fac6f9cbb5de47416a064e39c4817a03a5b424b",
     ),
     (
         "crates/zeno-fcis-codec/src/artifact.rs",
@@ -696,7 +696,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-collections/Cargo.toml",
-        "a32d00fcb682595a5236bb2782c0310d184073e5e017434db8f5f143cdccff3a",
+        "9237ac94c27e5c5b236d1cdd28e1bbbe517f05b17c889d854c56d07473860b71",
     ),
     (
         "crates/zeno-fcis-collections/src/bounded.rs",
@@ -740,7 +740,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-crypto/Cargo.toml",
-        "05267b445b4b2844a411893f3640e03e5230efe151c9e86b4720b75434988366",
+        "9cbff447843476d186d55f85bcb6ce21fb9cee8022ab3f4ac4cb86dd4debe1c5",
     ),
     (
         "crates/zeno-fcis-crypto/src/lib.rs",
@@ -748,7 +748,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-synthesis/Cargo.toml",
-        "4a30b6a81547aeb7e1372b6e5106e3857adaa8a3d310bf3051413ec2b1d28548",
+        "6f49a83264b460ca9a809a24f364a3bdecc391b552b530c17bd9818fe23e6494",
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/canonical_v2/envelope.rs",

@@ -14,7 +14,7 @@
       "participates": "true",
       "path": "guard",
       "policy_sha256": "f1f852e9cef9eab5b93df08960f6a513d5600827bc3b1aeb2c3055b4263857ba",
-      "program_sha256": "1b386736fc44d01f3dda82da8f9be29159c5b2905e3361ca1081cc74d8367d53",
+      "program_sha256": "8b4a103ccf32dd13ce9a88dc212b9feb3161183f33efa9ae24d85be0ae69bece",
       "project_sha256": "e0b22b648a977c4168b6fcb46521fcfbb1786f33016a94735e6515697e9b001a"
     },
     {
@@ -31,7 +31,7 @@
       "participates": "true",
       "path": "budget",
       "policy_sha256": "3f710a93baf55aaa601a4d0e56faca200713318fac7cf3eb00e144e6d053ad60",
-      "program_sha256": "14ddc8492bd490517f526114399a5310b862ca182bc3dc0279abe27afa8795e4",
+      "program_sha256": "bc5b1ba6701259fc4973e8a5fdeb5b99c0119919b2507ae5785c3a576c3668f8",
       "project_sha256": "b8240ddc2996fd238ee71c86f87bccd9d17db1d7b2bcd573f2aec73a6b5453a7"
     }
   ],
