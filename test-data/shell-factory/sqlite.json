@@ -9,55 +9,55 @@
   "checks": {
     "common-model": {
       "exit": 0,
-      "log_sha256": "7cbb0b1aa82fa1d94f31db873e26e3fafd9f90628fc6a7d800144e88e5dcb875"
+      "log_sha256": "10bd7248ce1b54569fb5979c03ee599eb93f0c8d8e0574d5e24282dead5c7df2"
     },
     "exclusive-external-refusal": {
       "exit": 0,
-      "log_sha256": "ee9aa9ea2b9da3119f62850e6be9fee80a362d7f307b2c3c0ef4dc1caf034048"
+      "log_sha256": "6bb16e063639da14d028bc88afb3aa4b4982b93ce9542e2b616b916a4b3a8557"
     },
     "exclusive-reopen-restored": {
       "exit": 0,
-      "log_sha256": "cb6f146c1f68d7525ea38564cfa868991159e8aa8abd7a04a6ef1739b7b73a8b"
+      "log_sha256": "955feb94c4c5e9a9b33880508d317c90b3f8fb6f7792adac4fda9beef8c024cb"
     },
     "foreign-publication-restored": {
       "exit": 0,
-      "log_sha256": "a84cdba15918b52fd8a279129036ee77f469978a48c5291aca549c602b08af23"
+      "log_sha256": "1d23d37b5304dcf19332cf55d95628cb458a70127ca52103dc7814cd12aca87a"
     },
     "generated-journey": {
       "exit": 0,
-      "log_sha256": "7580aec6d642e9629e6b7a5fd50fb4b0793956a7316ed893771fd35f68ad7e44"
+      "log_sha256": "4a76f52fa4a31f471b168c34aa192602e0498334f2a8556f7b76cde6e49596cb"
     },
     "independent-protocol": {
       "exit": 0,
-      "log_sha256": "7f38f1b3497e19a033aa29c90c56b133eb82104172042e8f6a4cf840e4f7927a"
+      "log_sha256": "8945acc9d783e34085a4f2065574f755423eb7b93014802909d348d1b2efdf44"
     },
     "ingress-dependencies": {
       "exit": 0,
-      "log_sha256": "5b20add8f3a606863b7749c559b70c8c410f408b6a017656a820e8be6a7e320d"
+      "log_sha256": "973730a7755beb12455484b00c8ff1d0a8f9727ce10430dc84abd21935b86497"
     },
     "ingress-durable": {
       "exit": 0,
-      "log_sha256": "afe02de5754dee4d825cf1eac1d9b91623a461f4764c33aeeb15ea49712f546b"
+      "log_sha256": "cac6d5d92e879be0062072b96ba9a097c27efa832004febe94ea0b9f3dd24b2f"
     },
     "ingress-recovery": {
       "exit": 0,
-      "log_sha256": "f4bbf1856a98f5c47815f5b99b366227672847cafe6a55acb10dda5ee470f265"
+      "log_sha256": "b1fb9280f104b54abbfa8d93570af4b7fd69becef8b8f0206c962acee9090a39"
     },
     "missing-pending-restored": {
       "exit": 0,
-      "log_sha256": "d6d3176b1b2c25ec4729e25394a82b941c25a7a85fcac104f872eed29832b4da"
+      "log_sha256": "7fce7702716ceb69ba549983bd59d37be48a5ba00060eab9a592a9d0530b2d12"
     },
     "production-boundaries": {
       "exit": 0,
-      "log_sha256": "edd4535771b3c3ad11cd25a411cae90fc23b4304d4b1aaadd74b1e9047da666f"
+      "log_sha256": "d7e09118660896cbe888e50ff0f6a026c47d26f0d8ddcc3f1e12c7102d4b2224"
     },
     "publication-binding": {
       "exit": 0,
-      "log_sha256": "0314e1175151099d630af7ddff1c54d8b11967269a657040a626be08ab64db08"
+      "log_sha256": "99b196f55de70bae097343063a36963d6e98e61f9812c9b7517895e3047f8e14"
     },
     "store-identity": {
       "exit": 0,
-      "log_sha256": "490317052c92eea0dede19f9165bbefb49bf73ec6eaf552b2d5bec644f1b4da9"
+      "log_sha256": "e15fa8f0308f0fe4e64735cb52274cf87dfeee3c14c7433eb3f85b0d178b0241"
     }
   },
   "configuration": {
@@ -1403,14 +1403,14 @@
     ]
   },
   "sources": {
-    "Cargo.lock": "f0a1d3e036a8d61161010e4950bd7bd14d07aaf039141b224d15a1aff7f0c8fa",
-    "Cargo.toml": "b346ed1d51a51eb78553ec107cbcadcbcffc93cd20785e2d93d67e179c1d002d",
-    "crates/zeno-fcis-authority/Cargo.toml": "9aa32db62d874cd8e1c8bde9fefbf4a893ddac650e443d09507e1fc77ae0c37a",
+    "Cargo.lock": "a021ae3b3c29f25d27b02d275b1cb5c0f51aeaef57a559a481adcb668610f31b",
+    "Cargo.toml": "b230cb43bfc129e19a5d4c97db1d601a706a8c1949c7b4ae93b6a3e3ef31a251",
+    "crates/zeno-fcis-authority/Cargo.toml": "43a8925099a5893889fd93e3922e7f6d8b2f6b05b55a2e031b992ea6d75f701c",
     "crates/zeno-fcis-authority/src/lib.rs": "e7526034689ad679dea29e6cdc68095517b8cc52623346229fa9c50db8681983",
     "crates/zeno-fcis-authority/src/shell_backend.rs": "2d43ac6be4f0fd65cb8e1a2c8b922be3020a089250b125cc0c783e5144b212de",
-    "crates/zeno-fcis-catalog/Cargo.toml": "7696f783623b3eeb213952c1fe3a9944dd2f93543080035512fc5884b9fe7ba8",
+    "crates/zeno-fcis-catalog/Cargo.toml": "077adeebe4f837574121d8be7a4ef83d2569e8e260318608fc8e8fdcc66eabcb",
     "crates/zeno-fcis-catalog/src/lib.rs": "3cc19ef696c8e670b1a5d79d0e790162beaa906f9dca39e2bc0f8851b73c7891",
-    "crates/zeno-fcis-codec/Cargo.toml": "e8934fea2539a3919a04794aafd7daaa7c84ea9edb574e70f0bf36e1acfcec59",
+    "crates/zeno-fcis-codec/Cargo.toml": "092471aa90be11dec7deadc56fac6f9cbb5de47416a064e39c4817a03a5b424b",
     "crates/zeno-fcis-codec/src/artifact.rs": "3bd613e822e8fa6ef54a15c6d53fa528824b20bfc2ddd681327955e8511cdf41",
     "crates/zeno-fcis-codec/src/collection_limits.rs": "2b40147aed78a65ecee5514d5bb2b321f8e1a0769b3c83aa3493b4a1e2b8c408",
     "crates/zeno-fcis-codec/src/decoder_bytes.rs": "9f7290924bc307d06aa98fd66c30c77c7d0ecfa4f591d1a2c48c7c8b418a1035",
@@ -1422,37 +1422,37 @@
     "crates/zeno-fcis-codec/src/profile2.rs": "cae0ac71647cd16a2833fe19a06eb5357fc050216f2dca2926a3c26db14e7a6e",
     "crates/zeno-fcis-codec/src/profile2/tests.rs": "d919240eb1bffe5ee2169f13027043601307cbdda3bedc3f58b8dafc9d04efff",
     "crates/zeno-fcis-codec/src/providers.rs": "412e23fc2847f9b186e02547a1d466ab474db219e78810eeaf49e3eb12f0f926",
-    "crates/zeno-fcis-compose/Cargo.toml": "d17b296fd947798be9becb0d7540634f0da7496a241ad2c7680f0d530556ed43",
+    "crates/zeno-fcis-compose/Cargo.toml": "12ccdd9054ec3f38abac0ae401b8e190b8e9af952983796dc6a74297524e5e12",
     "crates/zeno-fcis-compose/src/composition_identity_tests.rs": "6bca5efb479e477adb53deddfb17b1ff482e1f3302b22cbc6b30b7930ae2a9ab",
     "crates/zeno-fcis-compose/src/lib.rs": "06354b2cedc3f0bb75bbace197b2025e9525b6d3df2f342bae76487959efd228",
     "crates/zeno-fcis-compose/src/source.rs": "d391922e5bb84989ed5bce34792d557bfa2d4c25a05d874afceac43332d30653",
     "crates/zeno-fcis-core/Cargo.toml": "f1e7ffc4547de7a070e57e3c91d8d3d42a5e1770fcb9daa585a09e34509b5ef9",
     "crates/zeno-fcis-core/src/lib.rs": "66e3ccb5de30045da7ca7e40212e8d533b2cda2dc6bcc82f09bbdc3d16b16b58",
     "crates/zeno-fcis-core/src/resource.rs": "60d8a21aa556a26ecf499933b1932e9e892e91e6067d1d0ff848176c97784134",
-    "crates/zeno-fcis-crypto/Cargo.toml": "05267b445b4b2844a411893f3640e03e5230efe151c9e86b4720b75434988366",
+    "crates/zeno-fcis-crypto/Cargo.toml": "9cbff447843476d186d55f85bcb6ce21fb9cee8022ab3f4ac4cb86dd4debe1c5",
     "crates/zeno-fcis-crypto/src/lib.rs": "453c024c0a348dfb9b74c1841efa6b980c6574079f032cf5dfd76d0ef7a015b6",
-    "crates/zeno-fcis-evidence/Cargo.toml": "1bf0c29e36a03fbc96a680ac56e273b84b7b87a65061986d0a7eafeda2eefb4a",
+    "crates/zeno-fcis-evidence/Cargo.toml": "381c63b4774077b11df167ec03b861f6c059184f8be8fb9d4a0123600f6ba95c",
     "crates/zeno-fcis-evidence/src/lib.rs": "58e540dfe540955167cb8304d77d969056c78cb9c9ce928232970dda523d846f",
     "crates/zeno-fcis-evidence/src/tests.rs": "8ee97cd6daa62a7c505489d3b6f98eec053e1805acadc1a0d6b09a23882b3c88",
-    "crates/zeno-fcis-ingress/Cargo.toml": "3e564d1349df1b90be9bdea118ed56a122c3db65a489996e67fba38d741035d4",
+    "crates/zeno-fcis-ingress/Cargo.toml": "254117262a90ef527aa7a3416ac116f779706a06f707a77021216287b05215b4",
     "crates/zeno-fcis-ingress/src/assets.rs": "801cff2be1b147ecd1b9ff29de7731ad787de494cc754919c25498d5fe004343",
     "crates/zeno-fcis-ingress/src/durable.rs": "ed2a6db8919985cedce3ee575d9ca286a293989e2b22bb32f90e256e968eb5d6",
     "crates/zeno-fcis-ingress/src/http.rs": "dc69fcfe9c5d83b3bf91ac5ce68c0d1384662467c58a12f4be9cb12f2ee1e62c",
     "crates/zeno-fcis-ingress/src/lib.rs": "a9ec477406a213283efe195a0130912d3e5e2e4c8078caa6b2ff1edc19e4b1e0",
     "crates/zeno-fcis-ingress/src/trace.rs": "befce27e7d10ec58c62ca5fead860fe94e6711427f28d765ea74823720069c7d",
-    "crates/zeno-fcis-laws/Cargo.toml": "af2d4a8998add162cb96b68eeca37496f3c2f8e3e56a934436f28c44dbdeb1f1",
+    "crates/zeno-fcis-laws/Cargo.toml": "2fb5f1fca071fd90c61b0771b91a8c410d077b18bdff29bbdff5450860ff4c1e",
     "crates/zeno-fcis-laws/src/lib.rs": "81f2eb397c526cb564c76a3cc48005e8782f7a42c4a056ef9ee71ac2d1e136d8",
-    "crates/zeno-fcis-patch/Cargo.toml": "20587cf43ccdb59b6e7a4d7467f80297f011ddcaa1d6ad4d697ff06210764246",
+    "crates/zeno-fcis-patch/Cargo.toml": "63557a489599a4c7507eb9f4b2bca4c42cafdf7087544d0f53dedfa7c8470a6a",
     "crates/zeno-fcis-patch/src/lib.rs": "815925a8e647e61c5cc49907374f7626e971f06befdfe39684e5138bca768ce5",
-    "crates/zeno-fcis-plan/Cargo.toml": "f143070ff2fe0e623d9451156dc9aa6966a240731438f3e05a6b0b791006b0dd",
+    "crates/zeno-fcis-plan/Cargo.toml": "6776b2a7ac97ebe2da4fbd81be51fa15dae404ef50799572011378ac5acd3886",
     "crates/zeno-fcis-plan/src/lib.rs": "d6bd9a9c4fc06848d19a03c64c5afe8b704a3ced051d72b0ae0928cbf78f7880",
-    "crates/zeno-fcis-project/Cargo.toml": "4ab07e23c8218b9375b85e2865e4e79f5837aff3641234f87b2922228431d8f5",
+    "crates/zeno-fcis-project/Cargo.toml": "3c544f0bd0017be5cdbfa1810b81fe9d9f7af58dcb6f033cb575911f3c9ecdf1",
     "crates/zeno-fcis-project/src/lib.rs": "a7e314b33c22e01ddce26b7f275cfbdc56b779f810e5458595e546a40f6cbc4a",
-    "crates/zeno-fcis-receipt/Cargo.toml": "b4430eb2351024859d5e801976604c12a4815846bbb58bc06b886061db5a9056",
+    "crates/zeno-fcis-receipt/Cargo.toml": "5a9783f4a78f6cc71d29c3cf7e5c299012cdf2dd70feec88cf85f20336712364",
     "crates/zeno-fcis-receipt/src/lib.rs": "aa4082a0b6a2bb627138e77d61921cab21f02f8ab89303ee37ac9a059cf178e1",
-    "crates/zeno-fcis-refine/Cargo.toml": "06cad799aa9bf09ff837e8ef11f72990762aaf9eccc4cf3192a2f0a1714f8e28",
+    "crates/zeno-fcis-refine/Cargo.toml": "989d628b3bd07dcff5703e7e6d60e925767087ddcb5c6a3f7b62dabe9c0b6838",
     "crates/zeno-fcis-refine/src/lib.rs": "a79739791d1ec0944e22034fd1c35e9ef23ba98455fb2b948b9922f9b1a78bd4",
-    "crates/zeno-fcis-schema/Cargo.toml": "98e1e1255ab2d718e7d4c83b5e3cca8378c56c220bbd930c8ac35f3a651405f6",
+    "crates/zeno-fcis-schema/Cargo.toml": "514b9b8173d07fff00ee83ee14aff53a7ba7a73ee98e03d9d76e91874c7c33d1",
     "crates/zeno-fcis-schema/src/encoding.rs": "b945d5d8c8c10efe049dffd24bdf07be7d64c2d6242a7514143da2b42977d29e",
     "crates/zeno-fcis-schema/src/envelope.rs": "4e652a12d7901601bcf8396c02a0d886960e240e4f2e281785d25994c8b96324",
     "crates/zeno-fcis-schema/src/error.rs": "425642bebb82365d4830c11a0017757803940e78026ab93148cfd12395b24a61",
@@ -1466,7 +1466,7 @@
     "crates/zeno-fcis-schema/src/profile2/tests.rs": "f472a4985ee484adcf5f431ee039cc829312b4e24b1ae1189e6e9f6d82a1d52d",
     "crates/zeno-fcis-schema/src/profile2/validate.rs": "fb0e1c58e7d0c8c66a1d137c9fa3c4e6167e8ebef66f7078e07d68333f1f6d82",
     "crates/zeno-fcis-schema/src/validate.rs": "c40c9ee715624c7ce92b4335e7de1f0d02d6814b05ae4e8218e86e7c5f7ae2f3",
-    "crates/zeno-fcis-shell-sqlite/Cargo.toml": "bbe2eb45a0551360d513417b6a8cceab331da3c361553a484b6303c135783bbb",
+    "crates/zeno-fcis-shell-sqlite/Cargo.toml": "6cf172ca46ed888dfab116c036c0cd86d020768f71fb37398fb5d18f61412f81",
     "crates/zeno-fcis-shell-sqlite/source-snapshots/zeno-fcis-shell/src/lib.rs.txt": "07817b7b28bd37fd6d70ee32f103ffb20c4f78330e70b983409ff0bf8de627b9",
     "crates/zeno-fcis-shell-sqlite/src/collections.rs": "26137945ef8b0e949c68a4279085ddc55ca83d2b59445329c5f2f051b42fd450",
     "crates/zeno-fcis-shell-sqlite/src/collections/pages.rs": "c1c7ec48610c0b22d2e3b1b0c1197cd1595d8f67ac72796f09efea0cd14aa5aa",
@@ -1497,7 +1497,7 @@
     "crates/zeno-fcis-shell-sqlite/src/v2/migration/payload.rs": "b4353afe20425831c5d9aceaa3a8c7c5131995b26784ee3d5efbbe872cc4f6f6",
     "crates/zeno-fcis-shell-sqlite/src/v2/relay.rs": "d3af546ddbc075e02658cf5023b1a960905d44df7b1f5ac4ca3702d79056a2cf",
     "crates/zeno-fcis-shell-sqlite/src/v2/upgrade.rs": "1da63da0d9d452d398acbf542e17502b78319c4e6a2e60594e60bd4c07cb2905",
-    "crates/zeno-fcis-shell/Cargo.toml": "3dde09c98e873238b38e087eb548d8dc8816629e1cc06d4304d327cc24978126",
+    "crates/zeno-fcis-shell/Cargo.toml": "f7fdb1ba4abf4eeb334fc28626d0a2c921f6bca272624b945850261c325f9c15",
     "crates/zeno-fcis-shell/src/delivery.rs": "ec1aeb3b5c40563d2318eabc1eaa8e0698928df850c1d94dfc116cf7e5cdcbc0",
     "crates/zeno-fcis-shell/src/effects.rs": "f0bd4a561c43c2ce4a3b1d2fb7d442a129919b7bc696cbb27e0dcc1a354f034d",
     "crates/zeno-fcis-shell/src/effects/codec.rs": "5977417132678986efcc5a8ca8121932f049563c2a3b13cb768606c0d3da6116",
@@ -1522,7 +1522,7 @@
     "crates/zeno-fcis-shell/src/effects/simulation.rs": "eb7d560a98987e84813c7bfc1970ad29ce735d6eb0443627a5871c28012c4173",
     "crates/zeno-fcis-shell/src/effects/tests.rs": "f4836d1d3f8ed72e66b983f4d4b011294f5e57d4a6b87b22fc513af064d4f67f",
     "crates/zeno-fcis-shell/src/lib.rs": "07817b7b28bd37fd6d70ee32f103ffb20c4f78330e70b983409ff0bf8de627b9",
-    "crates/zeno-fcis-spec/Cargo.toml": "de5a9d09a55ebf4fa6f1aba8a9da423efd6febe89e7dd605e52dceb658868eea",
+    "crates/zeno-fcis-spec/Cargo.toml": "0dcc277465fdb3b9bde4611b42efef78a08b8bddd2512c1ba7a56e4f3db70db6",
     "crates/zeno-fcis-spec/src/ast.rs": "6f93e92886f7db19214aa9af0af5da8b90e7e10ed3350254b4bbece340953733",
     "crates/zeno-fcis-spec/src/bits.rs": "df863f2099501415abe8f1c37abae4418475aeaa7f8f8b0c4432426029729641",
     "crates/zeno-fcis-spec/src/bool_circuit.rs": "80211d9338f4550f56a3cd2806679260036c3b62f76adc21d04459151b40e045",
@@ -1561,7 +1561,7 @@
     "crates/zeno-fcis-spec/src/tables.rs": "fc3590f06500822ea999e6b8afd3bc36f8f1c7b85ec5834c61ab6246c2425477",
     "crates/zeno-fcis-spec/src/value_expr.rs": "f786e77c86e9227016818b34aa72833ba9f9892c83e4de33604be7fcfaa75e94",
     "crates/zeno-fcis-spec/src/views.rs": "c3a27333d9bd40219d90db79255c5a176aa8709ddefe6e7ff22e64e862fe2b8c",
-    "crates/zeno-fcis-synthesis/Cargo.toml": "4a30b6a81547aeb7e1372b6e5106e3857adaa8a3d310bf3051413ec2b1d28548",
+    "crates/zeno-fcis-synthesis/Cargo.toml": "6f49a83264b460ca9a809a24f364a3bdecc391b552b530c17bd9818fe23e6494",
     "crates/zeno-fcis-synthesis/source-snapshots/repository/verification/oracle_crypto_profile.json.txt": "25a3f1e3063305895e3f5bfc5de3408fb15a3afc4cfffbf30c9f137951b02f63",
     "crates/zeno-fcis-synthesis/src/finite/canonical_v2/envelope.rs": "c0141f70f67c0aab98709fbfcf5bf432a333fe14264d63a357756262c54e24b8",
     "crates/zeno-fcis-synthesis/src/finite/canonical_v2/envelope/spec.rs": "7e4b35d9addb658dca2ae3bbc206366d34bee4e3a5381e018779813e21760eeb",
@@ -1716,7 +1716,7 @@
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/canonical.rs": "80f389dbd1a8d7b18d8e09aecacbb4f02cc93e519965c991a979d88f6986d68f",
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/descriptor.rs": "6b049d07c440a9448086ae99c77b6ca31ed14df10d3a930f3c78ac608e31afdc",
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/descriptor_spec.rs": "54c5fd7f43099cd23e495907d042f15444327e1136bdd0feeb33275eac8f453d",
-    "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/evaluator.rs": "fd8075e5cac032cea7142b2376ff09aa900e02cd5088d79efb47866557d0f5d2",
+    "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/evaluator.rs": "af92a479c3bab8ee79f589031b21ff3ee9481d24f4f0c5c506845ba3065a17f1",
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/family_spec.rs": "51ffe472c476f07d52331ada61a8599dce0540d78e4d8ebfcce4ed14024fcb5e",
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/framing.rs": "96c79c38f65abb84447c7b37866d5535363035f7feb57999a7b2e148d4038dc9",
     "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/invocation_tests.rs": "0959a90754ea0d7a17cc618f08aff8948325e004c83141daf6767319a016ec7b",
@@ -1849,7 +1849,7 @@
     "crates/zeno-fcis-synthesis/src/finite_runtime.rs": "6235946f54174cf0da2776f3a743d72965a64e1979c605a02b3f359e4630039b",
     "crates/zeno-fcis-synthesis/src/lib.rs": "f69c723d0f5f2bac119554c4bc5e90fc5d0ce06fc7acf2b2db061941eed0b7d9",
     "crates/zeno-fcis-synthesis/src/system.rs": "8fedb35dae1ef46acca70f10f73a525eecb1cff674147c447cf2b3c4a53c231f",
-    "crates/zeno-fcis-transition/Cargo.toml": "c7a78738c0866618ab3347266e295e91a890a3977d8a038cd396dc5f64b300c4",
+    "crates/zeno-fcis-transition/Cargo.toml": "f57066d34dd5bc65ed1f97370d539d643ad0c5266dd1c343be9b179721f039c3",
     "crates/zeno-fcis-transition/src/lib.rs": "023ea1e20133dfbce72d41549bcc8a33a1d59947b0dc5c68e79370ed62ac720d",
     "crates/zeno-fcis-value/Cargo.toml": "627768a842ae6bc4486b1527686cfda6fa5bca02e356659de25991a9f42087e2",
     "crates/zeno-fcis-value/src/decoder_bytes.rs": "328b8f2014a7ee937a64d99c8591a74c00d9f51b9b29f8eeb842e0f23c540eaa",
