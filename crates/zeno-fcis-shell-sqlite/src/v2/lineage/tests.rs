@@ -110,7 +110,7 @@ fn a_shared_comparison_never_blocks_a_checkpoint_open_while_it_holds_sqlite() {
         // transaction. The checkpoint open skips this preparation.
         let full = scope.spawn(|| ok(shared.open(&file.0)));
         let resumed = scope.spawn(|| {
-            let connection = ok(open_existing(&file.0));
+            let mut connection = ok(open_existing(&file.0));
             let mut signalled = false;
             ok(
                 connection.authorizer(Some(move |context: rusqlite::hooks::AuthContext<'_>| {

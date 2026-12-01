@@ -86,8 +86,7 @@ pub fn read(path: impl AsRef<Path>, limits: ReadLimits) -> Result<StoredHistory,
         let mut statement = transaction.prepare(query)?;
         let columns = statement
             .column_names()
-            .iter()
-            .map(|name| (*name).to_owned())
+            .map(|name| name.to_owned())
             .collect();
         let count = statement.column_count();
         let mut cursor = statement.query([])?;
