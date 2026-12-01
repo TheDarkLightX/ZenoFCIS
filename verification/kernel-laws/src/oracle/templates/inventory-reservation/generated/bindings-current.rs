@@ -38,8 +38,8 @@ pub const CONTEXT_TYPE_ID: u32 = 102;
 pub const DOMAIN_PREFIX: &str = "example/inventory-reservation";
 
 pub const HASH_ALGORITHM_ID: &str = "sha2-256/rustcrypto-0.11.0";
-pub const CATALOG_HASH: Hash32 = Hash32::new([184, 152, 138, 196, 148, 168, 109, 155, 44, 13, 87, 12, 98, 246, 135, 60, 106, 99, 155, 216, 221, 117, 235, 49, 120, 186, 51, 211, 155, 135, 4, 229]);
-pub const PROFILE_HASH: Hash32 = Hash32::new([71, 39, 88, 75, 95, 65, 100, 58, 250, 165, 108, 169, 158, 114, 227, 34, 205, 246, 248, 198, 83, 57, 117, 137, 7, 8, 14, 204, 116, 228, 56, 3]);
+pub const CATALOG_HASH: Hash32 = Hash32::new([35, 165, 253, 151, 28, 126, 10, 163, 84, 116, 5, 247, 218, 133, 180, 59, 229, 174, 244, 178, 70, 245, 89, 174, 101, 244, 5, 38, 201, 167, 208, 186]);
+pub const PROFILE_HASH: Hash32 = Hash32::new([224, 232, 143, 78, 79, 171, 247, 63, 129, 97, 156, 54, 62, 27, 234, 240, 182, 18, 131, 167, 195, 186, 84, 3, 71, 62, 149, 39, 214, 198, 85, 204]);
 pub const SCHEMA_HASH: Hash32 = Hash32::new([1, 133, 11, 78, 105, 86, 1, 239, 0, 182, 150, 41, 7, 223, 205, 208, 78, 230, 240, 64, 162, 82, 114, 35, 180, 23, 142, 148, 151, 209, 132, 108]);
 
 /// Generated command/context commitment-domain format version.
@@ -383,41 +383,41 @@ impl GeneratedProject {
             return Err(GeneratedProjectError::SchemaHashMismatch { expected: SCHEMA_HASH, actual: actual_schema_hash });
         }
         let reasons = vec![
-            ReasonDefinition::try_new(SemanticId::try_new(200)?, StableName::try_new("not_authorized")?, ReasonDisposition::Reject, 0, Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]))?,
-            ReasonDefinition::try_new(SemanticId::try_new(201)?, StableName::try_new("insufficient_available")?, ReasonDisposition::Reject, 1, Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]))?,
-            ReasonDefinition::try_new(SemanticId::try_new(202)?, StableName::try_new("insufficient_reserved")?, ReasonDisposition::Reject, 2, Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]))?,
-            ReasonDefinition::try_new(SemanticId::try_new(203)?, StableName::try_new("over_capacity")?, ReasonDisposition::Reject, 3, Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]))?,
+            ReasonDefinition::try_new(SemanticId::try_new(200)?, StableName::try_new("not_authorized")?, ReasonDisposition::Reject, 0, Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]))?,
+            ReasonDefinition::try_new(SemanticId::try_new(201)?, StableName::try_new("insufficient_available")?, ReasonDisposition::Reject, 1, Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]))?,
+            ReasonDefinition::try_new(SemanticId::try_new(202)?, StableName::try_new("insufficient_reserved")?, ReasonDisposition::Reject, 2, Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]))?,
+            ReasonDefinition::try_new(SemanticId::try_new(203)?, StableName::try_new("over_capacity")?, ReasonDisposition::Reject, 3, Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]))?,
         ];
         let effects = vec![
         ];
         let channels = vec![
-            ChannelDefinition::try_new(SemanticId::try_new(300)?, StableName::try_new("shipment")?, TypeId::new(103), TypeId::new(104), OperationSemantics::non_value(Hash32::new([93, 53, 63, 130, 65, 115, 196, 208, 176, 179, 89, 45, 117, 165, 111, 89, 246, 156, 145, 107, 199, 237, 36, 211, 26, 187, 203, 239, 227, 107, 204, 153]))?, Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]))?,
+            ChannelDefinition::try_new(SemanticId::try_new(300)?, StableName::try_new("shipment")?, TypeId::new(103), TypeId::new(104), OperationSemantics::non_value(Hash32::new([93, 53, 63, 130, 65, 115, 196, 208, 176, 179, 89, 45, 117, 165, 111, 89, 246, 156, 145, 107, 199, 237, 36, 211, 26, 187, 203, 239, 227, 107, 204, 153]))?, Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]))?,
         ];
         let manifest = CatalogManifest::try_new::<H>(reasons, effects, channels)?;
         let entries = vec![
             RegistryEntry::try_new(RegistryKind::StateType, SemanticId::try_new(100)?, StableName::try_new("state")?, Hash32::new([89, 235, 152, 25, 142, 65, 220, 29, 183, 67, 243, 223, 251, 33, 124, 45, 255, 241, 135, 65, 102, 40, 163, 42, 23, 182, 45, 119, 142, 157, 236, 45]))?,
             RegistryEntry::try_new(RegistryKind::CommandType, SemanticId::try_new(101)?, StableName::try_new("command")?, Hash32::new([64, 140, 242, 210, 38, 48, 182, 39, 76, 159, 89, 158, 183, 86, 46, 227, 246, 253, 243, 116, 60, 137, 250, 209, 242, 218, 216, 133, 3, 56, 217, 230]))?,
             RegistryEntry::try_new(RegistryKind::ContextType, SemanticId::try_new(102)?, StableName::try_new("context")?, Hash32::new([237, 254, 210, 97, 99, 134, 75, 54, 149, 48, 86, 145, 151, 163, 148, 51, 250, 237, 173, 168, 112, 104, 86, 174, 102, 247, 245, 196, 95, 227, 105, 173]))?,
-            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(200)?, StableName::try_new("not_authorized")?, Hash32::new([177, 244, 96, 226, 240, 163, 105, 203, 185, 161, 14, 179, 25, 31, 82, 227, 128, 195, 227, 150, 57, 152, 245, 145, 167, 170, 228, 102, 2, 85, 214, 205]))?,
-            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(201)?, StableName::try_new("insufficient_available")?, Hash32::new([64, 72, 143, 225, 202, 23, 140, 122, 74, 188, 191, 169, 27, 70, 64, 207, 60, 188, 10, 37, 228, 126, 182, 166, 35, 241, 115, 37, 141, 19, 198, 246]))?,
-            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(202)?, StableName::try_new("insufficient_reserved")?, Hash32::new([18, 217, 177, 108, 68, 71, 176, 203, 211, 97, 74, 156, 177, 35, 144, 179, 212, 104, 32, 214, 131, 163, 210, 69, 202, 247, 153, 14, 55, 21, 85, 184]))?,
-            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(203)?, StableName::try_new("over_capacity")?, Hash32::new([229, 125, 233, 148, 146, 30, 95, 93, 81, 211, 26, 110, 248, 84, 116, 117, 207, 67, 115, 11, 177, 195, 122, 35, 126, 232, 17, 10, 109, 2, 90, 169]))?,
-            RegistryEntry::try_new(RegistryKind::Channel, SemanticId::try_new(300)?, StableName::try_new("shipment")?, Hash32::new([93, 89, 179, 123, 118, 239, 63, 199, 250, 103, 186, 124, 125, 160, 162, 8, 16, 251, 56, 157, 38, 24, 94, 243, 28, 97, 153, 254, 169, 207, 49, 46]))?,
-            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(500)?, StableName::try_new("stock_within_bounds")?, Hash32::new([21, 2, 235, 34, 238, 227, 30, 194, 233, 234, 96, 23, 2, 0, 225, 133, 255, 179, 86, 195, 111, 132, 230, 248, 14, 35, 133, 1, 237, 149, 177, 181]))?,
-            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(501)?, StableName::try_new("units_conserved")?, Hash32::new([44, 67, 50, 195, 84, 167, 29, 153, 182, 105, 5, 154, 50, 83, 239, 123, 232, 111, 20, 5, 59, 249, 230, 245, 166, 172, 23, 36, 101, 96, 176, 143]))?,
-            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(502)?, StableName::try_new("exact_movement")?, Hash32::new([153, 1, 114, 66, 199, 97, 124, 59, 171, 113, 238, 6, 191, 239, 100, 237, 84, 129, 162, 233, 140, 32, 111, 87, 172, 76, 84, 36, 172, 244, 81, 7]))?,
-            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(508)?, StableName::try_new("no_committed_failures")?, Hash32::new([149, 130, 142, 152, 71, 2, 169, 158, 199, 82, 138, 109, 133, 210, 217, 246, 67, 137, 107, 126, 42, 180, 59, 60, 248, 71, 53, 18, 0, 252, 124, 159]))?,
-            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(509)?, StableName::try_new("reject_publishes_nothing")?, Hash32::new([43, 202, 1, 150, 30, 59, 102, 56, 7, 77, 163, 253, 200, 16, 135, 142, 252, 5, 150, 152, 53, 252, 66, 61, 82, 65, 86, 73, 137, 151, 52, 228]))?,
+            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(200)?, StableName::try_new("not_authorized")?, Hash32::new([242, 61, 229, 11, 239, 204, 115, 26, 45, 209, 75, 222, 135, 150, 98, 251, 205, 222, 156, 212, 54, 159, 208, 2, 115, 218, 155, 102, 44, 5, 40, 48]))?,
+            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(201)?, StableName::try_new("insufficient_available")?, Hash32::new([220, 248, 91, 214, 228, 76, 251, 238, 205, 219, 245, 176, 144, 104, 181, 44, 163, 167, 116, 8, 157, 109, 140, 111, 147, 209, 155, 211, 121, 139, 34, 12]))?,
+            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(202)?, StableName::try_new("insufficient_reserved")?, Hash32::new([68, 62, 202, 218, 33, 105, 84, 73, 141, 15, 16, 244, 61, 14, 153, 128, 176, 184, 225, 11, 210, 166, 191, 79, 88, 117, 182, 151, 22, 165, 113, 114]))?,
+            RegistryEntry::try_new(RegistryKind::Reason, SemanticId::try_new(203)?, StableName::try_new("over_capacity")?, Hash32::new([40, 131, 118, 212, 237, 142, 255, 156, 26, 246, 152, 75, 203, 140, 10, 162, 53, 125, 166, 159, 220, 53, 100, 50, 154, 144, 4, 53, 65, 164, 161, 100]))?,
+            RegistryEntry::try_new(RegistryKind::Channel, SemanticId::try_new(300)?, StableName::try_new("shipment")?, Hash32::new([225, 129, 6, 166, 137, 50, 233, 115, 14, 140, 89, 241, 81, 56, 174, 175, 35, 75, 47, 178, 163, 124, 37, 179, 142, 10, 4, 146, 237, 17, 244, 114]))?,
+            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(500)?, StableName::try_new("stock_within_bounds")?, Hash32::new([215, 40, 31, 30, 30, 140, 0, 150, 241, 205, 101, 200, 195, 231, 167, 0, 105, 41, 82, 139, 82, 153, 48, 157, 62, 56, 70, 238, 159, 53, 6, 172]))?,
+            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(501)?, StableName::try_new("units_conserved")?, Hash32::new([126, 177, 253, 23, 53, 143, 204, 156, 3, 255, 26, 182, 156, 5, 38, 86, 201, 43, 169, 209, 122, 72, 209, 171, 158, 173, 60, 83, 230, 88, 66, 196]))?,
+            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(502)?, StableName::try_new("exact_movement")?, Hash32::new([253, 213, 215, 138, 67, 61, 251, 215, 103, 221, 13, 106, 0, 55, 131, 208, 182, 148, 236, 5, 116, 225, 113, 111, 106, 124, 212, 140, 239, 75, 148, 138]))?,
+            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(508)?, StableName::try_new("no_committed_failures")?, Hash32::new([107, 181, 134, 239, 190, 50, 31, 89, 194, 101, 240, 229, 36, 25, 147, 17, 40, 20, 141, 15, 217, 113, 155, 214, 255, 56, 131, 57, 88, 230, 28, 27]))?,
+            RegistryEntry::try_new(RegistryKind::Claim, SemanticId::try_new(509)?, StableName::try_new("reject_publishes_nothing")?, Hash32::new([1, 124, 31, 105, 245, 89, 0, 179, 160, 1, 214, 174, 236, 65, 51, 137, 110, 41, 44, 23, 19, 158, 209, 239, 211, 222, 88, 68, 122, 95, 219, 3]))?,
         ];
         let profile = ProjectProfile::try_new(StableName::try_new("inventory_reservation")?, StableName::try_new("warehouse")?, SemanticId::try_new(1)?, 1, SemanticId::try_new(100)?, SemanticId::try_new(101)?, SemanticId::try_new(102)?, DomainPrefix::try_new("example/inventory-reservation")?,
             ProfileBindings {
                 schema_hash: Hash32::new([1, 133, 11, 78, 105, 86, 1, 239, 0, 182, 150, 41, 7, 223, 205, 208, 78, 230, 240, 64, 162, 82, 114, 35, 180, 23, 142, 148, 151, 209, 132, 108]),
-                precedence_hash: Hash32::new([77, 4, 142, 73, 98, 80, 42, 81, 197, 121, 8, 44, 153, 152, 148, 115, 152, 232, 0, 18, 50, 119, 244, 93, 38, 198, 64, 11, 172, 1, 243, 177]),
-                algorithm_hash: Hash32::new([101, 80, 20, 133, 89, 101, 194, 124, 51, 164, 16, 104, 247, 181, 3, 64, 247, 182, 161, 184, 229, 26, 194, 192, 202, 2, 137, 165, 224, 89, 74, 7]),
+                precedence_hash: Hash32::new([152, 166, 245, 188, 195, 81, 179, 14, 76, 123, 158, 239, 130, 109, 197, 191, 100, 227, 241, 22, 151, 184, 13, 241, 220, 158, 67, 19, 18, 177, 182, 237]),
+                algorithm_hash: Hash32::new([138, 205, 40, 222, 110, 142, 252, 173, 244, 17, 241, 206, 240, 162, 8, 25, 59, 186, 74, 248, 100, 186, 52, 75, 135, 70, 147, 194, 201, 217, 216, 219]),
                 codec_hash: Hash32::new([87, 47, 73, 189, 148, 228, 67, 142, 180, 215, 117, 18, 92, 177, 214, 55, 87, 204, 189, 242, 151, 140, 234, 249, 217, 90, 88, 210, 30, 179, 181, 0]),
                 effect_registry_hash: Hash32::new([170, 58, 141, 200, 62, 64, 197, 153, 86, 141, 163, 168, 249, 225, 179, 233, 224, 175, 4, 82, 175, 58, 75, 142, 101, 65, 35, 102, 56, 26, 191, 179]),
-                channel_registry_hash: Hash32::new([230, 60, 236, 76, 9, 45, 204, 190, 32, 225, 97, 117, 208, 151, 117, 128, 250, 63, 54, 87, 167, 62, 106, 60, 119, 32, 49, 253, 206, 84, 159, 231]),
-                policy_hash: Hash32::new([141, 84, 80, 246, 196, 152, 187, 255, 28, 157, 66, 235, 224, 110, 152, 130, 32, 211, 163, 176, 54, 110, 208, 2, 94, 161, 79, 131, 37, 114, 226, 137]),
+                channel_registry_hash: Hash32::new([175, 66, 22, 60, 97, 193, 39, 140, 9, 10, 164, 99, 205, 43, 63, 122, 169, 207, 88, 125, 244, 7, 96, 47, 239, 48, 50, 115, 154, 108, 21, 61]),
+                policy_hash: Hash32::new([232, 222, 92, 74, 86, 240, 151, 184, 121, 241, 79, 230, 173, 127, 179, 69, 239, 180, 182, 63, 44, 46, 204, 233, 37, 40, 130, 26, 254, 244, 123, 64]),
             },
             entries,
         )?;
