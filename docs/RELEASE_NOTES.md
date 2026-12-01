@@ -96,6 +96,14 @@ for 2.8.0; the 2.6.0 Windows download keeps its 2.6.0 scope. See
 
 ### Upgrading from 2.7.0
 
+**Security fix.** 2.8.0 bundles the SQLite in `libsqlite3-sys` 0.39.1
+(through `rusqlite` 0.41.1), which fixes RUSTSEC-2026-0459
+(CVE-2026-119375). Before SQLite 3.54.0, opening a database together with a
+`-wal` file of a different page size could return uninitialized memory. Only
+store files that a less trusted party could write exposed a process. Earlier
+releases carry the affected SQLite, so do not open stores from untrusted
+sources with them.
+
 **Breaking change for stores and adopted contracts.** A store's contract
 identity ends with the evaluator digest, and the digest covers the release
 version. A 2.8.0 build therefore refuses a store created by a 2.7.0 build of
