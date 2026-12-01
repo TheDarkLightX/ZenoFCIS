@@ -725,7 +725,7 @@
       "package": "zeno-fcis-schema",
       "target": "test:ontology_arithmetic_handoff",
       "path": "test-data/ontology-arithmetic/requirements.tsv",
-      "sha256": "bb913c3b37c3aa11c8bdd593daabd0475e9c9ad871501422e09a818f77f6e6ef"
+      "sha256": "b59fe8a4cf384cf956526e3b1364646a1398c58f910c8a99bde5c1027384d74e"
     },
     {
       "package": "zeno-fcis-shell-sqlite",
@@ -1055,7 +1055,7 @@
       "package": "zeno-fcis-shell-sqlite",
       "target": "test:released_26",
       "path": "crates/zeno-fcis-cli/tests/fixtures/withdrawal-queue-adopted-2.5/src/v2_contract.rs",
-      "sha256": "5d23dd21b1bb110e70bd782bc2b59925478046745ecb33bc9a517793a4b79bd2"
+      "sha256": "49017746348259e5eb26e817d7a4124d6027b930ec3ce7c87b4a41f01fd3fb52"
     },
     {
       "package": "zeno-fcis-shell-sqlite",
@@ -1241,7 +1241,7 @@
       "package": "zeno-fcis-spec",
       "target": "lib:zeno_fcis_spec",
       "path": "core-apps/document-release/components/review/project.zeno",
-      "sha256": "10ef19a2025c24d48b6abe021260f4c38eb3439ede1dcb97d2f9358d3592aea7"
+      "sha256": "7e9cb97eccc7e63dfdc9255ddec91e1cae22fcde4277a10107b77e5413b416c9"
     },
     {
       "package": "zeno-fcis-spec",
