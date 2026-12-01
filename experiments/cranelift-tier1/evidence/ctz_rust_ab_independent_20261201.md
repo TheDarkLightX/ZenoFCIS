@@ -4,7 +4,7 @@
 - Experimental source/workflow: 100c077c535c6f6209fa406d99e6c921d419cb4b
 - CI: https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/46571419161 (completed success); job 142383222466.
 - Artifact: https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/46571419161/artifacts/15450986885
-- ZIP SHA-256 906165994a1a31c2c742430272f504f327dc02a883850b18ad7184eff658d5bc matched independently; all 23 manifest entries verified.
+- ZIP SHA-256 906165994a1a31c2c742430272f504f327dc02a883850b18ad7184eff658d5bc matched independently; all 26 manifest entries verified.
 - Rust cg_clif d10c285b61a52055169fef874d4027ba05fab5be; Wasmtime release 32656dc4873fcec5c8662aa937bd01acda3b2e85 (Cranelift 0.138.0); rustc 6c709eb428d472a3c3d93681c1ba37d44a1c27cf, nightly-2026-11-26. Same resolved Cargo.lock for A/B.
 - Current main inspected: Wasmtime 0e3ddc621f89769495c1e128bcc8aacfc3c7db79, original narrow rule still present, lower.isle blob e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f, ctz.clif blob 3a3b1e441eeb2064780f25d56fbd6ee1e5fd0d71. Zeno main 4160086fb9d19f3ebe25047e69b1caa467aa74fd. This A/B release adaptation is not a new full current-main compile.
 - Latest independent synthesis CI: https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/46571426352 all three targeted jobs successful, independent-profile job 142383246214. CTZ discovery was independent bounded enumeration, not native Zeno synthesis.
@@ -40,8 +40,8 @@ static unsigned sum(unsigned v,unsigned n) { unsigned r=0; for(unsigned i=1;i<=n
 int main(void) {
  uint64_t checks=0;
  const uint64_t patterns[]={0,UINT64_MAX,0xaaaaaaaaaaaaaaaaULL,0x5555555555555555ULL,0x8000000000000000ULL,0x0000000080000000ULL,0x0000000000010000ULL,0x0000000000000100ULL,0x00000000ffff0000ULL,0xffffffff00000000ULL,0x0123456789abcdefULL,0xfedcba9876543210ULL,0x0000000000000200ULL,0x0000000000020000ULL,0x1000000000000000ULL,0x0000000000800000ULL};
- for(unsigned n=8;n<=16;n+=8) { unsigned limit=1u<<n; uint64_t mask=limit-1; for(unsigned p=0;p<sizeof patterns/sizeof *patterns;p++) for(unsigned v=0;v<limit;v++) { uint64_t raw=(patterns[p]&~mask)|v; unsigned a=n==8?raw_trailing8(raw):raw_trailing16(raw), b=n==8?raw_bitmap8(raw):raw_bitmap16(raw); if(a!=first(v,n)||b!=sum(v,n)){fprintf(stderr,"mismatch n=%u raw=%" PRIx64 " got %u,%u\\n",n,raw,a,b);return 1;} checks+=2; }}
- printf("%" PRIu64 " checks passed across 16 upper-bit patterns, two functions per width\\n",checks);return 0;
+ for(unsigned n=8;n<=16;n+=8) { unsigned limit=1u<<n; uint64_t mask=limit-1; for(unsigned p=0;p<sizeof patterns/sizeof *patterns;p++) for(unsigned v=0;v<limit;v++) { uint64_t raw=(patterns[p]&~mask)|v; unsigned a=n==8?raw_trailing8(raw):raw_trailing16(raw), b=n==8?raw_bitmap8(raw):raw_bitmap16(raw); if(a!=first(v,n)||b!=sum(v,n)){fprintf(stderr,"mismatch n=%u raw=%" PRIx64 " got %u,%u\n",n,raw,a,b);return 1;} checks+=2; }}
+ printf("%" PRIu64 " checks passed across 16 upper-bit patterns, two functions per width\n",checks);return 0;
 }
 ```
 Save raw.S:
