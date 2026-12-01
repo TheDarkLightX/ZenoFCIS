@@ -1402,14 +1402,14 @@
       "path_roles": [
         "sqlite-production-port"
       ],
-      "production_lines": 97,
+      "production_lines": 96,
       "rank": 11,
       "score": 96,
       "signals": [
         {
           "id": "potential-amplification",
           "lines": [
-            95
+            94
           ]
         },
         {
@@ -5831,9 +5831,9 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 24465503,
+    "admitted_bytes": 24465480,
     "admitted_files": 1650,
-    "inventory_sha256": "04260099463780eba8dcc5d548fc974069e3c4d83342fa13bc5ffb344d272a5d",
+    "inventory_sha256": "76027001932024b745825b74836fae3e51b9cb73b29a1f9b341f147b989e74ef",
     "ranked_above_minimum": 1463,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
