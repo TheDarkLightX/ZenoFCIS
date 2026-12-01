@@ -4014,7 +4014,7 @@
       "signature_sha256": "ab36553cdfff611ffb03269678156f2448285909704ec223c558916838a81e78"
     },
     "catalog_v2::execution_v2::authority::evaluator::EVALUATOR": {
-      "body_sha256": "732fa4751ca5164d37348aef7cc74ccc99a7e4ccc5e996b4d74eefe6a3763fb8",
+      "body_sha256": "a952ecd1d9c5d6fb06a270e9f8880b94c2f8e6432868066a02a1857663bb77c3",
       "ensures": 0,
       "ensures_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "mode": "Spec",
