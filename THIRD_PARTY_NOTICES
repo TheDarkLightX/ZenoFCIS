@@ -3937,7 +3937,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Package: libsqlite3-sys 0.38.1
+Package: libsqlite3-sys 0.39.1
 License: MIT
 
 --- LICENSE ---
@@ -4254,7 +4254,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Package: rusqlite 0.40.1
+Package: rusqlite 0.41.1
 License: MIT
 
 --- LICENSE ---
