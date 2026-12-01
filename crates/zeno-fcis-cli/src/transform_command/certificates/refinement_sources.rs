@@ -214,7 +214,7 @@ pub(super) const HARNESS_INCLUDE_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/evaluator.rs",
-        "af92a479c3bab8ee79f589031b21ff3ee9481d24f4f0c5c506845ba3065a17f1",
+        "c793debe8d0d4997baf0a2e18d6ff62303a4691c992b1d5d197317dc3b35353f",
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/family_spec.rs",
@@ -636,7 +636,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "Cargo.lock",
-        "a021ae3b3c29f25d27b02d275b1cb5c0f51aeaef57a559a481adcb668610f31b",
+        "3587d8955914a8049fc127de9579666502c00b24f14b18b92f9107da37ea4d83",
     ),
     (
         "Cargo.toml",
