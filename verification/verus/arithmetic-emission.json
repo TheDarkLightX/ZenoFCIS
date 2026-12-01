@@ -2435,7 +2435,7 @@
   "scope": "Six shipped Rust programs and eighteen operation probes: per-program mathematical emitted-AST correspondence for all inputs, under a trusted closed-grammar decoder and Program printer; exact verified helper bytes; no universal emitter or direct native-body proof",
   "source_sha256": {
     ".cargo/config.toml": "617c13aecf5b5eb08def4c002a76c19312b4b5bb1d5651cedd27f8db624e75cc",
-    "Cargo.lock": "a021ae3b3c29f25d27b02d275b1cb5c0f51aeaef57a559a481adcb668610f31b",
+    "Cargo.lock": "3587d8955914a8049fc127de9579666502c00b24f14b18b92f9107da37ea4d83",
     "Cargo.toml": "b230cb43bfc129e19a5d4c97db1d601a706a8c1949c7b4ae93b6a3e3ef31a251",
     "crates/zeno-fcis-cli/templates/agent-treasury-guard/synthesis.json": "fb27488ded0111d82315e0ae07a7e9fad330c70a202cd75f8c2bbe67f5221b34",
     "crates/zeno-fcis-cli/templates/agent-treasury-guard/synthesized/problem.json": "fb27488ded0111d82315e0ae07a7e9fad330c70a202cd75f8c2bbe67f5221b34",
