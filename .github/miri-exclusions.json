@@ -468,6 +468,18 @@
         "job": "rust",
         "command": "cargo +1.97.1 test --workspace --all-features --locked"
       }
+    },
+    {
+      "group": "schemas",
+      "package": "zeno-fcis-catalog",
+      "test_binary": "lib",
+      "test": "tests::definition_limit_is_positive_and_can_exceed_the_default",
+      "reason": "Builds MAX_CATALOG_DEFINITIONS + 1 (65,537) reason definitions to show that an explicit definition limit can exceed the default. Observed: in the hosted Miri run of 47b49ba7 (run 46917350569, job 143588946594, 2026-12-02) the schemas job completed the first five zeno-fcis-catalog unit tests in alphabetical order by 15:41:31Z, then ran with no further result until its 240-minute budget cancelled it at 19:40:58Z; this test is the sixth in that order, so the other 14 catalog tests and the project, schema and refine tests in the job did not run. Natively the test takes 1.07 s (cargo +1.97.1 test --locked -p zeno-fcis-catalog --lib, 2026-12-02). Miri's UB, provenance and aliasing checks are lost for this test only; the other catalog tests still construct manifests under Miri at small sizes.",
+      "native": {
+        "workflow": ".github/workflows/ci.yml",
+        "job": "rust",
+        "command": "cargo +1.97.1 test --workspace --all-features --locked"
+      }
     }
   ]
 }
