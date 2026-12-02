@@ -58,7 +58,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cargo +1.97.1 audit --ignore RUSTSEC-2026-0173 --deny warnings 2>&1 | tee /tmp/zeno-fcis-cargo-audit.txt
+          # Yanked crates are refused by `cargo deny check` above (deny.toml:
+          # yanked = "deny"), which allows exact, reasoned exceptions.
+          cargo +1.97.1 audit --ignore RUSTSEC-2026-0173 --deny warnings --no-yanked 2>&1 | tee /tmp/zeno-fcis-cargo-audit.txt
 
       - name: Retain dependency check logs, including failures
         if: ${{ !cancelled() && steps.supply-chain-tools.outcome == 'success' }}

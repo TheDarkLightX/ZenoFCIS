@@ -4,7 +4,13 @@ all-features = true
 [advisories]
 unmaintained = "workspace"
 unsound = "all"
-ignore = []
+# Yanked crates are refused here rather than by `cargo audit`, because cargo
+# deny can except one exact version with a reason and cargo audit cannot.
+# Each exception is recorded in docs/SUPPLY_CHAIN_EXCEPTIONS.md.
+yanked = "deny"
+ignore = [
+    { crate = "pin-project-lite@0.2.17", reason = "Yanked upstream on 2026-12-02 for parser fixes in 0.2.19; only the zeno-fcis-ingress library reaches it, and every use in the locked graph compiles under 0.2.19. Approved by the owner on 2026-12-02 for 2.8.0; see docs/SUPPLY_CHAIN_EXCEPTIONS.md." },
+]
 
 [licenses]
 confidence-threshold = 0.93
