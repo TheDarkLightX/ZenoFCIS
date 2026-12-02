@@ -26,6 +26,15 @@ embedded in ZenoFCIS values.
   2.1.11, for seven moderate advisories and one low. All three packages reach
   the graph only through Probity's agent SDK. No ZenoFCIS binary or Rust
   library contains them. `tools/rc_package.py` pins the new lockfile graph.
+- **Supply chain:** `pin-project-lite` 0.2.17 in `Cargo.lock` was yanked
+  upstream on 2026-12-02 (0.2.19 fixes forms the macro wrongly accepted).
+  Only the `zeno-fcis-ingress` library reaches it, no release executable
+  contains it, and ingress builds and passes its tests with 0.2.19.
+  `Cargo.lock` is part of the evaluator's source closure, so the update waits
+  for the next evaluator refresh; until then `deny.toml` refuses every yanked
+  crate except exactly this version. The `proc-macro-error2` exception
+  (RUSTSEC-2026-0173) can then be removed too: `libcrux-sha2` 0.0.10 no longer
+  depends on it. Both are recorded in `docs/SUPPLY_CHAIN_EXCEPTIONS.md`.
 - **Breaking change for stores and adopted contracts:** as in 2.7.0, a store
   records its contract identity, which ends with the evaluator digest, and
   that digest covers the release version in the workspace and crate
