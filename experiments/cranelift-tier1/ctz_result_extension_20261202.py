@@ -1,0 +1,82 @@
+import ctypes as C, hashlib, json, os, pathlib as P, re, subprocess as S, sys
+out=P.Path(sys.argv[1]).resolve(); up=P.Path("upstream").resolve()
+def run(*a,cwd=None):return S.check_output(list(map(str,a)),cwd=cwd,text=True,stderr=S.STDOUT)
+def logged(p,*a):
+    with p.open("w") as f:r=S.run(list(map(str,a)),stdout=f,stderr=S.STDOUT)
+    if r.returncode:print(p.read_text()[-12000:],file=sys.stderr);r.check_returncode()
+assert run("git","rev-parse","HEAD",cwd=up).strip()=="e7238f7011619a4832794f36db8ff685ffc7eff8"
+src="cranelift/codegen/src/isa/x64/inst.isle"
+assert run("git","hash-object",src,cwd=up).strip()=="8a9eeb4820fac7dee2ede4ffb852085beeb05d15"
+assert run("git","hash-object","cranelift/codegen/src/isa/x64/lower.isle",cwd=up).strip()=="e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f"
+assert not run("git","diff","--name-only",cwd=up).strip()
+rule=""";; Experimental: narrow CTZ is computed by the existing 32-bit lowering.
+;; Reuse the existing SSA value, rather than recomputing CTZ.
+(rule tier1_ctz_result_extension 4
+      (extend_to_gpr src @ (ctz (ty_8_or_16 _) _) (ty_32_or_64 _) (ExtendKind.Zero))
+      src)
+
+"""
+fixtures={}
+for n in (8,16):
+    for w in (32,64):
+        for kind in ("direct","multiuse","control"):
+            name=f"ctz_{n}_{w}_{kind}"
+            first="ctz v0" if kind!="control" else "iadd v0, v0"
+            lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):",f"    v1 = {first}",f"    v2 = uextend.i{w} v1"]
+            if kind=="multiuse":lines+=["    v3 = bxor v1, v0",f"    v4 = uextend.i{w} v3","    v5 = iadd v2, v4","    return v5"]
+            else:lines+=["    return v2"]
+            p=out/(name+".clif");p.write_text("\n".join(lines+["}",""]));fixtures[n,w,kind]=(name,p)
+def ref(x,n,kind):
+    if kind=="control":return (x+x)&((1<<n)-1)
+    v=next((i for i in range(n) if (x>>i)&1),n)
+    return v+(v^x) if kind=="multiuse" else v
+clif=P.Path(os.environ["CARGO_TARGET_DIR"])/"debug/clif-util"
+rows=[]; flags=P.Path("/proc/cpuinfo").read_text().split("flags")[1].splitlines()[0].split()
+for stage in ("baseline","extension-only"):
+    if stage!="baseline":
+        p=up/src;old=p.read_text();needle=";; Both extend instructions are guaranteed to load exactly the source type's size."
+        assert old.count(needle)==1
+        p.write_text(old.replace(needle,rule+needle))
+        (out/"extension-only.patch").write_text(run("git","diff","--",src,cwd=up))
+    logged(out/(stage+"-build.log"),"cargo","build","--locked","--manifest-path",up/"cranelift/Cargo.toml","--bin","clif-util")
+    for (n,w,kind),(name,p) in fixtures.items():
+        for opt in ("speed","speed_and_size"):
+            for feat in ("false","true"):
+                stem=f"{stage}-{name}-{opt}-{feat}";obj=out/(stem+".o");so=out/(stem+".so")
+                logged(out/(stem+".compile.log"),clif,"compile","--target","x86_64","--set","opt_level="+opt,"--set","has_bmi1="+feat,"-o",obj,p)
+                dis=run("objdump","-dw","-Mintel",obj);(out/(stem+".disasm")).write_text(dis)
+                syms=[s.split() for s in run("nm","-S","--defined-only","--format=posix",obj).splitlines()]
+                ss=[s for s in syms if len(s)==4 and s[0]=="%"+name and s[1] in ("T","t")];assert len(ss)==1,ss
+                start,size=int(ss[0][2],16),int(ss[0][3],16)
+                ins=[]
+                for l in dis.splitlines():
+                    m=re.match(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}\s+)+)\s*(\S.*)$",l)
+                    if m and start<=int(m[1],16)<start+size:ins.append((int(m[1],16),bytes.fromhex(m[2]),m[3]))
+                assert ins and ins[0][0]==start and all(a[0]+len(a[1])==b[0] for a,b in zip(ins,ins[1:]))
+                code=b"".join(i[1] for i in ins);assert len(code)==size
+                checks=0
+                if feat=="false" or "bmi1" in flags:
+                    logged(out/(stem+".link.log"),"gcc","-shared","-o",so,obj)
+                    lib=C.CDLL(str(so));fn=getattr(lib,"%"+name);fn.argtypes=[C.c_uint64];fn.restype=C.c_uint32 if w==32 else C.c_uint64
+                    mask=(1<<n)-1
+                    for high in (0,0xffffffffffffffff,0x123456789abcdef0,0xaaaaaaaaaaaaaaaa):
+                        for x in range(1<<n):
+                            assert fn((high&~mask)|x)==ref(x,n,kind),(stem,high,x)
+                            checks+=1
+                rows.append(dict(stage=stage,width=n,result_width=w,kind=kind,opt=opt,bmi1=feat,bytes=size,instructions=len(ins),body_hex=code.hex(),body_sha256=hashlib.sha256(code).hexdigest(),object_sha256=hashlib.sha256(obj.read_bytes()).hexdigest(),native_checks=checks))
+                (out/"objects.json").write_text(json.dumps(rows,indent=2)+"\n")
+    for suite in ("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif"):
+        log=out/(stage+"-"+suite.replace("/","-")+".log")
+        with log.open("w") as f:r=S.run([str(clif),"test",str(up/"cranelift/filetests/filetests"/suite)],stdout=f,stderr=S.STDOUT)
+        (out/(stage+"-"+suite.replace("/","-")+".exit")).write_text(str(r.returncode)+"\n")
+pairs=[];keys=("width","result_width","kind","opt","bmi1")
+for a in rows:
+    if a["stage"]!="baseline":continue
+    b=next(v for v in rows if v["stage"]=="extension-only" and all(v[k]==a[k] for k in keys))
+    pairs.append(dict(**{k:a[k] for k in keys},before=a["bytes"],after=b["bytes"],instructions_before=a["instructions"],instructions_after=b["instructions"],equal_body=a["body_sha256"]==b["body_sha256"]))
+summary=dict(upstream="e7238f7011619a4832794f36db8ff685ffc7eff8",checks=sum(v["native_checks"] for v in rows),pairs=pairs,scope="extension-only; exhaustive logical inputs, four sampled high patterns; no full refinement or speed claim")
+(out/"summary.json").write_text(json.dumps(summary,indent=2)+"\n");print(json.dumps(summary,indent=2))
+assert all(p["equal_body"] for p in pairs if p["kind"]=="control"),"unexpected change to unrelated narrow iadd"
+assert all(p["after"]<=p["before"] for p in pairs),"tested context grew; investigate"
+assert any(p["after"]<p["before"] for p in pairs if p["kind"]=="direct"),"no direct size improvement"
+assert all(p.read_text().strip()=="0" for p in out.glob("*.exit")),"filetest failure"
