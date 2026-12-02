@@ -151,6 +151,14 @@ exact and tested only on small grammars; they are not proofs. The
 requirements-only `loop question` needs a positive `--max-domain`, and the
 optional vendored relational ladder adapter has no refusal handler.
 
+Known limitation (CI): the four Miri jobs for the `zeno-fcis-spec` and
+`zeno-fcis-backend` crates do not finish within GitHub's 240-minute job
+limit, as in 2.6.0 and 2.7.0, so Miri has not completed for these two
+crates. The finer split planned in the 2.7.0 notes is not in 2.8. Both
+crates forbid unsafe code, the same tests pass in the normal CI job, and
+every other Miri job passes. One test that builds 65,537 catalog
+definitions is now skipped under Miri and still runs natively.
+
 ## 2.7.0
 
 ZenoFCIS 2.7.0 adds checked machine-code synthesis, default-off full-width

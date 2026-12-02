@@ -35,6 +35,13 @@ embedded in ZenoFCIS values.
   crate except exactly this version. The `proc-macro-error2` exception
   (RUSTSEC-2026-0173) can then be removed too: `libcrux-sha2` 0.0.10 no longer
   depends on it. Both are recorded in `docs/SUPPLY_CHAIN_EXCEPTIONS.md`.
+- **Miri:** one more test is skipped under Miri, deliberately:
+  `definition_limit_is_positive_and_can_exceed_the_default` in
+  `zeno-fcis-catalog` builds 65,537 definitions. It takes about 1 s natively,
+  but under Miri it ran for four hours without finishing, so the rest of the
+  `schemas` job never ran. It is skipped only in that job, through
+  `.github/miri-exclusions.json` with its measured reason, and the native
+  `rust` job of `ci.yml` still runs it.
 - **Breaking change for stores and adopted contracts:** as in 2.7.0, a store
   records its contract identity, which ends with the evaluator digest, and
   that digest covers the release version in the workspace and crate
@@ -497,6 +504,11 @@ embedded in ZenoFCIS values.
 
 ### Known limitations
 
+- Miri does not finish for `zeno-fcis-spec` and `zeno-fcis-backend`: each of
+  the four `specification` jobs in `miri.yml` reaches GitHub's 240-minute
+  job limit, as in 2.6.0 and 2.7.0. The finer split planned in the 2.7.0
+  notes is not in 2.8. Both crates forbid unsafe code, and the native `rust`
+  job runs the same tests, but Miri's checks have not completed for them.
 - Requirements-only `loop question` needs a positive `--max-domain`. Zero
   is refused with exit 1. A positive allowance smaller than the declared
   input domain stops the search inconclusively with exit 2.
