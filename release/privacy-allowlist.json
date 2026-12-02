@@ -373,6 +373,150 @@
       "file_sha256": "73415c4f2cead5d00814cbae89ead784413f98a1eb702c5d541cbcda51da9e45",
       "fingerprint_sha256": "3f0e91904233bf60b3b68b4e9a9a4247db4b84f9ef0a12ca704be2e3f2a6a7cf",
       "reason": "Public CLI knowledge-base task subject and lesson labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "12396086566fad97d1faa6eac594f58666ce2879052e788da68f148a695b4a3e",
+      "reason": "Public CLI assessment and task work-budget labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "2c521564d5437422e1f339852b7bf0372ef3ace44c15e290d72bc2ea69933755",
+      "reason": "Public CLI knowledge-base task and proposal labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "ca9a5cdffee36b4a731e5d06106b8224437f57ac299b06155056c69ca57125e5",
+      "reason": "Public CLI strategy task and guardian report labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "057bf48a1caa6b76b0bec3ee49f506af01d29b37e17e82aca8be63185dbf1457",
+      "reason": "Public CLI knowledge-base task labels (kb-task-*) concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "071221740f2b177e24fad1b0250d238e4ca9820edf72eb054f0f02e087a5ce05",
+      "reason": "Public CLI knowledge-base task and vocabulary labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "9ab1eed4508dafba0ed03d82de255f6f98cb806117f2aa7a51e09310d18fa6a5",
+      "reason": "Public CLI strategy mode labels (split-by-cases, ask-when-it-matters) concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "2280811b823dcbb11a298aef1bedb8a38e8edf0c879d7f1cd5945938c5193f8e",
+      "reason": "Public CLI knowledge-base task and assessment replay labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "c2f9cf662b9f185ea28c06affd968d2a61855791dad31e874f18d570381d9f7e",
+      "reason": "Public CLI knowledge-base task budget labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "1078f9074a473ac544fcc2e115843b323e98a2921a76134a32d78acd50bc38d8",
+      "reason": "Public CLI knowledge-base task receipt labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "8704006cabe55732e8d1edd0bda29f46172043abe3e9a7838491ed9865854509",
+      "reason": "Public CLI strategy task manifest and knowledge example labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "923b05fb4be43c8cf606b0f81f6777abd3c751c3fbf06c67c6cb708eeb4efa44",
+      "reason": "Public CLI bound task request and private-layer labels concatenated by the linker."
+    },
+    {
+      "path": "binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "f161fc199c959567e870db818f5abf14d40dc735175599b582107b8c300bb27b",
+      "reason": "Public CLI knowledge-base task subject and lesson labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "12396086566fad97d1faa6eac594f58666ce2879052e788da68f148a695b4a3e",
+      "reason": "Public CLI assessment and task work-budget labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "2c521564d5437422e1f339852b7bf0372ef3ace44c15e290d72bc2ea69933755",
+      "reason": "Public CLI knowledge-base task and proposal labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "ca9a5cdffee36b4a731e5d06106b8224437f57ac299b06155056c69ca57125e5",
+      "reason": "Public CLI strategy task and guardian report labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "057bf48a1caa6b76b0bec3ee49f506af01d29b37e17e82aca8be63185dbf1457",
+      "reason": "Public CLI knowledge-base task labels (kb-task-*) concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "071221740f2b177e24fad1b0250d238e4ca9820edf72eb054f0f02e087a5ce05",
+      "reason": "Public CLI knowledge-base task and vocabulary labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "9ab1eed4508dafba0ed03d82de255f6f98cb806117f2aa7a51e09310d18fa6a5",
+      "reason": "Public CLI strategy mode labels (split-by-cases, ask-when-it-matters) concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "2280811b823dcbb11a298aef1bedb8a38e8edf0c879d7f1cd5945938c5193f8e",
+      "reason": "Public CLI knowledge-base task and assessment replay labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "c2f9cf662b9f185ea28c06affd968d2a61855791dad31e874f18d570381d9f7e",
+      "reason": "Public CLI knowledge-base task budget labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "1078f9074a473ac544fcc2e115843b323e98a2921a76134a32d78acd50bc38d8",
+      "reason": "Public CLI knowledge-base task receipt labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "8704006cabe55732e8d1edd0bda29f46172043abe3e9a7838491ed9865854509",
+      "reason": "Public CLI strategy task manifest and knowledge example labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "923b05fb4be43c8cf606b0f81f6777abd3c751c3fbf06c67c6cb708eeb4efa44",
+      "reason": "Public CLI bound task request and private-layer labels concatenated by the linker."
+    },
+    {
+      "path": "zeno-fcis-2.8.0-rc-bundle.zip!binaries/zeno-fcis-2.8.0-x86_64-unknown-linux-gnu.tar.gz!zeno-fcis-2.8.0-x86_64-unknown-linux-gnu/zeno-fcis",
+      "file_sha256": "2e21ba9a29a32912e69a119d39e4075dc5f4f3d67796f14f2ff02a2247cd6ddb",
+      "fingerprint_sha256": "f161fc199c959567e870db818f5abf14d40dc735175599b582107b8c300bb27b",
+      "reason": "Public CLI knowledge-base task subject and lesson labels concatenated by the linker."
     }
   ]
 }
