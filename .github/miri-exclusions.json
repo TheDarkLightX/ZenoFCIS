@@ -480,6 +480,18 @@
         "job": "rust",
         "command": "cargo +1.97.1 test --workspace --all-features --locked"
       }
+    },
+    {
+      "group": "synthesis-completion",
+      "package": "zeno-fcis-synthesis",
+      "test_binary": "completion",
+      "test": "caller_transition_limit_crosses_the_default_without_truncating_states",
+      "reason": "Builds zeno_fcis_synthesis::finite::MAX_INPUTS + 1 (65,537) states, then searches, verifies and re-encodes a completion plan over all of them, to show that an explicit transition limit can exceed the default without truncating states. Observed: in the hosted Miri run of 47b49ba7 (run 46917350569, job 143588956497, 2026-12-02) the synthesis-completion job finished the first four completion tests in alphabetical order by 18:53:30Z, then ran with no further result until its 240-minute budget cancelled it at 22:45:35Z; this test is the fifth in that order, so the other 13 completion tests in the job did not run. The same job on 79fe3f43 (run 46935373219, job 143655470766) was still in that step after 84 minutes at 22:55Z. Natively, in the ci.yml rust job on 79fe3f43 (run 46935373235, job 143655468029), the whole completion test binary of 27 tests finished in 0.09 s and this test reported ok 0.08 s after the binary started. Miri's UB, provenance and aliasing checks are lost for this test only; the other completion tests still build, search and verify completion plans under Miri at small sizes.",
+      "native": {
+        "workflow": ".github/workflows/ci.yml",
+        "job": "rust",
+        "command": "cargo +1.97.1 test --workspace --all-features --locked"
+      }
     }
   ]
 }

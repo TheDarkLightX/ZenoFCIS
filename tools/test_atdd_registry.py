@@ -435,11 +435,13 @@ class RepairedRegistryTests(unittest.TestCase):
             self.assertEqual(inventory[name], 1, name)
             self.assertEqual(inventory[name.replace("finite::", "missing::", 1)], 0, name)
         graphs = [row["test"] for row in rows if row.get("target") == "--test completion" and "test" in row]
+        completion = next(row for row in rows if row["group"] == "synthesis-completion")
+        completion_skip = completion.get("miri_skip", [])
         excluded_library = remainder[0]["miri_skip"]
         exclusion_args = miri_exclusions.miri_test_arguments(remainder[0])
         inventories = {"--lib": sorted(isolated + excluded_library +
                                       ["finite::common::first", "finite::common::second"]),
-                       "--test completion": sorted(graphs + ["common_completion"])}
+                       "--test completion": sorted(graphs + completion_skip + ["common_completion"])}
         expected = exclusion_args + " " + shlex.join([a for name in isolated for a in ("--skip", name)])
         self.assertEqual(run_miri_coverage_check(source, selected_remainder, inventories,
                                                  test_args=exclusion_args), expected)
@@ -447,9 +449,12 @@ class RepairedRegistryTests(unittest.TestCase):
             self.assertEqual(run_miri_coverage_check(source, row, inventories),
                              "-- " + shlex.join(["--exact", row["test"]]))
 
-        completion = next(row for row in rows if row["group"] == "synthesis-completion")
-        self.assertEqual(run_miri_coverage_check(source, completion, inventories),
-                         "-- " + shlex.join(["--exact"] + [a for name in graphs for a in ("--skip", name)]))
+        # Since 2.8.0 revision 6 the remainder also skips the 65,537-state test
+        # (.github/miri-exclusions.json); the exclusion step writes that skip first.
+        self.assertEqual(completion_skip, ["caller_transition_limit_crosses_the_default_without_truncating_states"])
+        self.assertEqual(run_miri_coverage_check(source, completion, inventories,
+                                                 test_args=miri_exclusions.miri_test_arguments(completion)),
+                         "-- " + shlex.join(["--exact"] + [a for name in completion_skip + graphs for a in ("--skip", name)]))
         self.assertEqual(run_miri_coverage_check(source, next(row for row in raw_rows if row["group"] == "synthesis-finite"),
                                                  inventories), "")
 
@@ -556,8 +561,10 @@ class RepairedRegistryTests(unittest.TestCase):
         entries = miri_exclusions.load_exclusions()
         self.assertEqual([e["test"] for e in entries if e["group"] == remainder["group"]], native_only)
         # 40 since 2.8.0 revision 5: the schemas group skips the catalog test
-        # that builds 65,537 definitions (.github/miri-exclusions.json).
-        self.assertEqual(len(entries), 40)
+        # that builds 65,537 definitions; 41 since revision 6: the
+        # synthesis-completion group skips the test that builds 65,537 states
+        # (.github/miri-exclusions.json).
+        self.assertEqual(len(entries), 41)
         rust = (atdd.ROOT / TEMPLATE_TESTS).read_text()
         self.assertEqual(template_profile_problems(rust), [])
         sum_native = sum(size for _, size, _, _ in TEMPLATE_CORPORA)

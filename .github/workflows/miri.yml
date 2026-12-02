@@ -140,7 +140,7 @@ jobs:
           {"group": "synthesis-v2-original-output", "packages": "-p zeno-fcis-synthesis", "target": "--test v2_original_output"},
           {"group": "synthesis-v2-publication", "packages": "-p zeno-fcis-synthesis", "target": "--test v2_publication"},
           {"group": "synthesis-v2-guarded-laws", "packages": "-p zeno-fcis-synthesis", "target": "--test v2_guarded_laws"},
-          {"group": "synthesis-completion", "packages": "-p zeno-fcis-synthesis", "target": "--test completion"},
+          {"group": "synthesis-completion", "packages": "-p zeno-fcis-synthesis", "target": "--test completion", "miri_skip": ["caller_transition_limit_crosses_the_default_without_truncating_states"]},
           {"group": "synthesis-graphs-00-to-03", "packages": "-p zeno-fcis-synthesis", "target": "--test completion", "test": "larger_branching_graphs_seeds_00_to_03"},
           {"group": "synthesis-graphs-04-to-07", "packages": "-p zeno-fcis-synthesis", "target": "--test completion", "test": "larger_branching_graphs_seeds_04_to_07"},
           {"group": "synthesis-graphs-08-to-11", "packages": "-p zeno-fcis-synthesis", "target": "--test completion", "test": "larger_branching_graphs_seeds_08_to_11"},
