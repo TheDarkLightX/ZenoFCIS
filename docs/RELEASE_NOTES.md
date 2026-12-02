@@ -156,8 +156,9 @@ Known limitation (CI): the four Miri jobs for the `zeno-fcis-spec` and
 limit, as in 2.6.0 and 2.7.0, so Miri has not completed for these two
 crates. The finer split planned in the 2.7.0 notes is not in 2.8. Both
 crates forbid unsafe code, the same tests pass in the normal CI job, and
-every other Miri job passes. One test that builds 65,537 catalog
-definitions is now skipped under Miri and still runs natively.
+every other Miri job passes. Two tests, one that builds 65,537 catalog
+definitions and one that builds 65,537 completion states, are now skipped
+under Miri and still run natively.
 
 ## 2.7.0
 

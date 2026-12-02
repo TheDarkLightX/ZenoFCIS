@@ -35,13 +35,22 @@ embedded in ZenoFCIS values.
   crate except exactly this version. The `proc-macro-error2` exception
   (RUSTSEC-2026-0173) can then be removed too: `libcrux-sha2` 0.0.10 no longer
   depends on it. Both are recorded in `docs/SUPPLY_CHAIN_EXCEPTIONS.md`.
-- **Miri:** one more test is skipped under Miri, deliberately:
-  `definition_limit_is_positive_and_can_exceed_the_default` in
-  `zeno-fcis-catalog` builds 65,537 definitions. It takes about 1 s natively,
-  but under Miri it ran for four hours without finishing, so the rest of the
-  `schemas` job never ran. It is skipped only in that job, through
-  `.github/miri-exclusions.json` with its measured reason, and the native
-  `rust` job of `ci.yml` still runs it.
+- **Miri:** two more tests are skipped under Miri, deliberately. Each builds
+  one more item than its default limit allows, to show that an explicit
+  limit can exceed the default:
+  - `definition_limit_is_positive_and_can_exceed_the_default` in
+    `zeno-fcis-catalog` builds 65,537 definitions. It takes about 1 s natively,
+    but under Miri it ran for four hours without finishing, so the rest of the
+    `schemas` job never ran.
+  - `caller_transition_limit_crosses_the_default_without_truncating_states` in
+    the `completion` tests of `zeno-fcis-synthesis` builds 65,537 states. The
+    whole completion test binary takes 0.09 s natively, but under Miri this
+    test ran for nearly four hours without finishing, so the other 13 tests of
+    the `synthesis-completion` job never ran.
+
+  Each is skipped only in its own job, through `.github/miri-exclusions.json`
+  with its measured reason, and the native `rust` job of `ci.yml` still runs
+  both.
 - **Breaking change for stores and adopted contracts:** as in 2.7.0, a store
   records its contract identity, which ends with the evaluator digest, and
   that digest covers the release version in the workspace and crate
