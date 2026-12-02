@@ -17,7 +17,13 @@ concurrency:
 jobs:
   strict-artifact-sqlite-history:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 36 = ceil(23.1 x 1.52) minutes, measured 2026-12-02 from GitHub's job records: 23.1 min is the slowest
+    # completed job of the four SQLite shell workflows (project-laws, commit-evidence-outbox,
+    # strict-artifact-sqlite-history, catalog-authorized-transition); 1.52 is the spread of the identical
+    # project-laws test step over 7 completed runs on runner image 20261111.635 (797-1209 s). The former 25 min
+    # cut off at least four runs of each workflow between 2026-11-27 and 2026-12-02. Locally the slowest test
+    # makes the same syscalls on SQLite 3.53.2 and 3.54.1, so the spread is runner speed, not the SQLite upgrade.
+    timeout-minutes: 36
     steps:
       - name: Checkout exact source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
