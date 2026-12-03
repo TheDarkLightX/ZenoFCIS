@@ -4,6 +4,10 @@ def run(*a,cwd=None):return S.check_output(list(map(str,a)),cwd=cwd,text=True,st
 def logged(p,*a):
     with p.open("w") as f:r=S.run(list(map(str,a)),stdout=f,stderr=S.STDOUT)
     if r.returncode:print(p.read_text()[-12000:],file=sys.stderr);r.check_returncode()
+def stack_ref(instruction):
+    return re.search(r"\[(?:rsp|rbp)(?:[+-]|\])",instruction.replace(" ","")) is not None
+assert all(stack_ref(s) for s in ("mov QWORD PTR [rsp+0x20],rax","mov rax,QWORD PTR [rbp-0x8]","mov rax,[rsp]","mov rax,[rsp + 8]"))
+assert not any(stack_ref(s) for s in ("mov rax,rsp","mov rax,[r12+8]","push rbp","mov rax,[rsp2]"))
 assert run("git","rev-parse","HEAD",cwd=up).strip()=="e7238f7011619a4832794f36db8ff685ffc7eff8"
 src="cranelift/codegen/src/isa/x64/inst.isle"
 assert run("git","hash-object",src,cwd=up).strip()=="8a9eeb4820fac7dee2ede4ffb852085beeb05d15"
@@ -140,7 +144,7 @@ for stage in ("baseline","extension-only"):
                                 assert fn(arg)==ref(x,n,kind),(stem,high,x)
                             checks+=1
                 # Stack traffic is only a screening signal, not a proof of a particular SSA spill.
-                stack_refs=[i[2] for i in ins if re.search(r"\\[(?:rsp|rbp)(?:[+\\-]|\\])",i[2])]
+                stack_refs=[i[2] for i in ins if stack_ref(i[2])]
                 rows.append(dict(stage=stage,width=n,result_width=w,kind=kind,opt=opt,bmi1=feat,bytes=size,instructions=len(ins),body_hex=code.hex(),body_sha256=hashlib.sha256(code).hexdigest(),object_sha256=hashlib.sha256(obj.read_bytes()).hexdigest(),native_checks=checks,stack_references=stack_refs))
                 (out/"objects.json").write_text(json.dumps(rows,indent=2)+"\n")
     for suite in ("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif"):
