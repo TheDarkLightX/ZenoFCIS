@@ -67,7 +67,7 @@ for n in (8,16):
             if kind=="crossblock":
                 lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0","    brif v0, block1, block2","block1:",f"    v2 = uextend.i{w} v1","    return v2","block2:",f"    v3 = uextend.i{w} v1",f"    v4 = iconst.i{w} 7","    v5 = iadd v3, v4","    return v5"]
             elif kind=="phi_control":
-                lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0","    v2 = band_imm v0, 1","    brif v2, block1(v1), block1(v0)",f"block1(v3: i{n}):",f"    v4 = uextend.i{w} v3","    return v4"]
+                lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0",f"    v2 = iconst.i{n} 1","    v3 = band v0, v2","    brif v3, block1, block2","block1:","    jump block3(v1)","block2:","    jump block3(v0)",f"block3(v4: i{n}):",f"    v5 = uextend.i{w} v4","    return v5"]
             else:
                 lines=[f"function %{name}(i{n}, i64, i64) -> i{w} system_v {{","    sig0 = (i64) -> i64 system_v",f"block0(v0: i{n}, v1: i64, v2: i64):"]
                 results=[]
@@ -103,11 +103,18 @@ for stage in ("baseline","extension-only"):
         p.write_text(old.replace(needle,rule+needle))
         (out/"extension-only.patch").write_text(run("git","diff","--",src,cwd=up))
     logged(out/(stage+"-build.log"),"cargo","build","--locked","--manifest-path",up/"cranelift/Cargo.toml","--bin","clif-util")
+    # Compile every fixture before native replay so a malformed late fixture fails early.
+    # The upstream symbolic allocator checker verifies pre/post-allocation dataflow
+    # for these compilations, but does not prove the ISLE rewrite itself.
+    for (n,w,kind),(name,p) in fixtures.items():
+        for opt in ("speed","speed_and_size"):
+            for feat in ("false","true"):
+                stem=f"{stage}-{name}-{opt}-{feat}";obj=out/(stem+".o")
+                logged(out/(stem+".compile.log"),clif,"compile","--target","x86_64","--set","opt_level="+opt,"--set","has_bmi1="+feat,"--set","regalloc_checker=true","-o",obj,p)
     for (n,w,kind),(name,p) in fixtures.items():
         for opt in ("speed","speed_and_size"):
             for feat in ("false","true"):
                 stem=f"{stage}-{name}-{opt}-{feat}";obj=out/(stem+".o");so=out/(stem+".so")
-                logged(out/(stem+".compile.log"),clif,"compile","--target","x86_64","--set","opt_level="+opt,"--set","has_bmi1="+feat,"-o",obj,p)
                 dis=run("objdump","-dw","-Mintel",obj);(out/(stem+".disasm")).write_text(dis)
                 syms=[s.split() for s in run("nm","-S","--defined-only","--format=posix",obj).splitlines()]
                 ss=[s for s in syms if len(s)==4 and s[0]=="%"+name and s[1] in ("T","t")];assert len(ss)==1,ss
@@ -156,7 +163,7 @@ for a in rows:
     if a["stage"]!="baseline":continue
     b=next(v for v in rows if v["stage"]=="extension-only" and all(v[k]==a[k] for k in keys))
     pairs.append(dict(**{k:a[k] for k in keys},before=a["bytes"],after=b["bytes"],instructions_before=a["instructions"],instructions_after=b["instructions"],equal_body=a["body_sha256"]==b["body_sha256"]))
-summary=dict(upstream="e7238f7011619a4832794f36db8ff685ffc7eff8",checks=sum(v["native_checks"] for v in rows),pairs=pairs,scope="extension-only; exhaustive logical inputs, four sampled high patterns; pressure memory inputs correlated, return/stores/callback effects checked; no full refinement or speed claim")
+summary=dict(upstream="e7238f7011619a4832794f36db8ff685ffc7eff8",checks=sum(v["native_checks"] for v in rows),pairs=pairs,scope="extension-only; regalloc_checker=true for all A/B object compilations; exhaustive logical inputs, four sampled high patterns; pressure memory inputs correlated, return/stores/callback effects checked; no full refinement or speed claim")
 (out/"summary.json").write_text(json.dumps(summary,indent=2)+"\n");print(json.dumps(summary,indent=2))
 assert all(p["equal_body"] for p in pairs if p["kind"]=="control"),"unexpected change to unrelated narrow iadd"
 assert all(p["after"]<=p["before"] for p in pairs if p["kind"] in ("direct","multiuse","control")),"prior tested context grew; investigate"
