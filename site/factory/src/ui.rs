@@ -2,6 +2,7 @@
 //! Preparation bytes are transport data; each invocation binds a fresh immutable contract.
 use crate::{Result, checked};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use zeno_fcis_contract::internals::{
     declarations::{Declarations, Kind, Source},
     model::Contract,
@@ -198,7 +199,13 @@ fn delivery_text(atom: c::Atom<'_>) -> Option<String> {
         c::Atom::I128(value) => Some(value.to_string()),
         c::Atom::U128(value) => Some(value.to_string()),
         c::Atom::Enum { variant, .. } | c::Atom::Sum { variant, .. } => Some(variant.to_string()),
-        c::Atom::Bytes(bytes) => Some(bytes.iter().map(|b| format!("{b:02x}")).collect()),
+        c::Atom::Bytes(bytes) => Some(bytes.iter().fold(
+            String::with_capacity(bytes.len() * 2),
+            |mut hex, b| {
+                let _ = write!(hex, "{b:02x}");
+                hex
+            },
+        )),
         _ => None,
     }
 }
