@@ -101,6 +101,53 @@ jobs:
           set -e
           echo "$width_status" > "$out/ctz-width-spec.exit"
           tail -n 100 "$out/ctz-width-spec.log"
+          # The helper is unmodelled upstream. Do not add a contract for it:
+          # that could assume the very physical high-bit property being proved.
+          # Diagnose the identical reuse at the public lowering boundary, and
+          # the existing narrow-CTZ producer separately. These are NOT a
+          # compiler qualification of a replacement rule.
+          cp cranelift/codegen/src/isa/x64/lower.isle "$out/lower-original.isle"
+          for mode in producer direct mutant baseline; do
+            cp "$out/lower-original.isle" cranelift/codegen/src/isa/x64/lower.isle
+            MODE="$mode" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          mode=os.environ["MODE"]
+          if mode=="producer":
+              a="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
+              b="(rule tier1_ctz_diag_producer 1 (lower (ctz (ty_8_or_16 ty) src))"
+          elif mode=="baseline":
+              a="(rule (lower (uextend $I64 src))"
+              b="(rule tier1_ctz_diag_baseline (lower (uextend $I64 src))"
+          else:
+              a=";; Rules for `sextend` ;"
+              rhs="src" if mode=="direct" else "input"
+              b=f"""(rule tier1_ctz_diag_{mode} 10
+                (lower (uextend (ty_32_or_64 _) src @ (ctz (ty_8_or_16 _) input)))
+                {rhs})
+
+          """+a
+          assert s.count(a)==1, (mode,a,s.count(a))
+          p.write_text(s.replace(a,b))
+          PY
+            git diff -- cranelift/codegen/src/isa/x64/lower.isle > "$out/$mode.patch"
+            set +e
+            cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule "tier1_ctz_diag_$mode" --num-threads=3 > "$out/$mode.log" 2>&1
+            status=$?
+            set -e
+            echo "$status" > "$out/$mode.exit"
+            tail -n 70 "$out/$mode.log"
+            if test -d .veriisle; then
+              cp -a .veriisle "$out/veriisle-$mode"
+              rm -rf .veriisle
+            fi
+          done
+          cp "$out/lower-original.isle" cranelift/codegen/src/isa/x64/lower.isle
+          # Diagnostic status remains failure unless original helper passes.
+          # Direct and mutant results are evidence about verifier coverage,
+          # never a substitute for actual helper refinement.
           # Require actual applicable cases and zero expansion errors; a
           # successful exit with zero coverage is not a verification pass.
           test "$control" -eq 0 && test "$width_status" -eq 0
