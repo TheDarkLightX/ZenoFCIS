@@ -1,0 +1,87 @@
+name: tier1-ctz-extension-veriisle-20261204
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-extension-veriisle-20261204.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: e7238f7011619a4832794f36db8ff685ffc7eff8
+          path: upstream
+          persist-credentials: false
+      - name: Diagnose verifier coverage; do not add assumptions or exclude missing specs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-veriisle"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          git rev-parse HEAD > "$out/research-pin.txt"
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          test "$(git rev-parse HEAD)" = e7238f7011619a4832794f36db8ff685ffc7eff8
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8a9eeb4820fac7dee2ede4ffb852085beeb05d15
+          test "$(git hash-object cranelift/codegen/src/isa/x64/lower.isle)" = e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          cvc5 --version > "$out/cvc5.txt"
+          z3 --version > "$out/z3.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-veri-target"
+          # Known working documented x64 control; capture even failure.
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule iadd_base_case_32_or_64_lea --num-threads=3 > "$out/control.log" 2>&1
+          control=$?
+          set -e
+          echo "$control" > "$out/control.exit"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          anchor=";; Both extend instructions are guaranteed to load exactly the source type's size."
+          rule="""(rule tier1_ctz_result_extension 4
+                (extend_to_gpr src @ (ctz (ty_8_or_16 _) _) (ty_32_or_64 _) (ExtendKind.Zero))
+                src)
+
+          """
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,rule+anchor))
+          PY
+          git diff -- cranelift/codegen/src/isa/x64/inst.isle > "$out/extension-only.patch"
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule tier1_ctz_result_extension --num-threads=3 > "$out/ctz.log" 2>&1
+          candidate=$?
+          set -e
+          echo "$candidate" > "$out/ctz.exit"
+          # Capture expansion errors and solver summary rather than interpreting a zero exit code as proof.
+          find . -name errors.out -o -name summary.out | while IFS= read -r p; do
+            dest="$out/details/${p#./}"
+            mkdir -p "$(dirname "$dest")"
+            cp "$p" "$dest"
+          done
+          tail -n 100 "$out/control.log"
+          tail -n 100 "$out/ctz.log"
+          test "$control" -eq 0 && test "$candidate" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-veriisle-diagnostic
+          path: ${{ runner.temp }}/ctz-veriisle/
+          retention-days: 30
