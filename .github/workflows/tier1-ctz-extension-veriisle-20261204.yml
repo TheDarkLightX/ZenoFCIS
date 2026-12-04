@@ -78,7 +78,44 @@ jobs:
           done
           tail -n 100 "$out/control.log"
           tail -n 100 "$out/ctz.log"
-          test "$control" -eq 0 && test "$candidate" -eq 0
+          # First run reproduces the unmodified verifier's missing-spec result.
+          # Second run introduces ONLY the width extractor contract, mirroring
+          # the actual Rust helper and the existing ty_32_or_64 spec.
+          # No spec for CTZ's physical high bits or extend_to_gpr is assumed.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/prelude.isle")
+          s=p.read_text()
+          a="(decl ty_8_or_16 (Type) Type)"
+          spec="""(spec (ty_8_or_16 ty)
+                (match (or (= (:bits result) 8) (= (:bits result) 16)))
+                (provide (= result ty)))
+          """
+          assert s.count(a)==1
+          p.write_text(s.replace(a,spec+a))
+          PY
+          git diff -- cranelift/codegen/src/prelude.isle > "$out/width-spec-only.patch"
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule tier1_ctz_result_extension --num-threads=3 > "$out/ctz-width-spec.log" 2>&1
+          width_status=$?
+          set -e
+          echo "$width_status" > "$out/ctz-width-spec.exit"
+          tail -n 100 "$out/ctz-width-spec.log"
+          # Require actual applicable cases and zero expansion errors; a
+          # successful exit with zero coverage is not a verification pass.
+          test "$control" -eq 0 && test "$width_status" -eq 0
+          python3 - "$out/ctz-width-spec.log" <<'PY'
+          import re, sys
+          from pathlib import Path
+          s=Path(sys.argv[1]).read_text()
+          def count(label):
+              m=re.findall(r"^"+re.escape(label)+r":\s+(\d+)\s*$",s,re.M)
+              assert len(m)==1, (label,m)
+              return int(m[0])
+          n=count("Applicable")
+          assert n>0 and count("Verification passed")==n
+          assert count("Expansion errors")==count("Verification failed")==count("Verification unknown")==0
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
