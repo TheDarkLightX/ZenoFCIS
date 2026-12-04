@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(tables[0]["fieldType"], "105");
         assert_eq!(tables[0]["size"], 6);
         for entry in tables[0]["entries"].as_array().unwrap() {
-            let index = entry["index"].as_u64().unwrap() as usize;
+            let index = usize::try_from(entry["index"].as_u64().unwrap()).unwrap();
             assert_eq!(fields[index]["source"], "state");
             assert_eq!(fields[index]["path"], entry["path"]);
             assert_eq!(
