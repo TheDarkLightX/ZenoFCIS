@@ -1,0 +1,103 @@
+name: tier1-ctz-regression-20261129
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-regression-20261129.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+  CRANELIFT_FILETESTS_THREADS: '3'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 88b8d15bf0b2ff02fe31848da1376fa3d0c927fe
+          path: upstream
+          persist-credentials: false
+      - name: A/B regression and focused VeriISLE
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-regression"
+          mkdir -p "$out"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          git -C upstream rev-parse HEAD > "$out/wasmtime.txt"
+          test "$(git -C upstream hash-object cranelift/codegen/src/isa/x64/lower.isle)" = e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-regression-target"
+          clif="$CARGO_TARGET_DIR/debug/clif-util"
+          ft="$PWD/upstream/cranelift/filetests/filetests"
+          for stage in baseline candidate; do
+            if test "$stage" = candidate; then
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path("upstream/cranelift/codegen/src/isa/x64/lower.isle")
+          old=p.read_text()
+          needle="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
+          rule=""";; Experiment: the stop bit makes zero impossible and dominates all unspecified high bits.
+          ;; Priority 3 avoids conservative overlap with the priority-2 wide rule.
+          (rule tier1_ctz_narrow_nonzero 3 (lower (ctz (ty_8_or_16 ty) src))
+                (if-let false (has_bmi1))
+                (let ((stopbit Gpr (x64_or $I32 src (RegMemImm.Imm (u32_wrapping_shl 1 (ty_bits ty))))))
+                  (emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))))
+
+          """
+          assert old.count(needle)==1
+          p.write_text(old.replace(needle,rule+needle))
+          PY
+              git -C upstream diff -- cranelift/codegen/src/isa/x64/lower.isle > "$out/candidate.patch"
+            fi
+            cargo build --locked --manifest-path upstream/cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for suite in ctz-runtime i128-runtime exact-fallback exact-bmi1 x64 runtests; do
+              case "$suite" in
+                ctz-runtime) args=("$ft/runtests/ctz.clif");;
+                i128-runtime) args=("$ft/runtests/i128-bitops-count.clif");;
+                exact-fallback) args=("$ft/isa/x64/ctz.clif");;
+                exact-bmi1) args=("$ft/isa/x64/ctz-bmi1.clif");;
+                x64) args=("$ft/isa/x64");;
+                runtests) args=("$ft/runtests");;
+              esac
+              set +e
+              timeout 20m "$clif" test "${args[@]}" > "$out/$stage-$suite.log" 2>&1
+              status=$?
+              set -e
+              printf '%s\n' "$status" > "$out/$stage-$suite.exit"
+              echo "$stage $suite exit=$status"
+              tail -30 "$out/$stage-$suite.log"
+            done
+          done
+          # Preserve original expected assembly; no automatic blessing.
+          # VeriISLE coverage gaps and infrastructure failures are distinct from proofs.
+          set +e
+          sudo apt-get update > "$out/solver-install.log" 2>&1 && sudo apt-get install -y z3 cvc5 >> "$out/solver-install.log" 2>&1
+          install_status=$?
+          echo "$install_status" > "$out/solver-install.exit"
+          if test "$install_status" = 0; then
+            (z3 --version; cvc5 --version) > "$out/solver-versions.txt" 2>&1
+            (cd upstream && timeout 20m cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule tier1_ctz_narrow_nonzero) > "$out/veriisle.log" 2>&1
+            echo "$?" > "$out/veriisle.exit"
+            tail -80 "$out/veriisle.log"
+          fi
+          set -e
+          for f in "$out"/*.exit; do
+            test "$(cat "$f")" = 0
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-regression
+          path: ${{ runner.temp }}/ctz-regression/
+          retention-days: 30

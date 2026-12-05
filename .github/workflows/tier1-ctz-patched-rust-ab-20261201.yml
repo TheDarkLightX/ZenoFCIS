@@ -1,0 +1,190 @@
+name: tier1-ctz-patched-rust-ab-20261201
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-patched-rust-ab-20261201.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_DEV_OPT_LEVEL: '1'
+jobs:
+  reachability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: rust-lang/rustc_codegen_cranelift
+          ref: d10c285b61a52055169fef874d4027ba05fab5be
+          path: cg-clif
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 32656dc4873fcec5c8662aa937bd01acda3b2e85
+          path: upstream
+          persist-credentials: false
+      - name: Build pinned baseline and candidate Rust backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-rust-ab"
+          mkdir -p "$out"
+          cd "$GITHUB_WORKSPACE"
+          tc=nightly-2026-11-26
+          rustup toolchain install "$tc" --profile minimal --component rustc-dev --component rust-src --component llvm-tools
+          rustc +"$tc" -Vv > "$out/rustc.txt"
+          lscpu > "$out/cpu.txt"
+          git -C cg-clif rev-parse HEAD > "$out/cg-clif.txt"
+          git -C upstream rev-parse HEAD > "$out/wasmtime.txt"
+          test "$(git -C upstream hash-object cranelift/codegen/src/isa/x64/lower.isle)" = 4fde7e22208bb952cb4e998ce2dca3cab4784ec4
+          test "$(git -C upstream hash-object cranelift/filetests/filetests/isa/x64/ctz.clif)" = 3a3b1e441eeb2064780f25d56fbd6ee1e5fd0d71
+          cargo +"$tc" metadata --no-deps --format-version=1 --manifest-path upstream/Cargo.toml > "$out/upstream-metadata.json"
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          out=pathlib.Path(sys.argv[1])
+          src=pathlib.Path("cg-clif/Cargo.toml")
+          packages=json.loads((out/"upstream-metadata.json").read_text())["packages"]
+          patches={p["name"]:str(pathlib.Path(p["manifest_path"]).parent) for p in packages if p["name"].startswith("cranelift-") or p["name"] in {"wasmtime-internal-jit-debug","wasmtime-core"}}
+          assert "cranelift-codegen" in patches and "cranelift-frontend" in patches
+          src.write_text(src.read_text()+"\n[patch.crates-io]\n"+"\n".join(f'{k} = {{ path = "{v}" }}' for k,v in sorted(patches.items()))+"\n")
+          PY
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/cg-target"
+          export LD_LIBRARY_PATH="$(rustc +"$tc" --print sysroot)/lib"
+          cd cg-clif
+          cp Cargo.lock "$out/original-Cargo.lock"
+          cargo +"$tc" metadata --format-version=1 > "$out/resolved-metadata.json"
+          cp Cargo.lock "$out/resolved-Cargo.lock"
+          cp Cargo.toml "$out/cg-Cargo.toml"
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          out=pathlib.Path(sys.argv[1])
+          m=json.loads((out/"resolved-metadata.json").read_text())
+          ids={n["id"] for n in m["resolve"]["nodes"]}
+          c=[p for p in m["packages"] if p["id"] in ids and p["name"].startswith("cranelift-")]
+          assert c and all(p["source"] is None and "/upstream/" in p["manifest_path"] and p["version"]=="0.138.0" for p in c),c
+          PY
+          export RUSTFLAGS="-Zallow-features=rustc_private,f16,f128"
+          cargo +"$tc" build --locked --lib > "$out/baseline-build.log" 2>&1 || { tail -100 "$out/baseline-build.log"; exit 1; }
+          cp "$CARGO_TARGET_DIR/debug/librustc_codegen_cranelift.so" "$out/baseline-backend.so"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("../upstream/cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          key="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
+          assert s.count(key)==1
+          rule=""";; Experiment: the stop bit makes zero impossible and dominates all unspecified high bits.
+          ;; Priority 3 avoids conservative overlap with the priority-2 wide rule.
+          (rule tier1_ctz_narrow_nonzero 3 (lower (ctz (ty_8_or_16 ty) src))
+                (if-let false (has_bmi1))
+                (let ((stopbit Gpr (x64_or $I32 src (RegMemImm.Imm (u32_wrapping_shl 1 (ty_bits ty))))))
+                  (emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))))
+
+          """
+          p.write_text(s.replace(key,rule+key))
+          PY
+          git -C ../upstream diff -- cranelift/codegen/src/isa/x64/lower.isle > "$out/release-adapted.patch"
+          cargo +"$tc" build --locked --lib > "$out/candidate-build.log" 2>&1 || { tail -100 "$out/candidate-build.log"; exit 1; }
+          cp "$CARGO_TARGET_DIR/debug/librustc_codegen_cranelift.so" "$out/candidate-backend.so"
+          cmp Cargo.lock "$out/resolved-Cargo.lock"
+          sha256sum "$out/"*-backend.so > "$out/backend-hashes.txt"
+          cd "$out"
+          cat > idioms.rs <<'RS'
+          #![no_std]
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn trailing8(x: u8) -> u32 { x.trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn trailing16(x: u16) -> u32 { x.trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn bitmap8(mut x: u8) -> u32 {
+              let mut sum = 0u32;
+              while x != 0 {
+                  sum = sum.wrapping_add(x.trailing_zeros().wrapping_add(1));
+                  x &= x.wrapping_sub(1);
+              }
+              sum
+          }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn bitmap16(mut x: u16) -> u32 {
+              let mut sum = 0u32;
+              while x != 0 {
+                  sum = sum.wrapping_add(x.trailing_zeros().wrapping_add(1));
+                  x &= x.wrapping_sub(1);
+              }
+              sum
+          }
+          RS
+          cat > oracle.c <<'C'
+          #include <stdint.h>
+          #include <stdio.h>
+          extern uint32_t trailing8(uint8_t);
+          extern uint32_t trailing16(uint16_t);
+          extern uint32_t bitmap8(uint8_t);
+          extern uint32_t bitmap16(uint16_t);
+          static unsigned first(unsigned x, unsigned n) {
+              for (unsigned i=0;i<n;++i) if ((x>>i)&1u) return i;
+              return n;
+          }
+          static unsigned sum(unsigned x, unsigned n) {
+              unsigned r=0;
+              for (unsigned i=0;i<n;++i) if ((x>>i)&1u) r+=i+1;
+              return r;
+          }
+          int main(void) {
+              for (unsigned x=0;x<65536;++x) {
+                  if (trailing16(x)!=first(x,16) || bitmap16(x)!=sum(x,16)) return 1;
+                  if (x<256 && (trailing8(x)!=first(x,8) || bitmap8(x)!=sum(x,8))) return 2;
+              }
+              puts("131584 finite logical-input checks passed");
+          }
+          C
+          for stage in baseline candidate; do
+            for opt in 0 2; do
+              stem="$stage-opt$opt"
+              rustc +"$tc" -Zcodegen-backend="$out/$stage-backend.so" --edition=2024 --crate-type=lib --emit=obj -C panic=abort -C opt-level="$opt" -C target-cpu=x86-64 -C target-feature=-bmi1 idioms.rs -o "$stem.o" > "$stem.build.log" 2>&1 || { cat "$stem.build.log"; exit 1; }
+              objdump -drwC "$stem.o" > "$stem.disasm"
+              nm -S --defined-only --format=posix "$stem.o" > "$stem.symbols"
+              cc -O2 oracle.c "$stem.o" -o "$stem.bin"
+              "./$stem.bin" > "$stem.check"
+              cat "$stem.check" "$stem.symbols" "$stem.disasm"
+            done
+          done
+          rm -f *-backend.so
+          python3 - <<'PY'
+          import pathlib as P,json,re
+          names=("trailing8","trailing16","bitmap8","bitmap16")
+          sizes={}
+          for stage in ("baseline","candidate"):
+            for opt in (0,2):
+              stem=f"{stage}-opt{opt}"
+              symbols={l.split()[0]:int(l.split()[3],16) for l in P.Path(stem+".symbols").read_text().splitlines() if len(l.split())==4}
+              sizes[stem]={n:symbols[n] for n in names}
+          for name in names:
+            def body(stage):
+              t=P.Path(stage+"-opt2.disasm").read_text()
+              m=re.search(r"^[0-9a-f]+ <"+name+r">:\n(.*?)(?=\n\n|\Z)",t,re.M|re.S)
+              assert m,(stage,name)
+              return m.group(1)
+            a,b=body("baseline"),body("candidate")
+            assert re.search(r"\bbsf",a) and re.search(r"\bcmov",a),name
+            assert re.search(r"\bbsf",b) and not re.search(r"\bcmov",b),name
+            assert sizes["candidate-opt2"][name]<sizes["baseline-opt2"][name],name
+          r={"checks":4*131584,"sizes":sizes,"scope":"Rust source microcases, exhaustive logical inputs, same dependency lock, non-BMI1 target, no application-level throughput claim"}
+          P.Path("receipt.json").write_text(json.dumps(r,indent=2)+"\n")
+          print(json.dumps(r,indent=2))
+          PY
+          sha256sum *.rs *.c *.o *.disasm *.symbols *.check *.build.log *.patch *Cargo.lock receipt.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-rust-ab
+          path: ${{ runner.temp }}/ctz-rust-ab/
+          retention-days: 30
