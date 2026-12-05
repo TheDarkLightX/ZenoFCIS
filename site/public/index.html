@@ -33,9 +33,9 @@
       </p>
       <div class="actions">
         <a class="button primary" href="#factory">Watch the checkers work</a>
-        <a class="button" href="https://github.com/TheDarkLightX/ZenoFCIS/releases/tag/v2.7.0">Get 2.7.0</a>
+        <a class="button" href="https://github.com/TheDarkLightX/ZenoFCIS/releases/tag/v2.8.0">Get 2.8.0</a>
       </div>
-      <p class="facts"><span>Linux x86_64</span><span>Apple silicon macOS</span><span>Signed checksums</span></p>
+      <p class="facts"><span>Linux x86_64</span><span>Signed checksums</span></p>
     </div>
     <figure class="ledger" aria-labelledby="ledger-title">
       <div class="ledger-head">
@@ -100,16 +100,7 @@
   </div>
   <div class="releases">
     <article class="release">
-      <div class="when"><span class="ver">2.7.0</span><span class="chip released">RELEASED</span><span class="date">November 2026</span></div>
-      <ul>
-        <li><strong>Machine-code synthesis.</strong> Straight-line x86-64 and RV64I kernels over 64-bit words, proposed as raw bytes by a model or another proposer, or found by a bounded search over a declared instruction palette. A separate decoder and a full-word SMT check decide the declared property for every admitted input, and each counterexample is replayed concretely. A "no program" answer holds for that palette and machine model only.</li>
-        <li><strong>Full-width numbers.</strong> 256-bit signed and unsigned values, off by default. Verus proofs of the Rust bodies, under stated assumptions, cover comparison, construction, conversions, checked addition, subtraction and negation, and the multiply and divide methods. Full-width programs and applications remain open.</li>
-        <li><strong>Checked parsing.</strong> Syntax certificates are accepted by a checker with Verus soundness contracts, and lexing without diagnostics is proved to keep the original tokens. Refinement from the parser to the native checker remains open.</li>
-        <li><strong>ZAL.</strong> Experimental observation contracts, word-kernel profiles that lower controlled English to machine-code problems, explained ontology classification and a finite semantic library.</li>
-      </ul>
-    </article>
-    <article class="release">
-      <div class="when"><span class="ver">2.8.0</span><span class="chip dev">RELEASE SOURCE</span></div>
+      <div class="when"><span class="ver">2.8.0</span><span class="chip released">RELEASED</span><span class="date">December 2026</span></div>
       <div>
         <ul>
           <li><strong>Machine-code budget profiles.</strong> Kernels without the fixed 16-instruction limit. Checking is bounded by the solver time the caller grants, and a timeout is inconclusive, never a pass.</li>
@@ -150,10 +141,10 @@
 <section class="section landing" id="start" aria-labelledby="start-title">
   <div class="section-head">
     <p class="eyebrow">Get started</p>
-    <h2 id="start-title">Install 2.7.0 on Linux</h2>
+    <h2 id="start-title">Install 2.8.0 on Linux</h2>
   </div>
   <div class="code"><pre><span class="c"># Download the archive and the signed checksum list, then verify</span>
-VERSION=2.7.0
+VERSION=2.8.0
 ARCHIVE="zeno-fcis-$VERSION-x86_64-unknown-linux-gnu"
 BASE=https://github.com/TheDarkLightX/ZenoFCIS/releases/download/v$VERSION
 curl -fLO "$BASE/$ARCHIVE.tar.gz"
