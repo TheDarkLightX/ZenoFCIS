@@ -46,7 +46,10 @@ env:
 jobs:
   registered-isa-kernels:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Measured, 2.8.0: the realize step alone took 13 min 10 s on b6094165 (run 47428784287), and the job's other
+    # steps took 4 min 37 s in 2.7.0 (run 41384803589), 17 min 47 s together. 40 minutes is about twice that.
+    # The 15 minutes used before was set when the whole job took about 9 minutes. Re-measure when steps are added.
+    timeout-minutes: 40
     steps:
       - name: Checkout exact source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
