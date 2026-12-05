@@ -358,7 +358,8 @@ test('review_new_policy_and_preference_controls_are_killed',async()=>{
  const changed=lostEdit.step(search,{type:'DraftChanged',act:'money',draft:{...money,amount:'3000000001'}}).state;
  const done=lostEdit.step(changed,{type:'Result',identity:changed.identity,result:native.search,elapsed:1});
  assert.throws(()=>assert.equal(done.view.actions.find(a=>a.act==='money').enabled,false),assert.AssertionError,'lost-edit control recreates the live enablement defect');
- assert.throws(()=>releaseCopy(page.replace('2.6.0 is the current release source','Coming in 2.6')),assert.AssertionError);
+ const current=`${releaseFacts().source} is the current release source`;assert.ok(page.includes(current),current);
+ assert.throws(()=>releaseCopy(page.replace(current,'Coming in 2.6')),assert.AssertionError);
 });
 
 // Each re-review check is killed by its own witness, and the drawing fence by a planted failure.
