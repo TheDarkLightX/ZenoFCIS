@@ -391,17 +391,20 @@ test('rereview_residual_controls_are_killed',async()=>{
  const fence='try{paint(result.view,event);}\n    catch(error){',unfenced=(u,s)=>u.endsWith('/factory.js')?(assert.ok(s.includes(fence)),s.replace(fence,'paint(result.view,event);\n    if(false){const error=undefined;')):s;
  for(const act of Object.keys(PAINT_FAILURES))await assert.rejects(paintFailureFailsClosed(act,unfenced),assert.AssertionError,`${act}: the fence is what fails the run`);
  const {source:release,published}=releaseCopy(page);
+ // A control must change the page: once the source is published, name the release before it instead.
+ const older=published!==release?published:release.replace(/^([0-9]+)\.([0-9]+)\..*$/,(_,a,b)=>`${a}.${Number(b)-1}.0`);
+ const chip=published===release?[`<span class="ver">${release}</span><span class="chip released">RELEASED`,`<span class="ver">${release}</span><span class="chip dev">IN DEVELOPMENT`]:[`<span class="ver">${release}</span><span class="chip dev">RELEASE SOURCE`,`<span class="ver">${release.replace(/\.[0-9]+$/,'')}</span><span class="chip dev">IN DEVELOPMENT`];
  for(const [from,to] of [
-  [`the library built from the ${release} release source`,`the ${published} library`],
-  [`built from the ${release} release source`,`built from the ${published} release source`],
+  [`the library built from the ${release} release source`,`the ${older} library`],
+  [`built from the ${release} release source`,`built from the ${older} release source`],
   [`${release} is the current release source`,'Coming in 2.6'],
   [`${release.replace(/\.[0-9]+$/,'')} source`,'2.5 source'],
-  [`<span class="ver">${release}</span><span class="chip dev">RELEASE SOURCE`,`<span class="ver">${release.replace(/\.[0-9]+$/,'')}</span><span class="chip dev">IN DEVELOPMENT`],
+  chip,
   [`Install ${published} on Linux`,'Install 2.3.0 on Linux'],
   [`releases/tag/v${published}`,'releases/tag/v2.3.0'],
   ['nothing is sent to a server.',`nothing is sent to a server. It runs ZenoFCIS ${published}.`],
  ]){assert.ok(page.includes(from),from);assert.throws(()=>releaseCopy(page.replace(from,to)),assert.AssertionError,to);}
- assert.throws(()=>releaseFacts(undefined,text('../factory/Cargo.toml').replace(`"=${release}"`,`"=${published}"`)),assert.AssertionError,'a stale library pin');
+ assert.throws(()=>releaseFacts(undefined,text('../factory/Cargo.toml').replace(`"=${release}"`,`"=${older}"`)),assert.AssertionError,'a stale library pin');
  const patched=text('../Cargo.toml'),unpatched=patched.replace(/^zeno-fcis-contract = \{ path = .*$/m,'');
  assert.notEqual(unpatched,patched);assert.throws(()=>releaseFacts(undefined,undefined,unpatched),assert.AssertionError,'a library not built from this checkout');
 });
