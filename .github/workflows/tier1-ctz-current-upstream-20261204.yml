@@ -1,0 +1,46 @@
+name: tier1-ctz-current-upstream-20261204
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-current-upstream-20261204.yml', 'experiments/cranelift-tier1/ctz_result_extension_current_20261204.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+  CRANELIFT_FILETESTS_THREADS: '3'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 26f6ca575e955db17e8fe574fad5ac5be5fcb326
+          path: upstream
+          persist-credentials: false
+      - name: Pinned extension-only A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-result-extension"
+          mkdir -p "$out"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          lscpu > "$out/host.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-extension-target"
+          python3 experiments/cranelift-tier1/ctz_result_extension_current_20261204.py "$out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-result-extension
+          path: ${{ runner.temp }}/ctz-result-extension/
+          retention-days: 30
