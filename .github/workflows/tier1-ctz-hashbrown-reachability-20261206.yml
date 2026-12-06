@@ -95,6 +95,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           mkdir -p probe/src
           cat > probe/Cargo.toml <<'TOML'
+          # Standalone workload; do not enroll it in ZenoFCIS's workspace.
+          [workspace]
           [package]
           name = "ctz-hashbrown-probe"
           version = "0.0.0"
@@ -111,7 +113,7 @@ jobs:
           #[inline(never)]
           fn lookup(m: &Map, k: u64) -> Option<u64> { m.get(&k).copied() }
           #[inline(never)]
-          fn insert(m: &mut Map, k: u64, v: u64) { m.insert(k, v); }
+          fn insert(m: &mut Map, k: u64, v: u64) -> Option<u64> { m.insert(k, v) }
           #[inline(never)]
           fn remove(m: &mut Map, k: u64) -> Option<u64> { m.remove(&k) }
           fn main() {
@@ -122,7 +124,7 @@ jobs:
                   state ^= state << 13; state ^= state >> 7; state ^= state << 17;
                   let k = (state as usize) & 8191;
                   match (state >> 16) % 3 {
-                      0 => { insert(&mut m, k as u64, i); reference[k] = Some(i); }
+                      0 => { assert_eq!(insert(&mut m, k as u64, i), reference[k].replace(i)); }
                       1 => { assert_eq!(remove(&mut m, k as u64), reference[k].take()); }
                       _ => { assert_eq!(lookup(&m, k as u64), reference[k]); }
                   }
@@ -134,6 +136,7 @@ jobs:
           RS
           cd probe
           export CARGO_TARGET_DIR="$out/target" RUSTFLAGS="-Zcodegen-backend=cranelift -Ctarget-cpu=x86-64"
+          cargo metadata --no-deps --format-version 1 > "$out/probe-metadata.json"
           cargo build --release
           "$out/target/release/ctz-hashbrown-probe" | tee "$out/hashmap-native.txt"
           set +e
