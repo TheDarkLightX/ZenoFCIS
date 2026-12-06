@@ -9,7 +9,7 @@
 //! structural merge that finds disagreeing annotations stops the whole
 //! optimization as inconsistent.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use zeno_fcis_synthesis::finite::{Op, Program};
 
@@ -22,7 +22,7 @@ pub(crate) type ClassId = u32;
 pub(crate) type NodeId = u32;
 
 /// One instruction over e-classes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Ord, PartialOrd)]
 pub(crate) enum ENode {
     Input(u16),
     Int(i128),
@@ -38,19 +38,20 @@ pub(crate) enum ENode {
 
 impl ENode {
     /// Operand classes in instruction order.
-    pub(crate) fn children(self) -> Vec<ClassId> {
-        match self {
-            Self::Input(_) | Self::Int(_) | Self::Bool(_) => Vec::new(),
-            Self::Not(a) => vec![a],
+    pub(crate) fn children(self) -> impl ExactSizeIterator<Item = ClassId> {
+        // Select is the widest instruction. Only the prefix selected by
+        // the opcode is exposed, so every ClassId remains usable.
+        let (operands, arity) = match self {
+            Self::Input(_) | Self::Int(_) | Self::Bool(_) => ([0, 0, 0], 0),
+            Self::Not(a) => ([a, 0, 0], 1),
             Self::Add(a, b)
             | Self::Sub(a, b)
             | Self::Eq(a, b)
             | Self::Lt(a, b)
-            | Self::And(a, b) => {
-                vec![a, b]
-            }
-            Self::Select(c, a, b) => vec![c, a, b],
-        }
+            | Self::And(a, b) => ([a, b, 0], 2),
+            Self::Select(c, a, b) => ([c, a, b], 3),
+        };
+        operands.into_iter().take(arity)
     }
 
     fn map(self, mut f: impl FnMut(ClassId) -> ClassId) -> Self {
@@ -203,7 +204,9 @@ pub(crate) struct EGraph {
     domain: DomainInfo,
     nodes: Vec<NodeEntry>,
     classes: Vec<ClassEntry>,
-    memo: BTreeMap<ENode, NodeId>,
+    // Lookup uses the whole tagged, ordered ENode key. Scheduling uses the
+    // node and class ID lists, so bucket order cannot affect the optimizer.
+    memo: HashMap<ENode, NodeId>,
     dirty: Vec<ClassId>,
     live_classes: u32,
     merges: u64,
@@ -221,7 +224,7 @@ impl EGraph {
             domain,
             nodes: Vec::new(),
             classes: Vec::new(),
-            memo: BTreeMap::new(),
+            memo: HashMap::new(),
             dirty: Vec::new(),
             live_classes: 0,
             merges: 0,
@@ -700,4 +703,43 @@ fn merge_sorted(left: &[NodeId], right: &[NodeId]) -> Vec<NodeId> {
         }
     }
     merged
+}
+
+#[cfg(test)]
+#[test]
+fn structural_interning_checks_the_full_ordered_key_under_collisions() {
+    use std::hash::{BuildHasherDefault, Hasher};
+
+    #[derive(Default)]
+    struct Collide;
+    impl Hasher for Collide {
+        fn finish(&self) -> u64 {
+            0
+        }
+        fn write(&mut self, _: &[u8]) {}
+    }
+
+    let shapes = [
+        (ENode::Input(1), &[][..]),
+        (ENode::Int(1), &[]),
+        (ENode::Bool(true), &[]),
+        (ENode::Not(1), &[1]),
+        (ENode::Add(1, 2), &[1, 2]),
+        (ENode::Sub(1, 2), &[1, 2]),
+        (ENode::Sub(2, 1), &[2, 1]),
+        (ENode::Eq(1, 1), &[1, 1]),
+        (ENode::Lt(1, 2), &[1, 2]),
+        (ENode::And(1, 2), &[1, 2]),
+        (ENode::Select(1, 2, 3), &[1, 2, 3]),
+        (ENode::Select(1, 3, 2), &[1, 3, 2]),
+    ];
+    let mut index = HashMap::with_hasher(BuildHasherDefault::<Collide>::default());
+    for (id, (shape, operands)) in shapes.into_iter().enumerate() {
+        assert!(shape.children().eq(operands.iter().copied()));
+        assert_eq!(index.insert(shape, id), None);
+    }
+    for (id, (shape, _)) in shapes.into_iter().enumerate() {
+        assert_eq!(index.get(&shape), Some(&id));
+    }
+    assert_eq!(index.get(&ENode::Select(3, 2, 1)), None);
 }
