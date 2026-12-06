@@ -1,0 +1,169 @@
+name: tier1-ctz-hashbrown-reachability-20261206
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-hashbrown-reachability-20261206.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust-frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-12-05
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: rust-lang/hashbrown
+          ref: f5c588ae047169f30474a541668cc1a57cab2650
+          path: hashbrown
+          persist-credentials: false
+      - name: Compile actual pinned bitmask implementation and HashMap workload with cg_clif
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-hashbrown"
+          mkdir -p "$out"
+          test "$(git -C hashbrown rev-parse HEAD)" = f5c588ae047169f30474a541668cc1a57cab2650
+          test "$(git -C hashbrown hash-object src/control/bitmask.rs)" = 72283126cfd5df6f538e6fa379700507ecb457b4
+          test "$(git -C hashbrown hash-object src/control/group/sse2.rs)" = c502d780d80152cc9436b000089027d470e77c2c
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustc-codegen-cranelift-preview
+          rustc -Vv > "$out/rustc.txt"
+          rustup component list --installed > "$out/components.txt"
+          sha256sum "$(rustc --print sysroot)"/lib/rustlib/x86_64-unknown-linux-gnu/codegen-backends/*cranelift* > "$out/backend-sha256.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          cp hashbrown/src/control/bitmask.rs "$out/bitmask.rs"
+          cp hashbrown/src/control/group/sse2.rs "$out/sse2-source.rs"
+          cat > "$out/leaf.rs" <<'RS'
+          mod control {
+              pub mod group {
+                  pub type BitMaskWord = u16;
+                  pub type NonZeroBitMaskWord = core::num::NonZeroU16;
+                  pub const BITMASK_STRIDE: usize = 1;
+                  pub const BITMASK_ITER_MASK: BitMaskWord = !0;
+              }
+              pub mod bitmask;
+          }
+          use control::bitmask::BitMask;
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn mask_total(x: u16) -> usize { BitMask(x).trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn mask_first(x: u16) -> usize { BitMask(x).lowest_set_bit().unwrap_or(16) }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn positive_control(x: u8) -> u32 { x.trailing_zeros() }
+          #[unsafe(no_mangle)]
+          #[inline(never)]
+          pub extern "C" fn mask_iter(x: u16) -> u64 {
+              BitMask(x).into_iter().fold(0u64, |acc, i| acc.wrapping_mul(17).wrapping_add(i as u64 + 1))
+          }
+          fn main() {
+              for x in 0..=u16::MAX {
+                  let first = (0..16).find(|i| (x & (1 << i)) != 0).unwrap_or(16);
+                  let expected = (0..16).filter(|i| (x & (1 << i)) != 0)
+                      .fold(0u64, |acc, i| acc.wrapping_mul(17).wrapping_add(i as u64 + 1));
+                  assert_eq!(mask_total(std::hint::black_box(x)), first);
+                  assert_eq!(mask_first(std::hint::black_box(x)), first);
+                  assert_eq!(mask_iter(std::hint::black_box(x)), expected);
+              }
+              for x in 0..=u8::MAX {
+                  assert_eq!(positive_control(std::hint::black_box(x)), (0..8).find(|i| (x & (1 << i)) != 0).unwrap_or(8));
+              }
+              println!("leaf exhaustive masks 65536, positive control 256");
+          }
+          RS
+          # Use the unmodified module, with only its SSE2 group type/constant interface reproduced.
+          mkdir -p "$out/control"
+          cp "$out/bitmask.rs" "$out/control/bitmask.rs"
+          cd "$out"
+          rustc -Zcodegen-backend=cranelift --edition=2024 -Copt-level=3 -Ctarget-cpu=x86-64 --emit=link,llvm-ir leaf.rs -o leaf
+          ./leaf | tee leaf-native.txt
+          objdump -dw -Mintel leaf > leaf.disasm
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p probe/src
+          cat > probe/Cargo.toml <<'TOML'
+          [package]
+          name = "ctz-hashbrown-probe"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          hashbrown = { path = "../hashbrown", default-features = false, features = ["inline-more"] }
+          [profile.release]
+          codegen-units = 1
+          TOML
+          cat > probe/src/main.rs <<'RS'
+          use hashbrown::HashMap;
+          use std::hash::{BuildHasherDefault, DefaultHasher};
+          type Map = HashMap<u64, u64, BuildHasherDefault<DefaultHasher>>;
+          #[inline(never)]
+          fn lookup(m: &Map, k: u64) -> Option<u64> { m.get(&k).copied() }
+          #[inline(never)]
+          fn insert(m: &mut Map, k: u64, v: u64) { m.insert(k, v); }
+          #[inline(never)]
+          fn remove(m: &mut Map, k: u64) -> Option<u64> { m.remove(&k) }
+          fn main() {
+              let mut m = Map::with_hasher(Default::default());
+              let mut reference = vec![None; 8192];
+              let mut state = 1u64;
+              for i in 0..262144u64 {
+                  state ^= state << 13; state ^= state >> 7; state ^= state << 17;
+                  let k = (state as usize) & 8191;
+                  match (state >> 16) % 3 {
+                      0 => { insert(&mut m, k as u64, i); reference[k] = Some(i); }
+                      1 => { assert_eq!(remove(&mut m, k as u64), reference[k].take()); }
+                      _ => { assert_eq!(lookup(&m, k as u64), reference[k]); }
+                  }
+              }
+              for (k, v) in reference.iter().enumerate() { assert_eq!(lookup(&m, k as u64), *v); }
+              assert_eq!(m.len(), reference.iter().flatten().count());
+              println!("hashbrown mixed operations 262144 plus 8192 final lookups");
+          }
+          RS
+          cd probe
+          CARGO_TARGET_DIR="$out/target" RUSTFLAGS="-Zcodegen-backend=cranelift -Ctarget-cpu=x86-64" cargo rustc --release -- --emit=link,llvm-ir
+          "$out/target/release/ctz-hashbrown-probe" | tee "$out/hashmap-native.txt"
+          cp Cargo.lock "$out/probe-Cargo.lock"
+          cp src/main.rs "$out/hashmap.rs"
+          cd "$out"
+          python3 - <<'PY'
+          import pathlib, re, hashlib, json
+          root=pathlib.Path(".")
+          rows=[]
+          for f in sorted(root.rglob("*.opt.clif")):
+              data=f.read_bytes()
+              # Match direct SSA use, including CLIF's optional source-location prefix.
+              lines=[s.split(";")[0].strip() for s in data.decode().splitlines()]
+              ctz=[]
+              for line in lines:
+                  m=re.search(r"\b(v\d+)\s*=\s*ctz(?:\.(i\d+))?\s+(v\d+)\b",line)
+                  if m:
+                      for use in lines:
+                          n=re.search(r"\b(v\d+)\s*=\s*uextend\.(i32|i64)\s+"+m[1]+r"\b",use)
+                          if n: ctz.append(dict(producer=line,consumer=use))
+              rows.append(dict(path=str(f),sha256=hashlib.sha256(data).hexdigest(),direct_pairs=ctz))
+          assert rows, "no optimized CLIF dumps"
+          leaf=[r for r in rows if r["path"].endswith("positive_control.opt.clif")]
+          assert len(leaf)==1 and leaf[0]["direct_pairs"], "positive control did not expose direct CTZ extension"
+          app=[r for r in rows if r["path"].startswith("target/")]
+          assert app, "no application optimized CLIF dumps"
+          report=dict(scope="unpatched nightly cg_clif, not pinned Wasmtime A/B; direct SSA pattern only, operand width requires inspection; real HashMap source plus extracted bitmask leaf",files=rows,application_functions=len(app),application_direct_pairs=sum(len(r["direct_pairs"]) for r in app))
+          pathlib.Path("reachability.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("application functions",report["application_functions"],"direct pairs",report["application_direct_pairs"])
+          PY
+          # Keep source and all IR dumps, not bulky build intermediates.
+          mkdir -p "$out/ir"
+          find "$out/target" -name '*.clif' -type f -exec cp --parents {} "$out/ir" \;
+          rm -rf "$out/target"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctz-hashbrown-reachability
+          path: ${{ runner.temp }}/ctz-hashbrown
+          if-no-files-found: error
