@@ -83,8 +83,14 @@ jobs:
           mkdir -p "$out/control"
           cp "$out/bitmask.rs" "$out/control/bitmask.rs"
           cd "$out"
-          rustc -Zcodegen-backend=cranelift --edition=2024 -Copt-level=3 -Ctarget-cpu=x86-64 --emit=link,llvm-ir leaf.rs -o leaf
+          rustc -Zcodegen-backend=cranelift --edition=2024 -Copt-level=3 -Ctarget-cpu=x86-64 leaf.rs -o leaf
           ./leaf | tee leaf-native.txt
+          # cg_clif writes CLIF rather than LLVM IR; rustc can fail copying a nonexistent .ll.
+          set +e
+          rustc -Zcodegen-backend=cranelift --edition=2024 -Copt-level=3 -Ctarget-cpu=x86-64 --emit=llvm-ir leaf.rs > leaf-ir.log 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then grep -E 'could not copy.*\.ll.*No such file' leaf-ir.log; test -n "$(find . -name 'positive_control.opt.clif' -print -quit)"; fi
           objdump -dw -Mintel leaf > leaf.disasm
           cd "$GITHUB_WORKSPACE"
           mkdir -p probe/src
@@ -127,8 +133,14 @@ jobs:
           }
           RS
           cd probe
-          CARGO_TARGET_DIR="$out/target" RUSTFLAGS="-Zcodegen-backend=cranelift -Ctarget-cpu=x86-64" cargo rustc --release -- --emit=link,llvm-ir
+          export CARGO_TARGET_DIR="$out/target" RUSTFLAGS="-Zcodegen-backend=cranelift -Ctarget-cpu=x86-64"
+          cargo build --release
           "$out/target/release/ctz-hashbrown-probe" | tee "$out/hashmap-native.txt"
+          set +e
+          cargo rustc --release -- --emit=llvm-ir > "$out/hashmap-ir.log" 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then grep -E 'could not copy.*\.ll.*No such file' "$out/hashmap-ir.log"; test -n "$(find "$out/target" -name '*.opt.clif' -print -quit)"; fi
           cp Cargo.lock "$out/probe-Cargo.lock"
           cp src/main.rs "$out/hashmap.rs"
           cd "$out"
