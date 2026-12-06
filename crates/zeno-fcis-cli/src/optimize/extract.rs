@@ -96,14 +96,10 @@ fn costs(egraph: &EGraph, profiled: bool) -> BTreeMap<ClassId, (Cost, NodeId)> {
                 if profiled && !egraph.admits(node) {
                     continue;
                 }
-                let Some(cost) = node
-                    .children()
-                    .iter()
-                    .try_fold(Cost::of(node), |cost, child| {
-                        best.get(&egraph.find(*child))
-                            .map(|(child, _)| cost.plus(*child))
-                    })
-                else {
+                let Some(cost) = node.children().try_fold(Cost::of(node), |cost, child| {
+                    best.get(&egraph.find(child))
+                        .map(|(child, _)| cost.plus(*child))
+                }) else {
                     continue;
                 };
                 let better = match best.get(&class) {
@@ -153,11 +149,7 @@ fn needed(
 /// Whether `class` is reachable from the children of `node` under `choice`.
 fn reaches(egraph: &EGraph, choice: &Choice, node: ENode, class: ClassId) -> bool {
     let mut seen: BTreeSet<ClassId> = BTreeSet::new();
-    let mut stack: Vec<ClassId> = node
-        .children()
-        .into_iter()
-        .map(|c| egraph.find(c))
-        .collect();
+    let mut stack: Vec<ClassId> = node.children().map(|c| egraph.find(c)).collect();
     while let Some(current) = stack.pop() {
         if current == class {
             return true;
@@ -166,13 +158,7 @@ fn reaches(egraph: &EGraph, choice: &Choice, node: ENode, class: ClassId) -> boo
             continue;
         }
         if let Some(id) = choice.get(&current) {
-            stack.extend(
-                egraph
-                    .node(*id)
-                    .children()
-                    .into_iter()
-                    .map(|c| egraph.find(c)),
-            );
+            stack.extend(egraph.node(*id).children().map(|c| egraph.find(c)));
         }
     }
     false
@@ -292,8 +278,7 @@ fn emit(
             egraph
                 .node(*id)
                 .children()
-                .iter()
-                .all(|child| emitted.contains_key(&egraph.find(*child)))
+                .all(|child| emitted.contains_key(&egraph.find(child)))
         });
         let Some(entry) = ready else {
             // Impossible for an acyclic choice; refuse rather than loop.

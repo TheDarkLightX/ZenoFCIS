@@ -47,21 +47,78 @@ fn full(vars: usize) -> u8 {
     ((1_u16 << (1 << vars)) - 1) as u8
 }
 
+const CUT_ASSIGNMENTS: usize = 1 << CUT_LEAVES;
+const CUT_FUNCTIONS: usize = 1 << CUT_ASSIGNMENTS;
+
+/// Lift a local truth table into the three-leaf coordinate system. A support
+/// pattern identifies the ordered child positions to keep in each assignment.
+const fn truth_lifts() -> [[u8; CUT_FUNCTIONS]; CUT_ASSIGNMENTS] {
+    let mut table = [[0; CUT_FUNCTIONS]; CUT_ASSIGNMENTS];
+    let mut support = 0;
+    while support < CUT_ASSIGNMENTS {
+        let mut assignment = 0;
+        while assignment < CUT_ASSIGNMENTS {
+            let mut local = 0;
+            let mut local_bit = 0;
+            let mut position = 0;
+            while position < CUT_LEAVES {
+                if support & (1 << position) != 0 {
+                    local |= ((assignment >> position) & 1) << local_bit;
+                    local_bit += 1;
+                }
+                position += 1;
+            }
+            let mut function = 0;
+            while function < CUT_FUNCTIONS {
+                table[support][function] |= (((function >> local) & 1) as u8) << assignment;
+                function += 1;
+            }
+            assignment += 1;
+        }
+        support += 1;
+    }
+    table
+}
+
+static TRUTH_LIFTS: [[u8; CUT_FUNCTIONS]; CUT_ASSIGNMENTS] = truth_lifts();
+
 /// `function` over `from`, re-expressed over the superset `to`.
 fn expand(function: u8, from: &[ClassId], to: &[ClassId]) -> u8 {
-    let positions: Vec<usize> = from
-        .iter()
-        .map(|leaf| to.iter().position(|other| other == leaf).unwrap_or(0))
-        .collect();
-    (0..1_usize << to.len()).fold(0, |result, assignment| {
-        let local = positions
-            .iter()
-            .enumerate()
-            .fold(0, |local, (index, position)| {
-                local | (assignment >> position & 1) << index
-            });
-        result | (function >> local & 1) << assignment
-    })
+    let support = to.iter().enumerate().fold(0, |mask, (position, leaf)| {
+        mask | (usize::from(from.contains(leaf)) << position)
+    });
+    TRUTH_LIFTS[support][usize::from(function)] & full(to.len())
+}
+
+#[cfg(test)]
+#[test]
+fn all_cut_projections_match_literal_assignments() {
+    let identifiers = [7, 18, 41];
+    for parent_arity in 0..=CUT_LEAVES {
+        let to = &identifiers[..parent_arity];
+        for subset in 0..1 << parent_arity {
+            let from: Vec<_> = to
+                .iter()
+                .enumerate()
+                .filter_map(|(index, leaf)| (subset & (1 << index) != 0).then_some(*leaf))
+                .collect();
+            for function in 0..=full(from.len()) {
+                let mut expected = 0;
+                for row in 0..1 << parent_arity {
+                    let true_leaves: Vec<_> = to
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, leaf)| (row & (1 << index) != 0).then_some(*leaf))
+                        .collect();
+                    let child_row = from.iter().enumerate().fold(0, |index, (bit, leaf)| {
+                        index + (usize::from(true_leaves.contains(leaf)) << bit)
+                    });
+                    expected |= ((function >> child_row) & 1) << row;
+                }
+                assert_eq!(expand(function, &from, to), expected);
+            }
+        }
+    }
 }
 
 /// The cuts of every Boolean class through its cheapest e-node, and the
