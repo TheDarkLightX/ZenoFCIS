@@ -83,7 +83,15 @@ const fn truth_lifts() -> [[u8; CUT_FUNCTIONS]; CUT_ASSIGNMENTS] {
 static TRUTH_LIFTS: [[u8; CUT_FUNCTIONS]; CUT_ASSIGNMENTS] = truth_lifts();
 
 /// `function` over `from`, re-expressed over the superset `to`.
+///
+/// Requires `from` to be a subsequence of `to`: both sorted, without
+/// duplicates, and `to` at most [`CUT_LEAVES`] long. The lift table packs the
+/// kept parent positions in parent order, so any other order would read the
+/// wrong child bit. `combine` builds every `to` as a sorted, deduplicated
+/// union and checks its size; each cut's leaves are stored sorted.
 fn expand(function: u8, from: &[ClassId], to: &[ClassId]) -> u8 {
+    debug_assert!(to.len() <= CUT_LEAVES && to.windows(2).all(|pair| pair[0] < pair[1]));
+    debug_assert!(from.windows(2).all(|pair| pair[0] < pair[1]) && from.iter().all(|leaf| to.contains(leaf)));
     let support = to.iter().enumerate().fold(0, |mask, (position, leaf)| {
         mask | (usize::from(from.contains(leaf)) << position)
     });
