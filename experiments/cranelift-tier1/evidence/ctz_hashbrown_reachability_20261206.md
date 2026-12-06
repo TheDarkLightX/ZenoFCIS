@@ -23,3 +23,16 @@ Archive from run 47474893258 artifact 15913956473 SHA-256 772f8fa58b069efb42ef24
 ## Resume
 
 Inspect run 47666866327 and optimized CLIF for actual narrow operand width and direct uextend consumers. If scanner positive control fails, inspect original IR rather than accepting zero results. If real workload pattern survives, prepare an A/B at pinned Wasmtime or the exact frontend dependency revision, distinguish actual application from extracted leaf. Do not weaken producer-specific physical-register proof or claim full VeriISLE refinement. Existing draft #197 is titled bitselect and serves as the experimental branch history; no CTZ-specific upstream PR is claimed. CTZ remains independently derived, not a native ZenoFCIS discovery.
+
+## Actual frontend output recovered from first CI run
+
+Run 47666866327 completed with a driver error copying an expected LLVM .ll file; cg_clif emits CLIF, not LLVM IR. The compiler nevertheless produced 56 optimized CLIF function dumps. Downloaded artifact 15995410538 and independently matched SHA-256 ddcf1965d660a91140c0045778705386172b1853ef9fc4a0aee077f411a6f0a5. Actual frontend rustc 1.102.0-nightly commit 61893d56367670287cae0462cb6618d050a27b2f, not the separately inspected Rust main. Verified the following direct SSA uses with explicit widths from actual optimized IR (not handwritten CLIF):
+
+| Symbol | Producer | Consumer | Raw CLIF SHA-256 |
+|---|---|---|---|
+| mask_total | v2 = ctz.i16 v0 | v6 = uextend.i64 v2 | 7d45b630a24208f89549ec21231f3698a243805435bb704b7bf2251658fe6917 |
+| mask_first | v18 = ctz.i16 v0 | v39 = uextend.i64 v18 | 06c575822ec543b1fb57a56b678729c44d2dfbe3b03af080f144804f63c3b3be |
+| actual BitMaskIter::next | v23 = ctz.i16 v2 | v70 = uextend.i64 v23 | db7e14094e01e9e578f7b7a90a660241d61fbe1a3fb97b82b0673c445ba5aef5 |
+| positive_control | v2 = ctz.i8 v0 | v3 = uextend.i32 v2 | 119046660a867d5b607c8deb46f909a5d5c39bc3273c16f25c10a72fa0783980 |
+
+Exactly four such direct pairs across the 56 optimized function dumps. The iterator is the actual pinned hashbrown BitMask source included unchanged with its SSE2 group type/constants recreated; not yet whole-crate reachability. First run did not execute native Rust or full HashMap workload. Corrective commit 173f655ccf4536df59b2bab58d79146a4f4c335e separates native executable builds from IR dump commands, preserves diagnostic logs, permits only the identified .ll copy error when CLIF files exist, and retains the independent native oracle. Replacement run 47667079822 confirmed queued. No upstream mutation or new draft.
