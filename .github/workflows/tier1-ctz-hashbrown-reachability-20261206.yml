@@ -248,8 +248,20 @@ jobs:
           inputs=[]
           for i,(kind,row,body) in enumerate(positive+controls):
               p=evidence/f"input-{i:02d}.clif"
+              # Rust's dump prints raw userextname indexes for global symbols,
+              # but textual function declarations carry actual uX:Y names.
+              # Re-parsing without the missing table aliases globals with functions
+              # or leaves dangling indexes. Use a distinct symbolic namespace for
+              # size-only recompilation; never claim these bodies are linkable.
+              (evidence/f"input-{i:02d}.original.clif").write_text(body)
+              code="\n".join(l.split(";")[0] for l in body.splitlines())
+              assert not re.search(r"\bu4294967295:",code)
+              refs=re.findall(r"\buserextname(\d+)\b",code)
+              body,n=re.subn(r"(?m)^(\s*gv\d+\s*=\s*symbol\s+(?:colocated\s+)?)userextname(\d+)\b",r"\g<1>u4294967295:\2",body)
+              assert n==len(refs)
+              assert not re.search(r"\buserextname\d+\b","\n".join(l.split(";")[0] for l in body.splitlines()))
               p.write_text(body)
-              inputs.append(dict(id=i,kind=kind,original=row["path"],original_sha256=row["sha256"],input_sha256=sha(p.read_bytes()),direct_pairs=row["direct_pairs"]))
+              inputs.append(dict(id=i,kind=kind,original=row["path"],original_sha256=row["sha256"],pre_normalization_sha256=sha((evidence/f"input-{i:02d}.original.clif").read_bytes()),input_sha256=sha(p.read_bytes()),direct_pairs=row["direct_pairs"],symbol_mapping={f"userextname{j}":f"u4294967295:{j}" for j in sorted(set(refs))}))
           save("inputs.json",inputs)
           path=up/source
           original=path.read_text()
@@ -281,7 +293,7 @@ jobs:
                       lines=re.findall(r"(?m)^\.byte ([0-9, ]+)$",proc.stdout)
                       if len(lines)==1:
                           data=bytes(int(x) for x in lines[0].split(","))
-                          rec.update(bytes=len(data),body_sha256=sha(data))
+                          rec.update(bytes=len(data),body_sha256=sha(data),relocations=re.findall(r"(?m)^reloc_external: .+$",proc.stdout),traps=re.findall(r"(?m)^trap: .+$",proc.stdout))
                           (evidence/f"{stage}-{i:02d}.bin").write_bytes(data)
                       else:
                           rec["error"]="expected one machine-code buffer"
@@ -294,14 +306,14 @@ jobs:
               a,b=(next(x for x in rows if x["id"]==row["id"] and x["stage"]==s) for s in ("baseline","candidate"))
               r=dict(row)
               if "bytes" in a and "bytes" in b:
-                  r.update(before=a["bytes"],after=b["bytes"],delta=b["bytes"]-a["bytes"],equal_body=a["body_sha256"]==b["body_sha256"])
+                  r.update(before=a["bytes"],after=b["bytes"],delta=b["bytes"]-a["bytes"],equal_body=a["body_sha256"]==b["body_sha256"],equal_relocations=a["relocations"]==b["relocations"],equal_traps=a["traps"]==b["traps"])
               else:
                   r["status"]="unqualified"
               summary.append(r)
-          save("summary.json",dict(upstream=pin,source_blob=blob,scope="recompilation of actual optimized Rust CLIF with both compiler checkers; machine-code buffer bytes including padding/data and unresolved relocation fields, not linked application or runtime timing",rows=summary))
+          save("summary.json",dict(upstream=pin,source_blob=blob,scope="recompilation of actual optimized Rust CLIF with both compiler checkers; machine-code buffer bytes including padding/data and unresolved relocation fields; raw global references normalized into separate symbolic namespace; original link identities unavailable; not linked application or runtime timing",rows=summary))
           print(json.dumps(summary,indent=2))
           assert all("before" in r for r in summary), "some inputs were not qualified"
-          assert all(r["equal_body"] for r in summary if r["kind"]=="no_ctz_control"), "unexpected control change"
+          assert all(r["equal_body"] and r["equal_relocations"] and r["equal_traps"] for r in summary if r["kind"]=="no_ctz_control"), "unexpected control change"
           PY
           python3 -m py_compile "$out/recompile.py"
           python3 "$out/recompile.py" "$out"
