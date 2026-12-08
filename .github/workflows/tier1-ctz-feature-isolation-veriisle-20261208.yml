@@ -1,0 +1,135 @@
+name: tier1-ctz-feature-isolation-veriisle-20261208
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-feature-isolation-veriisle-20261208.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 5fdd7a904a8bc40d1e37aec6f2bf7c7a532d70ea
+          path: upstream
+          persist-credentials: false
+      - name: Isolate instruction semantics from unsupported feature predicate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-feature-isolation-veri"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          git rev-parse HEAD > "$out/research-pin.txt"
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          test "$(git rev-parse HEAD)" = 5fdd7a904a8bc40d1e37aec6f2bf7c7a532d70ea
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 99e810e179372981c63fa48affb650023b5fb467
+          test "$(git hash-object cranelift/codegen/src/isa/x64/lower.isle)" = e4ce4606ee58f20b53359ef06022add5c1715e76
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          cvc5 --version > "$out/cvc5.txt"
+          z3 --version > "$out/z3.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-fused-target"
+          # Named controls and candidates are tested separately; no global padding assumption,
+          # helper spec, skipped TODO, or missing-spec exclusion is introduced.
+          source=cranelift/codegen/src/isa/x64/lower.isle
+          cp "$source" "$out/lower-original.isle"
+          for mode in control add_reuse ctz_reuse fused_bsf fused_tzcnt mutant_bsf mutant_tzcnt; do
+            cp "$out/lower-original.isle" "$source"
+            MODE="$mode" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          mode=os.environ["MODE"]
+          if mode=="control":
+              raise SystemExit(0)
+          anchor=";; Rules for `sextend` ;"
+          assert s.count(anchor)==1
+          if mode=="add_reuse":
+              # Diagnostic of an existing upstream optimization, at public lower boundary.
+              rule="""(rule tier1_add_reuse 10
+                (lower (uextend $I64 src @ (iadd $I32 _ _)))
+                src)"""
+          elif mode=="ctz_reuse":
+              rule="""(rule tier1_ctz_reuse 10
+                (lower (uextend $I64 src @ (ctz $I16 _)))
+                src)"""
+          else:
+              # Start with exactly i16 -> i64, the real hashbrown pattern.
+              # Explicit computation avoids depending on physical padding of a prior SSA value.
+              # Input's upper bits remain unconstrained. The sentinel dominates them.
+              # The has_bmi1 condition is deliberately omitted ONLY in this verifier
+              # experiment to separate its missing spec from instruction semantics.
+              # The unguarded TZCNT rule is NOT valid for generic x64 deployment.
+              # This may duplicate a live CTZ, so this is a diagnostic, NOT a replacement
+              # for the existing extension-only optimization without cost/legality evidence.
+              bsf=mode.endswith("bsf")
+              sentinel=32768 if mode.startswith("mutant") else 65536
+              rhs="(emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))" if bsf else "(x64_tzcnt $I32 stopbit)"
+              rule=f"""(rule tier1_{mode} 10
+                (lower (uextend $I64 (ctz $I16 input)))
+                (let ((stopbit Gpr (x64_or $I32 input (RegMemImm.Imm {sentinel}))))
+                  {rhs}))"""
+          p.write_text(s.replace(anchor,rule+"\n\n"+anchor))
+          PY
+            git diff -- "$source" > "$out/$mode.patch"
+            rule="tier1_$mode"
+            if test "$mode" = control; then rule=iadd_base_case_32_or_64_lea; fi
+            set +e
+            cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule "$rule" --no-skip-todo --num-threads=3 > "$out/$mode.log" 2>&1
+            status=$?
+            set -e
+            echo "$status" > "$out/$mode.exit"
+            tail -n 70 "$out/$mode.log"
+            if test -d .veriisle; then
+              cp -a .veriisle "$out/veriisle-$mode"
+              rm -rf .veriisle
+            fi
+          done
+          cp "$out/lower-original.isle" "$source"
+          python3 - "$out" <<'PY'
+          import json,re,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          labels=["Applicable","Expansion errors","Verification passed","Verification failed","Verification unknown"]
+          rows={}
+          for mode in ("control","add_reuse","ctz_reuse","fused_bsf","fused_tzcnt","mutant_bsf","mutant_tzcnt"):
+              log=(p/(mode+".log")).read_text()
+              row={"exit":int((p/(mode+".exit")).read_text())}
+              for label in labels:
+                  matches=re.findall(r"^"+re.escape(label)+r":\s+(\d+)\s*$",log,re.M)
+                  row[label]=int(matches[0]) if len(matches)==1 else None
+              row["verified"]=row["exit"]==0 and row["Applicable"] is not None and row["Applicable"]>0 and row["Verification passed"]==row["Applicable"] and all(row[k]==0 for k in ("Expansion errors","Verification failed","Verification unknown"))
+              row["counterexample"]=row["Verification failed"] is not None and row["Verification failed"]>0 and row["Expansion errors"]==0
+              rows[mode]=row
+          print(json.dumps(rows,indent=2))
+          (p/"summary.json").write_text(json.dumps(rows,indent=2)+"\n")
+          assert rows["control"]["verified"], "positive control failed"
+          # Mutant detection is required before claiming a fused proof.
+          for kind in ("bsf","tzcnt"):
+              if rows["fused_"+kind]["verified"]:
+                  assert rows["mutant_"+kind]["counterexample"], "mutant not rejected with actual counterexample"
+          # Diagnostic completion is not a proof of the existing extension-only rule.
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-feature-isolation-veriisle
+          path: ${{ runner.temp }}/ctz-feature-isolation-veri/
+          retention-days: 30
