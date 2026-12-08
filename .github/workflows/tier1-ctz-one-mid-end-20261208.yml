@@ -179,7 +179,7 @@ jobs:
           PY
             fi
             set +e
-            cargo run --locked -p cranelift-isle-veri --bin veri -- --name opt --only-root simplify --rule tier1_ctz_eq_one --no-skip-todo --num-threads=3 > "$out/$mode-veri.log" 2>&1
+            cargo run --locked -p cranelift-isle-veri --bin veri -- --name opt --rule tier1_ctz_eq_one --no-skip-todo --num-threads=3 > "$out/$mode-veri.log" 2>&1
             status=$?
             set -e
             echo "$status" > "$out/$mode-veri.exit"
