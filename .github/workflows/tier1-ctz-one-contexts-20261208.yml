@@ -45,9 +45,9 @@ jobs:
           """
           tails={
             "single":"    v4 = uextend.i64 v3\n    return v4\n",
-            "shared":"    v4 = uextend.i64 v3\n    v5 = ishl_imm v1, 1\n    v6 = iadd v5, v4\n    return v6\n",
+            "shared":"    v4 = uextend.i64 v3\n    v5 = ishl v1, v2\n    v6 = iadd v5, v4\n    return v6\n",
             "branch":"    brif v3, block1, block2\nblock1:\n    v4 = iconst.i64 17\n    return v4\nblock2:\n    v5 = iconst.i64 43\n    return v5\n",
-            "sharedbranch":"    brif v3, block1, block2\nblock1:\n    v4 = iadd_imm v1, 17\n    return v4\nblock2:\n    v5 = iadd_imm v1, 43\n    return v5\n",
+            "sharedbranch":"    brif v3, block1, block2\nblock1:\n    v4 = iconst.i64 17\n    v5 = iadd v1, v4\n    return v5\nblock2:\n    v6 = iconst.i64 43\n    v7 = iadd v1, v6\n    return v7\n",
             "control":"    v4 = uextend.i64 v3\n    return v4\n",
           }
           for name,tail in tails.items():
@@ -83,7 +83,7 @@ jobs:
                       if test "$bmi" = bmi1; then args+=(--set has_bmi1=true); else args+=(--set has_bmi1=false); fi
                     fi
                     stem="$out/$stage.$name.$target.$opt.$bmi"
-                    "$CARGO_TARGET_DIR/debug/clif-util" compile -p --target "$target" --set "opt_level=$opt" "${args[@]}" -o "$stem.o" "$out/$name.clif" > "$stem.log" 2>&1
+                    "$CARGO_TARGET_DIR/debug/clif-util" compile -p --target "$target" --set "opt_level=$opt" "${args[@]}" -o "$stem.o" "$out/$name.clif" > "$stem.log" 2>&1 || { cat "$stem.log"; exit 1; }
                     nm -S --defined-only --format=posix "$stem.o" > "$stem.nm"
                     if test "$target" = x86_64-unknown-linux-gnu; then
                       objdump -dw -Mintel "$stem.o" > "$stem.disasm"
