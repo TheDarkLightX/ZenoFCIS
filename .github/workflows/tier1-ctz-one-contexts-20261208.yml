@@ -1,0 +1,138 @@
+name: tier1-ctz-one-contexts-20261208
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-one-contexts-20261208.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  contexts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 1c1d240c14b4751b1eb0574163919a8745177428
+          persist-credentials: false
+      - name: Compare shared producer and branch contexts across targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-contexts"
+          mkdir -p "$out"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-context-target"
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/opts/icmp.isle
+          test "$(git hash-object "$src")" = a08e3d927b3db1e282d4239fda7bede8dee10fed
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          nm --version > "$out/nm.txt"
+          gcc --version > "$out/gcc.txt"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          common="""    v1 = ctz v0
+              v2 = iconst.i64 1
+              v3 = icmp eq v1, v2
+          """
+          tails={
+            "single":"    v4 = uextend.i64 v3\n    return v4\n",
+            "shared":"    v4 = uextend.i64 v3\n    v5 = ishl_imm v1, 1\n    v6 = iadd v5, v4\n    return v6\n",
+            "branch":"    brif v3, block1, block2\nblock1:\n    v4 = iconst.i64 17\n    return v4\nblock2:\n    v5 = iconst.i64 43\n    return v5\n",
+            "sharedbranch":"    brif v3, block1, block2\nblock1:\n    v4 = iadd_imm v1, 17\n    return v4\nblock2:\n    v5 = iadd_imm v1, 43\n    return v5\n",
+            "control":"    v4 = uextend.i64 v3\n    return v4\n",
+          }
+          for name,tail in tails.items():
+              c=common.replace("iconst.i64 1","iconst.i64 2") if name=="control" else common
+              (p/(name+".clif")).write_text("function %"+name+"(i64) -> i64 {\nblock0(v0: i64):\n"+c+tail+"}\n")
+          PY
+          for stage in baseline patched; do
+            if test "$stage" = patched; then
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/opts/icmp.isle")
+          s=p.read_text()
+          anchor=";; ctz(X) == 0  iff  the LSB of X is 1, i.e.  (X & 1) != 0."
+          assert s.count(anchor)==1
+          rule=""";; CTZ(X)==1 iff its low two bits are 10 (including the zero case).
+          (rule tier1_ctz_eq_one
+            (simplify (eq result_ty (ctz $I64 x) (iconst_u $I64 1)))
+            (eq result_ty (band $I64 x (iconst_u $I64 3)) (iconst_u $I64 2)))
+
+          """
+          p.write_text(s.replace(anchor,rule+anchor))
+          PY
+              git diff -- "$src" > "$out/candidate.patch"
+            fi
+            cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for name in single shared branch sharedbranch control; do
+              for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu; do
+                for opt in speed speed_and_size; do
+                  for bmi in generic bmi1; do
+                    if test "$bmi" = bmi1 && test "$target" != x86_64-unknown-linux-gnu; then continue; fi
+                    args=()
+                    if test "$target" = x86_64-unknown-linux-gnu; then
+                      if test "$bmi" = bmi1; then args+=(--set has_bmi1=true); else args+=(--set has_bmi1=false); fi
+                    fi
+                    stem="$out/$stage.$name.$target.$opt.$bmi"
+                    "$CARGO_TARGET_DIR/debug/clif-util" compile -p --target "$target" --set "opt_level=$opt" "${args[@]}" -o "$stem.o" "$out/$name.clif" > "$stem.log" 2>&1
+                    nm -S --defined-only --format=posix "$stem.o" > "$stem.nm"
+                    if test "$target" = x86_64-unknown-linux-gnu; then
+                      objdump -dw -Mintel "$stem.o" > "$stem.disasm"
+                      gcc -shared -o "$stem.so" "$stem.o"
+                    fi
+                  done
+                done
+              done
+            done
+          done
+          python3 - "$out" <<'PY'
+          import ctypes as C, hashlib, json, random, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          rng=random.Random(20261208)
+          inputs=[(h<<16)|l for h in (0,(1<<48)-1) for l in range(65536)]
+          inputs += [rng.getrandbits(64) for _ in range(10000)]
+          bmi_available="bmi1" in Path("/proc/cpuinfo").read_text().split("flags",1)[1].splitlines()[0].split()
+          rows=[]
+          for f in sorted(p.glob("*.o")):
+              stage,name,target,opt,bmi=f.name[:-2].split(".")
+              syms=[l.split() for l in Path(str(f)[:-2]+".nm").read_text().splitlines()]
+              sym=[s for s in syms if len(s)==4 and s[0]=="%"+name and s[1] in ("T","t")]
+              assert len(sym)==1,(f,syms)
+              size=int(sym[0][3],16)
+              checks=0
+              if target.startswith("x86_64") and (bmi!="bmi1" or bmi_available):
+                  lib=C.CDLL(str(Path(str(f)[:-2]+".so"))); fn=getattr(lib,"%"+name)
+                  fn.argtypes=[C.c_uint64]; fn.restype=C.c_uint64
+                  for x in inputs:
+                      n=64 if not x else (x&-x).bit_length()-1
+                      b=int(n==1)
+                      expected={"single":b,"shared":2*n+b,"branch":17 if b else 43,"sharedbranch":n+(17 if b else 43),"control":int(n==2)}[name]
+                      assert fn(x)==expected,(f.name,x,expected)
+                      checks+=1
+              rows.append(dict(stage=stage,name=name,target=target,opt=opt,bmi=bmi,bytes=size,checks=checks,object_sha256=hashlib.sha256(f.read_bytes()).hexdigest()))
+          by={(r["stage"],r["name"],r["target"],r["opt"],r["bmi"]):r for r in rows}
+          pairs=[]
+          for r in rows:
+              if r["stage"]!="baseline": continue
+              q=by["patched",r["name"],r["target"],r["opt"],r["bmi"]]
+              pairs.append(dict(name=r["name"],target=r["target"],opt=r["opt"],bmi=r["bmi"],baseline_bytes=r["bytes"],patched_bytes=q["bytes"],delta=q["bytes"]-r["bytes"]))
+          assert len(rows)==100 and len(pairs)==50
+          receipt=dict(rows=rows,pairs=pairs,regressions=[r for r in pairs if r["delta"]>0],scope="ELF function symbol sizes; x64 native selected finite tests only; cross target compile only; no throughput claim")
+          (p/"context-catalog.json").write_text(json.dumps(receipt,indent=2))
+          print(json.dumps(receipt,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctz-one-contexts
+          path: ${{ runner.temp }}/ctz-contexts/
