@@ -72,10 +72,13 @@ callback_lib=C.CDLL(str(out/"pressure_callback.so"))
 callback_addr=C.cast(callback_lib.pressure_callback,C.c_void_p).value
 for n in (8,16):
     for w in (32,64):
-        for kind in ("crossblock","phi_control","pressure"):
+        for kind in ("crossblock","colive","phi_control","pressure"):
             name=f"ctz_{n}_{w}_{kind}"
             if kind=="crossblock":
                 lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0","    brif v0, block1, block2","block1:",f"    v2 = uextend.i{w} v1","    return v2","block2:",f"    v3 = uextend.i{w} v1",f"    v4 = iconst.i{w} 7","    v5 = iadd v3, v4","    return v5"]
+            elif kind=="colive":
+                # Both original count and extension are needed on the same executed path.
+                lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0",f"    v2 = uextend.i{w} v1","    brif v0, block1, block2","block1:","    v3 = bxor v1, v0",f"    v4 = uextend.i{w} v3","    v5 = iadd v2, v4","    return v5","block2:","    return v2"]
             elif kind=="phi_control":
                 lines=[f"function %{name}(i{n}) -> i{w} {{",f"block0(v0: i{n}):","    v1 = ctz v0",f"    v2 = iconst.i{n} 1","    v3 = band v0, v2","    brif v3, block1, block2","block1:","    jump block3(v1)","block2:","    jump block3(v0)",f"block3(v4: i{n}):",f"    v5 = uextend.i{w} v4","    return v5"]
             else:
@@ -130,7 +133,7 @@ def ref(x,n,kind):
     if kind=="crossblock":return ctz(x,n)+(7 if x==0 else 0)
     if kind=="phi_control":return ctz(x,n) if x&1 else x
     v=next((i for i in range(n) if (x>>i)&1),n)
-    return v+(v^x) if kind=="multiuse" else v
+    return v+(v^x) if kind=="multiuse" or (kind=="colive" and x!=0) else v
 clif=P.Path(os.environ["CARGO_TARGET_DIR"])/"debug/clif-util"
 rows=[]; flags=P.Path("/proc/cpuinfo").read_text().split("flags")[1].splitlines()[0].split()
 for stage in ("baseline","fused"):
@@ -190,7 +193,7 @@ for stage in ("baseline","fused"):
                             checks+=1
                 # Stack traffic is only a screening signal, not a proof of a particular SSA spill.
                 stack_refs=[i[2] for i in ins if stack_ref(i[2])]
-                rows.append(dict(stage=stage,width=n,result_width=w,kind=kind,opt=opt,bmi1=feat,bytes=size,instructions=len(ins),body_hex=code.hex(),body_sha256=hashlib.sha256(code).hexdigest(),object_sha256=hashlib.sha256(obj.read_bytes()).hexdigest(),native_checks=checks,stack_references=stack_refs))
+                rows.append(dict(stage=stage,width=n,result_width=w,kind=kind,opt=opt,bmi1=feat,bytes=size,instructions=len(ins),body_hex=code.hex(),body_sha256=hashlib.sha256(code).hexdigest(),object_sha256=hashlib.sha256(obj.read_bytes()).hexdigest(),native_checks=checks,ctz_ops=sum(bool(re.match(r"(?:bsf|tzcnt)\s",i[2])) for i in ins),stack_references=stack_refs))
                 (out/"objects.json").write_text(json.dumps(rows,indent=2)+"\n")
     for suite in ("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif"):
         log=out/(stage+"-"+suite.replace("/","-")+".log")
@@ -200,7 +203,7 @@ pairs=[];keys=("width","result_width","kind","opt","bmi1")
 for a in rows:
     if a["stage"]!="baseline":continue
     b=next(v for v in rows if v["stage"]=="fused" and all(v[k]==a[k] for k in keys))
-    pairs.append(dict(**{k:a[k] for k in keys},before=a["bytes"],after=b["bytes"],instructions_before=a["instructions"],instructions_after=b["instructions"],equal_body=a["body_sha256"]==b["body_sha256"]))
+    pairs.append(dict(**{k:a[k] for k in keys},before=a["bytes"],after=b["bytes"],instructions_before=a["instructions"],instructions_after=b["instructions"],ctz_ops_before=a["ctz_ops"],ctz_ops_after=b["ctz_ops"],equal_body=a["body_sha256"]==b["body_sha256"]))
 summary=dict(upstream="b66d03eaff7fe193a764e0755aa0451dc69a24de",checks=sum(v["native_checks"] for v in rows),pairs=pairs,scope="fused; regalloc_checker=true for all A/B object compilations; exhaustive logical inputs, four sampled high patterns; pressure memory inputs correlated, return/stores/callback effects checked; no full refinement or speed claim")
 (out/"summary.json").write_text(json.dumps(summary,indent=2)+"\n");print(json.dumps(summary,indent=2))
 assert all(p["equal_body"] for p in pairs if p["kind"]=="control"),"unexpected change to unrelated narrow iadd"
@@ -216,7 +219,15 @@ for r,_ in corpus:
 (appdir/"pairs.json").write_text(json.dumps(app_pairs,indent=2)+"\n")
 print(json.dumps(app_pairs,indent=2))
 assert all(r["equal_body"] and r["equal_relocations"] and r["equal_traps"] for r in app_pairs if r["kind"]=="no_ctz_control"),"application control changed"
-assert all(r["equal_body"] for r in pairs if r["kind"] in ("multiuse","crossblock","phi_control","pressure") or (r["width"],r["result_width"])!=(16,64)),"guard/specificity failed: inspect shared/other-width code"
+# Original 48579965388 failed because crossblock has two mutually exclusive
+# return paths and the baseline already emits two separate count instructions.
+# Keep byte identity for genuine co-live and other negative controls; qualify
+# the mutually exclusive case separately, requiring exact count multiplicity.
+assert all(r["equal_body"] for r in pairs if r["kind"] in ("multiuse","colive","phi_control","pressure") or (r["width"],r["result_width"])!=(16,64)),"guard/specificity failed: inspect co-live/shared/other-width code"
+cross=[r for r in pairs if r["kind"]=="crossblock"]
+assert len(cross)==4 and all(r["ctz_ops_before"]==r["ctz_ops_after"]==2 and r["after"]<=r["before"] and r["instructions_after"]<=r["instructions_before"] for r in cross),"crossblock count multiplicity or profitability changed"
+assert len([r for r in pairs if r["kind"]=="colive"])==4,"missing co-live controls"
+assert all(r["after"]<=r["before"] for r in pairs),"fixture code-size regression"
 assert all(r["after"]<=r["before"] for r in app_pairs),"real CLIF regression"
 assert any(r["after"]<r["before"] for r in app_pairs if r["kind"]=="direct_i16"),"no observed real CLIF savings"
 
