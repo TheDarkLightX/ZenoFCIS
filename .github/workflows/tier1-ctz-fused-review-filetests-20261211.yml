@@ -1,0 +1,131 @@
+name: tier1-ctz-fused-review-filetests-20261211
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-fused-review-filetests-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  filetests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: bd2182490b3728940f583f261e720ef8ab5dd08b
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: ecd2589d64ee1201f41839e5cb98b23a0f204374
+          path: upstream
+          persist-credentials: false
+      - name: Construct focused review patch and distinguish baseline from patched compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fused-review"
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/zenofcis-pin.txt"
+          python3 - "$out" <<'PY'
+          import ast,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          tree=ast.parse(Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text())
+          rules=[ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="rule" for t in n.targets)]
+          assert len(rules)==1 and rules[0].count("65536")==2 and rules[0].count("is_sinkable_inst")==2
+          (p/"rule.isle").write_text(rules[0])
+          direct="""function %ctz_16_64_direct(i16) -> i64 {
+          block0(v0: i16):
+              v1 = ctz v0
+              v2 = uextend.i64 v1
+              return v2
+          }
+          """
+          shared="""function %ctz_16_64_multiuse(i16) -> i64 {
+          block0(v0: i16):
+              v1 = ctz v0
+              v2 = uextend.i64 v1
+              v3 = bxor v1, v0
+              v4 = uextend.i64 v3
+              v5 = iadd v2, v4
+              return v5
+          }
+          """
+          for suffix,op,feat in (("generic","bsfl",""),("bmi1","tzcntl"," has_bmi1")):
+              # Exact direct-operand registers and immediate from independently audited emitted objects.
+              # Both original compilers materialize the sentinel into esi, not edi.
+              h="test compile\nset opt_level=speed\ntarget x86_64"+feat+"\n\n"
+              (p/f"ctz-extend-{suffix}.clif").write_text(h+direct+"; check: orl $0x10000, %edi\n; check: "+op+" %edi, %eax\n")
+          h="test interpret\ntest run\nset opt_level=speed\ntarget x86_64\ntarget x86_64 has_bmi1\n\n"
+          xs=sorted({0,1,2,3,65535,32767,32768,32769}|{1<<i for i in range(16)}|{(1<<i)-1 for i in range(1,16)})
+          def ctz(x):
+              n=0
+              while n<16 and not x&1:
+                  n+=1
+                  x>>=1
+              return n
+          for body,name,shared_value in [(direct,"ctz_16_64_direct",False),(shared,"ctz_16_64_multiuse",True)]:
+              h+=body
+              for x in xs:
+                  n=ctz(x)
+                  y=n+(n^x) if shared_value else n
+                  h+=f"; run: %{name}({x:#x}) == {y}\n"
+              h+="\n"
+          (p/"ctz-extend-run.clif").write_text(h)
+          PY
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/lower.isle
+          test "$(git hash-object "$src")" = 0d7c31646dcd34249cbf33ed43dcc38523d5aab5
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = b2f3a8984f59817df2c30ba6b9d564962e980e04
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/fused-review-target"
+          clif="$CARGO_TARGET_DIR/debug/clif-util"
+          for stage in baseline patched; do
+            if test "$stage" = patched; then
+              python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text(); a=";; Rules for `sextend` ;"
+          assert s.count(a)==1
+          p.write_text(s.replace(a,(Path(sys.argv[1])/"rule.isle").read_text()+a))
+          PY
+              ft=cranelift/filetests/filetests
+              cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
+              cp "$out/ctz-extend-bmi1.clif" "$ft/isa/x64/ctz-extend-bmi1.clif"
+              cp "$out/ctz-extend-run.clif" "$ft/runtests/ctz-extend-run.clif"
+              git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
+              git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
+            fi
+            cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for test in generic bmi1 run; do
+              set +e
+              timeout 20m "$clif" test "$out/ctz-extend-$test.clif" > "$out/$stage-$test.log" 2>&1
+              status=$?
+              set -e
+              echo "$status" > "$out/$stage-$test.exit"
+              echo "$stage $test exit=$status"
+              tail -40 "$out/$stage-$test.log"
+            done
+          done
+          for f in "$out"/*.exit; do
+            case "$(basename "$f")" in
+              baseline-generic.exit|baseline-bmi1.exit) test "$(cat "$f")" = 1 ;;
+              *) test "$(cat "$f")" = 0 ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-fused-review-filetests
+          path: ${{ runner.temp }}/fused-review/
+          retention-days: 30
