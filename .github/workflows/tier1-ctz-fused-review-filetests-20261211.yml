@@ -61,8 +61,9 @@ jobs:
           for suffix,op,feat in (("generic","bsfl",""),("bmi1","tzcntl"," has_bmi1")):
               # Exact direct-operand registers and immediate from independently audited emitted objects.
               # Both original compilers materialize the sentinel into esi, not edi.
-              h="test compile\nset opt_level=speed\ntarget x86_64"+feat+"\n\n"
-              (p/f"ctz-extend-{suffix}.clif").write_text(h+direct+"; check: orl $0x10000, %edi\n; check: "+op+" %edi, %eax\n")
+              h="test compile precise-output\nset opt_level=speed\ntarget x86_64"+feat+"\n\n"
+              (p/f"ctz-extend-{suffix}.clif").write_text(h+direct+"; unblessed expectation\n")
+              (p/f"direct-{suffix}.clif").write_text(direct)
           h="test interpret\ntest run\nset opt_level=speed\ntarget x86_64\ntarget x86_64 has_bmi1\n\n"
           xs=sorted({0,1,2,3,65535,32767,32768,32769}|{1<<i for i in range(16)}|{(1<<i)-1 for i in range(1,16)})
           def ctz(x):
@@ -89,6 +90,8 @@ jobs:
           rustc -Vv > "$out/rustc.txt"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/fused-review-target"
           clif="$CARGO_TARGET_DIR/debug/clif-util"
+          # Preserve the baseline binary, generate precise expectations only after
+          # independent object-byte checks, then replay both binaries without blessing.
           for stage in baseline patched; do
             if test "$stage" = patched; then
               python3 - "$out" <<'PY'
@@ -99,30 +102,60 @@ jobs:
           assert s.count(a)==1
           p.write_text(s.replace(a,(Path(sys.argv[1])/"rule.isle").read_text()+a))
           PY
-              ft=cranelift/filetests/filetests
-              cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
-              cp "$out/ctz-extend-bmi1.clif" "$ft/isa/x64/ctz-extend-bmi1.clif"
-              cp "$out/ctz-extend-run.clif" "$ft/runtests/ctz-extend-run.clif"
-              git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
-              git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
             fi
             cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            cp "$clif" "$RUNNER_TEMP/clif-util-$stage"
+            for test in generic bmi1; do
+              feat=false
+              if test "$test" = bmi1; then feat=true; fi
+              "$clif" compile --target x86_64 --set opt_level=speed --set "has_bmi1=$feat" --set regalloc_checker=true -o "$out/$stage-$test.o" "$out/direct-$test.clif"
+              objcopy --dump-section ".text=$out/$stage-$test.bin" "$out/$stage-$test.o"
+              objdump -dw -Mintel "$out/$stage-$test.o" > "$out/$stage-$test.disasm"
+            done
+          done
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          # Exact bytes from previously independently audited compiler objects.
+          expected={"generic":("554889e50fb7f781ce00000100bf10000000440fbcd6440f44d7490fb7c24889ec5dc3","554889e581cf000001000fbcc74889ec5dc3"),
+                    "bmi1":("554889e50fb7f781ce00000100f30fbcfe480fb7c74889ec5dc3","554889e581cf00000100f30fbcc74889ec5dc3")}
+          for test,(old,new) in expected.items():
+              for stage,h in (("baseline",old),("patched",new)):
+                  got=(p/f"{stage}-{test}.bin").read_bytes()
+                  assert got==bytes.fromhex(h),(stage,test,got.hex())
+              assert len(bytes.fromhex(new))<len(bytes.fromhex(old))
+          PY
+          for test in generic bmi1; do
+            CRANELIFT_TEST_BLESS=1 "$RUNNER_TEMP/clif-util-patched" test "$out/ctz-extend-$test.clif" > "$out/bless-$test.log" 2>&1
+            grep -q 'VCode:' "$out/ctz-extend-$test.clif"
+            grep -q 'Disassembled:' "$out/ctz-extend-$test.clif"
+          done
+          for stage in baseline patched; do
             for test in generic bmi1 run; do
               set +e
-              timeout 20m "$clif" test "$out/ctz-extend-$test.clif" > "$out/$stage-$test.log" 2>&1
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "$out/ctz-extend-$test.clif" > "$out/$stage-$test.log" 2>&1
               status=$?
               set -e
               echo "$status" > "$out/$stage-$test.exit"
               echo "$stage $test exit=$status"
-              tail -40 "$out/$stage-$test.log"
+              tail -60 "$out/$stage-$test.log"
+              if test "$stage" = baseline && test "$test" != run; then
+                test "$status" = 1
+                grep -q 'does not match' "$out/$stage-$test.log"
+                grep -q 'the text expectation' "$out/$stage-$test.log"
+              else
+                test "$status" = 0
+              fi
             done
           done
-          for f in "$out"/*.exit; do
-            case "$(basename "$f")" in
-              baseline-generic.exit|baseline-bmi1.exit) test "$(cat "$f")" = 1 ;;
-              *) test "$(cat "$f")" = 0 ;;
-            esac
-          done
+          ft=cranelift/filetests/filetests
+          cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
+          cp "$out/ctz-extend-bmi1.clif" "$ft/isa/x64/ctz-extend-bmi1.clif"
+          cp "$out/ctz-extend-run.clif" "$ft/runtests/ctz-extend-run.clif"
+          git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
+          git diff --check
+          git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
