@@ -113,6 +113,8 @@ page=mmap.PAGESIZE
 mapping=mmap.mmap(-1,2*page,prot=mmap.PROT_READ|mmap.PROT_WRITE)
 base=C.addressof(C.c_char.from_buffer(mapping))
 assert libc.mprotect(base+page,page,0)==0
+def ctz(x,n):
+    return (x & -x).bit_length()-1 if x else n
 def child_status(fn,addr,expected):
     pid=os.fork()
     if pid==0:
@@ -135,9 +137,14 @@ def guard_load(fn):
 # Negative control: actual 32-bit memory read over the protected page.
 def widened(addr):
     return ctz(C.c_uint32.from_address(addr).value & 0xffff,16)
+# Check the harness itself before building either compiler. Exit 2 denotes
+# a Python exception (not a machine fault); it must never qualify a mutant.
+def narrow(addr):
+    return ctz(C.c_uint16.from_address(addr).value,16)
+control_checks=guard_load(narrow)
 st=child_status(widened,base+page-2,0)
-assert os.WIFSIGNALED(st) and os.WTERMSIG(st) in (signal.SIGSEGV,signal.SIGBUS)
-(out/"load_mutant.json").write_text(json.dumps({"kind":"32-bit overread","status":st})+"\n")
+(out/"load_mutant.json").write_text(json.dumps({"kind":"32-bit overread","status":st,"narrow_control":control_checks})+"\n")
+assert os.WIFSIGNALED(st) and os.WTERMSIG(st) in (signal.SIGSEGV,signal.SIGBUS),("widened mutant did not fault",st)
 def branch_paths(ins):
     # Fail closed: this auditor is only for the exact straight-line two-arm
     # fixtures and only accepts the observed TEST DI,DI; JNE; two RET shape.
@@ -182,8 +189,6 @@ def measure_app(stage,clif):
         app_rows.append(dict(id=r["id"],kind=r["kind"],stage=stage,bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),relocations=re.findall(r"(?m)^reloc_external: .+$",proc.stdout),traps=re.findall(r"(?m)^trap: .+$",proc.stdout)))
         (appdir/"rows.json").write_text(json.dumps(app_rows,indent=2)+"\n")
 
-def ctz(x,n):
-    return (x & -x).bit_length()-1 if x else n
 def ref(x,n,kind):
     if kind=="control":return (x+x)&((1<<n)-1)
     if kind=="crossblock":return ctz(x,n)+(7 if x==0 else 0)
