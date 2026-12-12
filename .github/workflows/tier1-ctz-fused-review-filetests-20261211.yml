@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: ecd2589d64ee1201f41839e5cb98b23a0f204374
+          ref: 50ae669864713e650ddbb64466907d3cfe6ce435
           path: upstream
           persist-credentials: false
       - name: Construct focused review patch and distinguish baseline from patched compiler
@@ -84,8 +84,8 @@ jobs:
           cd upstream
           git rev-parse HEAD > "$out/upstream-pin.txt"
           src=cranelift/codegen/src/isa/x64/lower.isle
-          test "$(git hash-object "$src")" = 0d7c31646dcd34249cbf33ed43dcc38523d5aab5
-          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = b2f3a8984f59817df2c30ba6b9d564962e980e04
+          test "$(git hash-object "$src")" = 5225cec6ccc444f0a86c269ef08c4c55e610ee83
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = f939b7a7a813b715d79c29e67984d88bb27c68ea
           rustup toolchain install 1.98.0 --profile minimal
           rustc -Vv > "$out/rustc.txt"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/fused-review-target"
@@ -131,6 +131,15 @@ jobs:
             grep -q 'VCode:' "$out/ctz-extend-$test.clif"
             grep -q 'Disassembled:' "$out/ctz-extend-$test.clif"
           done
+          # Normalize trailing blank lines before replaying the exact submitted files.
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          for name in ("generic","bmi1","run"):
+              f=p/f"ctz-extend-{name}.clif"
+              f.write_text(f.read_text().rstrip()+"\n")
+          PY
           for stage in baseline patched; do
             for test in generic bmi1 run; do
               set +e
