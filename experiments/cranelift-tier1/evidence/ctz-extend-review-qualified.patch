@@ -1,0 +1,195 @@
+diff --git a/cranelift/codegen/src/isa/x64/lower.isle b/cranelift/codegen/src/isa/x64/lower.isle
+index 5225cec..3f2b875 100644
+--- a/cranelift/codegen/src/isa/x64/lower.isle
++++ b/cranelift/codegen/src/isa/x64/lower.isle
+@@ -2879,6 +2879,22 @@
+ (rule -1 (lower (uextend (fits_in_32 _) src))
+          (extend_to_gpr src $I32 (ExtendKind.Zero)))
+ 
++;; Experimental unique-use i16 CTZ -> i64. Bit 16 forces nonzero;
++;; higher input bits are irrelevant. A 32-bit destination writes all 64 bits.
++(rule tier1_fused_ctz_extend_bmi1 11
++      (lower (uextend $I64 count @ (ctz $I16 input)))
++      (if-let _ (is_sinkable_inst count))
++      (if-let true (has_bmi1))
++      (let ((stopbit Gpr (x64_or $I32 input (RegMemImm.Imm 65536))))
++        (x64_tzcnt $I32 stopbit)))
++
++(rule tier1_fused_ctz_extend_bsf 10
++      (lower (uextend $I64 count @ (ctz $I16 input)))
++      (if-let _ (is_sinkable_inst count))
++      (if-let false (has_bmi1))
++      (let ((stopbit Gpr (x64_or $I32 input (RegMemImm.Imm 65536))))
++        (emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))))
++
+ ;; Rules for `sextend` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+ ;; I{8,16,32} -> I128.
+diff --git a/cranelift/filetests/filetests/isa/x64/ctz-extend-bmi1.clif b/cranelift/filetests/filetests/isa/x64/ctz-extend-bmi1.clif
+new file mode 100644
+index 0000000..9101a38
+--- /dev/null
++++ b/cranelift/filetests/filetests/isa/x64/ctz-extend-bmi1.clif
+@@ -0,0 +1,31 @@
++test compile precise-output
++set opt_level=speed
++target x86_64 has_bmi1
++
++function %ctz_16_64_direct(i16) -> i64 {
++block0(v0: i16):
++    v1 = ctz v0
++    v2 = uextend.i64 v1
++    return v2
++}
++
++; VCode:
++;   pushq %rbp
++;   movq %rsp, %rbp
++; block0:
++;   orl $0x10000, %edi
++;   tzcntl %edi, %eax
++;   movq %rbp, %rsp
++;   popq %rbp
++;   retq
++;
++; Disassembled:
++; block0: ; offset 0x0
++;   pushq %rbp
++;   movq %rsp, %rbp
++; block1: ; offset 0x4
++;   orl $0x10000, %edi
++;   tzcntl %edi, %eax
++;   movq %rbp, %rsp
++;   popq %rbp
++;   retq
+diff --git a/cranelift/filetests/filetests/isa/x64/ctz-extend-generic.clif b/cranelift/filetests/filetests/isa/x64/ctz-extend-generic.clif
+new file mode 100644
+index 0000000..695e3a2
+--- /dev/null
++++ b/cranelift/filetests/filetests/isa/x64/ctz-extend-generic.clif
+@@ -0,0 +1,31 @@
++test compile precise-output
++set opt_level=speed
++target x86_64
++
++function %ctz_16_64_direct(i16) -> i64 {
++block0(v0: i16):
++    v1 = ctz v0
++    v2 = uextend.i64 v1
++    return v2
++}
++
++; VCode:
++;   pushq %rbp
++;   movq %rsp, %rbp
++; block0:
++;   orl $0x10000, %edi
++;   bsfl %edi, %eax
++;   movq %rbp, %rsp
++;   popq %rbp
++;   retq
++;
++; Disassembled:
++; block0: ; offset 0x0
++;   pushq %rbp
++;   movq %rsp, %rbp
++; block1: ; offset 0x4
++;   orl $0x10000, %edi
++;   bsfl %edi, %eax
++;   movq %rbp, %rsp
++;   popq %rbp
++;   retq
+diff --git a/cranelift/filetests/filetests/runtests/ctz-extend-run.clif b/cranelift/filetests/filetests/runtests/ctz-extend-run.clif
+new file mode 100644
+index 0000000..715af7f
+--- /dev/null
++++ b/cranelift/filetests/filetests/runtests/ctz-extend-run.clif
+@@ -0,0 +1,88 @@
++test interpret
++test run
++set opt_level=speed
++target x86_64
++target x86_64 has_bmi1
++
++function %ctz_16_64_direct(i16) -> i64 {
++block0(v0: i16):
++    v1 = ctz v0
++    v2 = uextend.i64 v1
++    return v2
++}
++; run: %ctz_16_64_direct(0x0) == 16
++; run: %ctz_16_64_direct(0x1) == 0
++; run: %ctz_16_64_direct(0x2) == 1
++; run: %ctz_16_64_direct(0x3) == 0
++; run: %ctz_16_64_direct(0x4) == 2
++; run: %ctz_16_64_direct(0x7) == 0
++; run: %ctz_16_64_direct(0x8) == 3
++; run: %ctz_16_64_direct(0xf) == 0
++; run: %ctz_16_64_direct(0x10) == 4
++; run: %ctz_16_64_direct(0x1f) == 0
++; run: %ctz_16_64_direct(0x20) == 5
++; run: %ctz_16_64_direct(0x3f) == 0
++; run: %ctz_16_64_direct(0x40) == 6
++; run: %ctz_16_64_direct(0x7f) == 0
++; run: %ctz_16_64_direct(0x80) == 7
++; run: %ctz_16_64_direct(0xff) == 0
++; run: %ctz_16_64_direct(0x100) == 8
++; run: %ctz_16_64_direct(0x1ff) == 0
++; run: %ctz_16_64_direct(0x200) == 9
++; run: %ctz_16_64_direct(0x3ff) == 0
++; run: %ctz_16_64_direct(0x400) == 10
++; run: %ctz_16_64_direct(0x7ff) == 0
++; run: %ctz_16_64_direct(0x800) == 11
++; run: %ctz_16_64_direct(0xfff) == 0
++; run: %ctz_16_64_direct(0x1000) == 12
++; run: %ctz_16_64_direct(0x1fff) == 0
++; run: %ctz_16_64_direct(0x2000) == 13
++; run: %ctz_16_64_direct(0x3fff) == 0
++; run: %ctz_16_64_direct(0x4000) == 14
++; run: %ctz_16_64_direct(0x7fff) == 0
++; run: %ctz_16_64_direct(0x8000) == 15
++; run: %ctz_16_64_direct(0x8001) == 0
++; run: %ctz_16_64_direct(0xffff) == 0
++
++function %ctz_16_64_multiuse(i16) -> i64 {
++block0(v0: i16):
++    v1 = ctz v0
++    v2 = uextend.i64 v1
++    v3 = bxor v1, v0
++    v4 = uextend.i64 v3
++    v5 = iadd v2, v4
++    return v5
++}
++; run: %ctz_16_64_multiuse(0x0) == 32
++; run: %ctz_16_64_multiuse(0x1) == 1
++; run: %ctz_16_64_multiuse(0x2) == 4
++; run: %ctz_16_64_multiuse(0x3) == 3
++; run: %ctz_16_64_multiuse(0x4) == 8
++; run: %ctz_16_64_multiuse(0x7) == 7
++; run: %ctz_16_64_multiuse(0x8) == 14
++; run: %ctz_16_64_multiuse(0xf) == 15
++; run: %ctz_16_64_multiuse(0x10) == 24
++; run: %ctz_16_64_multiuse(0x1f) == 31
++; run: %ctz_16_64_multiuse(0x20) == 42
++; run: %ctz_16_64_multiuse(0x3f) == 63
++; run: %ctz_16_64_multiuse(0x40) == 76
++; run: %ctz_16_64_multiuse(0x7f) == 127
++; run: %ctz_16_64_multiuse(0x80) == 142
++; run: %ctz_16_64_multiuse(0xff) == 255
++; run: %ctz_16_64_multiuse(0x100) == 272
++; run: %ctz_16_64_multiuse(0x1ff) == 511
++; run: %ctz_16_64_multiuse(0x200) == 530
++; run: %ctz_16_64_multiuse(0x3ff) == 1023
++; run: %ctz_16_64_multiuse(0x400) == 1044
++; run: %ctz_16_64_multiuse(0x7ff) == 2047
++; run: %ctz_16_64_multiuse(0x800) == 2070
++; run: %ctz_16_64_multiuse(0xfff) == 4095
++; run: %ctz_16_64_multiuse(0x1000) == 4120
++; run: %ctz_16_64_multiuse(0x1fff) == 8191
++; run: %ctz_16_64_multiuse(0x2000) == 8218
++; run: %ctz_16_64_multiuse(0x3fff) == 16383
++; run: %ctz_16_64_multiuse(0x4000) == 16412
++; run: %ctz_16_64_multiuse(0x7fff) == 32767
++; run: %ctz_16_64_multiuse(0x8000) == 32798
++; run: %ctz_16_64_multiuse(0x8001) == 32769
++; run: %ctz_16_64_multiuse(0xffff) == 65535
