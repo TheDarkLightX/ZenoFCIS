@@ -1,0 +1,441 @@
+{
+  "date": "2026-12-06",
+  "upstream": "26f6ca575e955db17e8fe574fad5ac5be5fcb326",
+  "experiment": "18deac4ecdfbaadbe01a26b3fe8daaba18340e99",
+  "current_main": "d490124fd4bdff63bc2130d4129adfa181eff3f5",
+  "run": 47603618336,
+  "artifact": 15968526880,
+  "artifact_sha256": "56108e77552622f9375175f0791b3f4668bbc218962a7d4ea14da55468228005",
+  "ci_cpu": "Intel Xeon 6975P-C",
+  "ci_timing": [
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 8,
+      "mode": "independent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -5.831103449143677,
+      "bootstrap95": [
+        -7.378354042859714,
+        -4.813071653619982
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 8,
+      "mode": "independent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -4.883796998298185,
+      "bootstrap95": [
+        -6.399816277701875,
+        -3.9752129026119243
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 8,
+      "mode": "dependent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": 0.09333466286098879,
+      "bootstrap95": [
+        -0.47192580492966263,
+        0.49753215405123896
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 8,
+      "mode": "dependent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -0.18817842001379592,
+      "bootstrap95": [
+        -0.6219495872336556,
+        0.2390149132265318
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 16,
+      "mode": "independent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -13.722676448583403,
+      "bootstrap95": [
+        -13.948236115516178,
+        -12.260416951915932
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 16,
+      "mode": "independent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -12.937317918405956,
+      "bootstrap95": [
+        -13.86121940873406,
+        -11.204443141245669
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 16,
+      "mode": "dependent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -3.3069097806432133,
+      "bootstrap95": [
+        -3.817465449941193,
+        -2.452723982174315
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "width": 16,
+      "mode": "dependent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -3.8560052837061933,
+      "bootstrap95": [
+        -4.1035372489493795,
+        -3.2369835687333315
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 8,
+      "mode": "independent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -5.803875626806448,
+      "bootstrap95": [
+        -7.235376698556872,
+        -5.161849119662243
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 8,
+      "mode": "independent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -5.744093396584026,
+      "bootstrap95": [
+        -7.079653385645257,
+        -4.008231471302692
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 8,
+      "mode": "dependent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": 0.2601127045839702,
+      "bootstrap95": [
+        -0.3888516944359821,
+        0.7588172982929908
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 8,
+      "mode": "dependent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": 0.32418582555829856,
+      "bootstrap95": [
+        -0.4259595114964987,
+        0.9875566222832477
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 16,
+      "mode": "independent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -13.27110649621805,
+      "bootstrap95": [
+        -13.924193363089788,
+        -12.143840219057665
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 16,
+      "mode": "independent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -12.354710191893847,
+      "bootstrap95": [
+        -13.575119373687095,
+        -10.553818197185482
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 16,
+      "mode": "dependent",
+      "opt": "speed",
+      "candidate": "candidate",
+      "median_pct": -3.122065312140432,
+      "bootstrap95": [
+        -3.609511389772957,
+        -2.6488791730774786
+      ],
+      "n": 48
+    },
+    {
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "width": 16,
+      "mode": "dependent",
+      "opt": "speed_and_size",
+      "candidate": "candidate",
+      "median_pct": -3.2502396004717715,
+      "bootstrap95": [
+        -3.8277251869518136,
+        -2.9239988642719927
+      ],
+      "n": 48
+    }
+  ],
+  "independent": {
+    "cpu": "AMD EPYC 9V74",
+    "objects": 32,
+    "unique_bodies": 16,
+    "native_calls": 1792,
+    "native_ctz_evaluations": 5398528,
+    "ci_medians_recomputed": 16,
+    "bytes_before": 2496,
+    "bytes_after": 2332,
+    "receipt_sha256": "37416fb5a61e97ee6275a584f47e2245dd28bb7cecb6dfd9a945bfcee659647b",
+    "script_sha256": "5ab8f7dc3eaeed9d62e033095f1c6022860a44cb023e93ccf11c5e0593b707ee",
+    "summary_columns": [
+      "width",
+      "mode",
+      "opt",
+      "bmi1",
+      "median_pct",
+      "bootstrap95_lower",
+      "bootstrap95_upper"
+    ],
+    "summary": [
+      [
+        8,
+        "dependent",
+        "speed",
+        false,
+        -4.459,
+        -6.028,
+        -2.653
+      ],
+      [
+        8,
+        "dependent",
+        "speed",
+        true,
+        -5.322,
+        -7.12,
+        -3.765
+      ],
+      [
+        8,
+        "dependent",
+        "speed_and_size",
+        false,
+        -5.604,
+        -6.606,
+        -4.071
+      ],
+      [
+        8,
+        "dependent",
+        "speed_and_size",
+        true,
+        -4.278,
+        -7.115,
+        -2.354
+      ],
+      [
+        8,
+        "independent",
+        "speed",
+        false,
+        -12.952,
+        -13.981,
+        -12.802
+      ],
+      [
+        8,
+        "independent",
+        "speed",
+        true,
+        -15.493,
+        -15.742,
+        -10.383
+      ],
+      [
+        8,
+        "independent",
+        "speed_and_size",
+        false,
+        -13.149,
+        -13.888,
+        -12.807
+      ],
+      [
+        8,
+        "independent",
+        "speed_and_size",
+        true,
+        -15.483,
+        -15.831,
+        -15.39
+      ],
+      [
+        16,
+        "dependent",
+        "speed",
+        false,
+        -4.834,
+        -6.387,
+        -3.814
+      ],
+      [
+        16,
+        "dependent",
+        "speed",
+        true,
+        -6.288,
+        -7.686,
+        -5.105
+      ],
+      [
+        16,
+        "dependent",
+        "speed_and_size",
+        false,
+        -5.009,
+        -6.279,
+        -3.656
+      ],
+      [
+        16,
+        "dependent",
+        "speed_and_size",
+        true,
+        -6.897,
+        -8.133,
+        -3.594
+      ],
+      [
+        16,
+        "independent",
+        "speed",
+        false,
+        -12.895,
+        -13.153,
+        -12.798
+      ],
+      [
+        16,
+        "independent",
+        "speed",
+        true,
+        -15.294,
+        -15.767,
+        -15.079
+      ],
+      [
+        16,
+        "independent",
+        "speed_and_size",
+        false,
+        -12.918,
+        -16.704,
+        -9.049
+      ],
+      [
+        16,
+        "independent",
+        "speed_and_size",
+        true,
+        -15.33,
+        -16.579,
+        -15.252
+      ]
+    ]
+  },
+  "limits": [
+    "Independent replay re-linked archived objects, not a fresh compiler build; tested positive trip counts and valid arrays only.",
+    "AMD results are one virtualized host with no frequency control, 32 randomized paired blocks per configuration, 524288 CTZ operations per timing sample; CI uses 48 blocks in each of two library loading orders, non-BMI1 only. Input distribution differs between hosts.",
+    "No universal speed claim, application reachability, full VeriISLE proof, or ZenoFCIS discovery claim for CTZ. Earlier adverse timings remain relevant.",
+    "Next: determine application reachability of scalar narrow CTZ and produce producer-linked refinement; no upstream submission until scope and profitability are justified."
+  ]
+}

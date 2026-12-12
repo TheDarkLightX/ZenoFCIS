@@ -1,0 +1,15 @@
+# Fused CTZ: co-live failure analysis (2026-12-10)
+
+Pins: ZenoFCIS main d490124fd4bdff63bc2130d4129adfa181eff3f5; experiment bfc2106b652de4f62f060d1c9a7ad64237cfc0ca; Wasmtime experimental base b66d03eaff7fe193a764e0755aa0451dc69a24de. Current upstream 8bda45a65bb8847a2754bedc9ef3385357cd96b3 changes x64 lowering/inst files (shuffle/lane changes); the CTZ and uextend rules inspected are unchanged, but whole-file hashes differ and a fresh current-head build is required before submission.
+
+Run https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/48650655885 failed its final co-live byte-identity assertion, not a native check. Preserve this failure. Artifact https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/48650655885/artifacts/16458401084 SHA256 b2042705c0b5849b70db53f0006c4bf719e4dd19de8051053e4d461e4766ee5e. Downloaded archive: 667 entries, CRC verified. Independent object hash, ELF symbol size and executable-text checks 104/104; application buffers 36/36; eight suite exits zero. Relinked 32 objects (direct, multiuse, crossblock, colive; baseline/fused, BMI1 on/off, two opt levels), exhausted all 65536 logical inputs with five upper-register patterns, 10,485,760 independent calls, no mismatch. CI reported 18,907,136 checks. These are finite tests, not exhaustive arbitrary upper bits or compiler refinement.
+
+52 A/B fixture pairs: 12 smaller, 40 byte-identical, zero whole-function size regressions. All six application target buffers smaller (2910 -> 2822 bytes); all twelve controls unchanged. Application buffers remain unlinked/unexecuted.
+
+Independent objdump of all 16 branch objects: each branch arm executes exactly one BSF/TZCNT, before and after. The co-live fixture is duplicated by the baseline optimizer into two mutually exclusive paths; the nonzero arm retains narrow CTZ and both uses. Arm bytes/instructions (exclude common prefix; both opt levels identical):
+- crossblock generic zero 36/10 -> 19/6, nonzero 29/9 -> 14/5.
+- crossblock BMI1 zero 32/8 -> 20/6, nonzero 21/7 -> 15/5.
+- colive generic zero 29/9 -> 14/5, nonzero 37/12 -> 37/12.
+- colive BMI1 zero 21/7 -> 15/5, nonzero 30/10 -> 32/10. Actual adverse per-path byte change (+2) from register allocation (r11 in place of ecx); no increase in executed instruction count. Whole function 64 -> 60 bytes. Do not claim universal path profitability or throughput.
+
+Decision: preserve same-block multiuse, phi, pressure and unrelated width byte-identity gates. Qualify branch cases using decoded per-path count and instruction count, explicitly record all per-arm byte changes. Add i16 load and guard-page tests (valid 2-byte load at end of page, fault at last byte, detect incorrect 32-bit overread); do not reinterpret them as a proof of memory semantics. Re-pin to current upstream in a subsequent build; no upstream submission yet. Exact VeriISLE refinement remains outstanding. No new synthesis run or fresh compiler build in this checkpoint.

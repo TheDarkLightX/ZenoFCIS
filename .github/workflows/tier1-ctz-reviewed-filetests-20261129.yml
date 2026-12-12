@@ -1,0 +1,104 @@
+name: tier1-ctz-reviewed-filetests-20261129
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-reviewed-filetests-20261129.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+  CRANELIFT_FILETESTS_THREADS: '3'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 88b8d15bf0b2ff02fe31848da1376fa3d0c927fe
+          path: upstream
+          persist-credentials: false
+      - name: A/B regression with explicitly reviewed CTZ expectations
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-regression"
+          mkdir -p "$out"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          git -C upstream rev-parse HEAD > "$out/wasmtime.txt"
+          test "$(git -C upstream hash-object cranelift/codegen/src/isa/x64/lower.isle)" = e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-regression-target"
+          clif="$CARGO_TARGET_DIR/debug/clif-util"
+          ft="$PWD/upstream/cranelift/filetests/filetests"
+          for stage in baseline candidate; do
+            if test "$stage" = candidate; then
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path("upstream/cranelift/codegen/src/isa/x64/lower.isle")
+          old=p.read_text()
+          needle="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
+          rule=""";; Experiment: the stop bit makes zero impossible and dominates all unspecified high bits.
+          ;; Priority 3 avoids conservative overlap with the priority-2 wide rule.
+          (rule tier1_ctz_narrow_nonzero 3 (lower (ctz (ty_8_or_16 ty) src))
+                (if-let false (has_bmi1))
+                (let ((stopbit Gpr (x64_or $I32 src (RegMemImm.Imm (u32_wrapping_shl 1 (ty_bits ty))))))
+                  (emit_ret_gpr (x64_bsfl_rm_raw (gpr_mem_32_for_ty $I32 stopbit)))))
+
+          """
+          assert old.count(needle)==1
+          p.write_text(old.replace(needle,rule+needle))
+          # Update precisely the two narrow function expectations, not other output.
+          p=Path("upstream/cranelift/filetests/filetests/isa/x64/ctz.clif")
+          old=p.read_text()
+          for width,lines in ((16,("movzwl %di, %edi","movl $0x10, %esi","cmovel %esi, %eax")),(8,("movzbl %dil, %edi","movl $0x8, %esi","movl $8, %esi","cmovel %esi, %eax"))):
+              start=old.index(f"function %ctz(i{width})")
+              end=old.find("\nfunction ",start+1)
+              if end<0: end=len(old)
+              body=old[start:end]
+              remove=[line for line in body.splitlines() if line.startswith(";   ") and line[4:] in lines]
+              assert len(remove)==6,(width,remove)
+              revised="\n".join(line for line in body.split("\n") if line not in remove)
+              old=old[:start]+revised+old[end:]
+          p.write_text(old)
+          PY
+              git -C upstream diff -- cranelift/codegen/src/isa/x64/lower.isle cranelift/filetests/filetests/isa/x64/ctz.clif > "$out/candidate.patch"
+            fi
+            cargo build --locked --manifest-path upstream/cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for suite in ctz-runtime i128-runtime exact-fallback exact-bmi1 x64 runtests; do
+              case "$suite" in
+                ctz-runtime) args=("$ft/runtests/ctz.clif");;
+                i128-runtime) args=("$ft/runtests/i128-bitops-count.clif");;
+                exact-fallback) args=("$ft/isa/x64/ctz.clif");;
+                exact-bmi1) args=("$ft/isa/x64/ctz-bmi1.clif");;
+                x64) args=("$ft/isa/x64");;
+                runtests) args=("$ft/runtests");;
+              esac
+              set +e
+              timeout 20m "$clif" test "${args[@]}" > "$out/$stage-$suite.log" 2>&1
+              status=$?
+              set -e
+              printf '%s\n' "$status" > "$out/$stage-$suite.exit"
+              echo "$stage $suite exit=$status"
+              tail -30 "$out/$stage-$suite.log"
+            done
+          done
+          # VeriISLE separately recorded as a missing-spec expansion error in run 46313025649.
+          for f in "$out"/*.exit; do
+            test "$(cat "$f")" = 0
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-reviewed-filetests
+          path: ${{ runner.temp }}/ctz-regression/
+          retention-days: 30

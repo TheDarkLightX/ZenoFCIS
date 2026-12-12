@@ -1,0 +1,21 @@
+# CTZ extension-only symbolic object proof, 2026-12-04
+
+Resume the existing draft PR #197; no upstream submission or main mutation. Prior pressure qualification at 6ef9fdb3819784bf13496edf85f38e8b8b956c54 remains valid within its scope. Do not repeat the native tests just to increase counts.
+
+## Pinned executable evidence
+
+- Wasmtime A/B source e7238f7011619a4832794f36db8ff685ffc7eff8; fixture 81e174cec10587bef0c5bfe80bd6cb75f0e41194. Original CI run 47203967521, job 144602922333, successful at recheck. Input archive SHA256 6ce5d2ea7a50f222c1dd2527f10af312b52e39eedb400925bd57cd7c50520edb.
+- ZenoFCIS main 4160086fb9d19f3ebe25047e69b1caa467aa74fd: machine-code workflow 41384803589, all three jobs successful; unrelated broader CI still not entirely green.
+- Wasmtime main 9b997f9b8fd9e413537f2286ada363e28c56b560: relevant x64 inst.isle and lower.isle exact same Git blobs as qualified source. No current-tree rebuild claimed.
+
+## New executed independent SMT checks
+
+Fresh GNU objdump 2.44 decoding from 64 original direct/multiuse A/B objects, verified all object and body SHA256s against previous catalog. 28 distinct machine-code bodies; 32 distinct body-and-contract SMT queries all UNSAT on libz3 4.13.3.0; no unknown. This proves absence of return-value counterexamples under the restricted modeled semantics for all 64-bit initial values of the modeled incoming registers (not just sampled upper bits). Oracle partitions the narrow input into disjoint classes by first set bit, including zero; multiuse returns the width-w modular sum of CTZ and zero-extended narrow XOR. Symbolic executor instead computes first-set-bit through nested bit tests, models 32-bit writes zeroing high bits, unsigned bit operations and wrapping addition, BSF zero source with arbitrary 64-bit destination, ZF for its CMOVE consumer, and TZCNT only with BMI1. Flags not observable at return; no general flag semantics are assumed. Balanced canonical frame is checked syntactically and valid nonaliasing stack/ABI assumed. This is a restricted instruction model and solver result, not an independently checked proof term, full ISA semantics, register-allocation proof, cross-block/pressure proof or VeriISLE compiler refinement.
+
+Twelve deliberately wrong variants returned SAT (drop stop bit, set wrong stop bit, corrupt return bit 31; four direct BMI1 contexts each). Four variants that skipped input zero-extension returned UNSAT instead of the initially expected SAT: this is correct because the forced stop bit makes all higher input bits irrelevant to CTZ. This confirms an already explored algebraic possibility, not a new qualified compiler optimization. Previous adverse timing evidence remains binding; do not promote the more aggressive CTZ replacement.
+
+Reproducible bundle delivered with this run: ctz-symbolic-20261204.zip SHA256 022159847ee5e328c38d66412452cec172eddd70dba54723e704eff7bec9fdbc. Includes prove.py SHA256 d573e0c54b72109601fd857dac11325161292c263d800c00080f21623ec62983, queries/receipt.json SHA256 775b93f23d9e740124ac2a59163ea655390350c83c96cb61931e6ff2f7e91f96 and 48 distinct SMT-LIB files (32 original, 16 controls). Replay: python3 prove.py ctz-pressure-ci-20261203.zip ctz-pressure-independent-20261203.zip fresh_queries. Requires Python, objdump, libz3.so.4. The source and queries are in the delivered bundle, not checked into this repo. Receipts bind to previous input archive and catalog; preserve the user-delivered bundles because Actions artifact retention is finite.
+
+## Next formal step
+
+Workflow a51818d3f1621fc892416b96237372fd81308652 starts pinned VeriISLE with its documented x64 iadd positive control and the exact named CTZ extension rule. Run https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/47309267598 confirmed in progress; results not established. Capture missing specs/expansion errors; never classify an empty or skipped expansion set as proof. No new assumptions or exclusions were added. If the verifier lacks support for value reuse/known bits, document the actual missing helper and avoid tautological axioms. Representative inlined workloads and upstream contributor approval remain outstanding. Existing code-size gains are not a speed claim.

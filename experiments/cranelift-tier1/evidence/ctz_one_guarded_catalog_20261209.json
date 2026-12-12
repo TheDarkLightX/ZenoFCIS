@@ -1,0 +1,1541 @@
+{
+  "date": "2026-12-09",
+  "zenofcis_main": "d490124fd4bdff63bc2130d4129adfa181eff3f5",
+  "upstream_current": "03f524e4af2dbef7315d03b09c00793787318bd2",
+  "upstream_measured": "1c1d240c14b4751b1eb0574163919a8745177428",
+  "workflow_commit": "29f41a0b935df3d5b9cf5f458236b8ae8b9cc28e",
+  "ci": "https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/48272982968",
+  "artifact": "https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/48272982968/artifacts/16268555628",
+  "archive_sha256": "8b5760eceaf35d73c1c1212450799517e3c7ed089a13130094dfd883871361da",
+  "contract": "x64 i64 CTZ(x)==1 iff low two bits equal 2, zero count 64; guard is_sinkable_inst; no observed flags except ZF in compare; no signedness or overflow restrictions; no poison assumptions beyond valid CLIF",
+  "ci_catalog": {
+    "rows": [
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "89dfb0de2484116d1da05062db12ddf47fb5446bb9463b96fb24646bb4aaddc5"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "2f5317386a45f07fb91c0bb14aab48298a941daf160b153b3dd2353d6b762b8a"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "b419a505c47ff220d6ac824d69a539c84c9cf2d165305b71c6f86dde6ee2b7c6"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "99b8e292ef0e747b7a65388a0a2618a2c32fcdba02d4daeefdfa059c5ab9a208"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "be3e20d352e29930736fd94792fb98d59d8739785ff5bcdf2c1217a2062ecc2f"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "7a2a023a7c9a3c8a45bdfcc70f2ca989f5bf626b71085424a817395ef41adbdc"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 39,
+        "checks": 141072,
+        "object_sha256": "c83a31efb2c2a53bcf8a5b2d485278d76d4d71680b4272232728ec9545ec1e1c"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 47,
+        "checks": 141072,
+        "object_sha256": "766e18dc29b47f35832cbfe49a4e6c64c02c203599115c891081f8e1deaf88cd"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 39,
+        "checks": 141072,
+        "object_sha256": "4fb27cdaa7ebf14b50d911d0f56945265e2acbe76ff9dac2a25d1fe70efa8439"
+      },
+      {
+        "stage": "baseline",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 47,
+        "checks": 141072,
+        "object_sha256": "b310523b713c096495330e1d19ae5445ac8f22a368ecdae190860ef9934265aa"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "6e79d0a2149ac71151156d544a00a0306c49295dc6bc82c10536901083db3dce"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "5cf00366890fd3ad6161c9328c8e2527f07bcd9fb7954d8a1577bd3e973229de"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "bd19ec97056bae6bf8873242988f1079602735186681d25878afc07c4cf8c117"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "fb4f7ff97e15efbfdd31751e7213f3be027b98c9674ccae4a1c4bfd7516d3ddd"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "db90bfb431b1ad4d49f25b6f632c7b5460c07a461d60b1c6f9f34a5ccca4a2ff"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "7b7655f1f7d07b214e3252bf3a98061898eca18068ce2332550d3ea0dd7c64e8"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "0649ab80f9030ed634cbcaf5102b030b024a98ef325229eba08e5de8bc978570"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "87207d582fe6e7d78b5ee0da7fd8a2941ff905304007cf693477f7cd44752056"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "5c2cbeb59b2ef8c40d9e2b54adb2ba0fa71c33cb53c96cb8588adf72b07722f1"
+      },
+      {
+        "stage": "baseline",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "900df315ba95bdef2fc1486d1841307247a2be32dcb7a81f278034af52781af5"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 24,
+        "checks": 0,
+        "object_sha256": "aed9732c629ba806e2ec0ddf72460478f3d455bd0650d13d2feec9513e6e0203"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 24,
+        "checks": 0,
+        "object_sha256": "61e8acf037854565826098f645dcccd8f58805944670e56ea9178433a1ca46fc"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "f6a8b68a33daf538d5701e022a9d57301b6f99b3756dd976d14cb3acd9bd3582"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "b2a234b957a232d4572f6802bfea55cfce715522ba9296f69b114d496bfd26b2"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 58,
+        "checks": 0,
+        "object_sha256": "026694c4e0c4471c4680876031c828a81c4df6a3116b406dee7c5f90276299f6"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 58,
+        "checks": 0,
+        "object_sha256": "8a8a5a59a63e57dd636fcf20b2d858eda9c893d7a4d0b7395b86c34b96b2490e"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 30,
+        "checks": 141072,
+        "object_sha256": "fccb7cb4f3ec58a094876230564ec35742bf1da0be6573697b20909856709f50"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 38,
+        "checks": 141072,
+        "object_sha256": "66ba2a1f4177517c7584a866e5699717d0326324d14e5e6c878a2b3c08470214"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 30,
+        "checks": 141072,
+        "object_sha256": "ae89adeeafe49fd87db86fbf41601076ad535039aa67f0276c89ef665689c0f3"
+      },
+      {
+        "stage": "baseline",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 38,
+        "checks": 141072,
+        "object_sha256": "465ad2fb7164b3f195e591f16700d5e8e5328cdd92153c50f4df9b8d978aa47b"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "e2a3898094a17431beed9885379dcbb438a4760e1d020d6f8471f9ca7d991984"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "667418b709e5526b0efaa030074bc06b323a00f193e4269caacb1d1bb9e39001"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "d99e35dd42ea04504a5be6bc443e4718bf791573e867246f1f08bdda2aedd9f2"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "ea612b017b09b243e7090a89f099c017b2df96dc1b70642acd52803743ce0a6d"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "4f9d025b20dff07c6e7232035a77dc75aa50e52ace7096153286e96cb465cc85"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "1819655969781bcf37d44ab43d0ac34b1655854ad8a905b6cfcf189fe5dbce6d"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 37,
+        "checks": 141072,
+        "object_sha256": "68c09c2239f8c86d3c04a410ada46f723fd075df4ace537ed3a53c15306f3768"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 45,
+        "checks": 141072,
+        "object_sha256": "849b75047eeab80055a5abb7f78ddc31410f0f305c73896e986b1858bc0143e7"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 37,
+        "checks": 141072,
+        "object_sha256": "eaf5cc1ed56984e37994e0fc7b71965ecfa861179229b76fcefdc6925f7fdcbd"
+      },
+      {
+        "stage": "baseline",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 45,
+        "checks": 141072,
+        "object_sha256": "ac1e9dc0d03a4491557d34bb404ac4b91a3af5c6bdaf77757fcd093f91cd5e26"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "5722b42479a395610ddf5e35b34c6311c4b3e20a05e1964f9e50e9e79d019e7a"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "41b713b1323226fc3dc672b96553c39530b10b5a475a2ab50cc459bc607b5d29"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "31de2ef2827e61662d8e929960a08e6c84c1f65231da96880f38107d650c56bb"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "898b3191109b634583b49a6410a2a21257a46a0d74b0ef8e127636a17d3e4bd3"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "0857bcd9e258187f4b94cc3f39295380954e5f90a30a612820bf52d6d85bc331"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "1635a14e2e4b3862f49593a064ebc204fc50aba1fac42381e1aa0ca1705092bd"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "83752df1c4989474fddea63eb15ac6140b770dc618b9399cb5c4648fee5bc625"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "892682ef835d4309fdf4a34aeea4e6292127cb55e1a10be77505a34879dd00e8"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "8628f24f2265b54333ce2ec743e353b522a5d396c6c9778e1f92ff7f5cb6a116"
+      },
+      {
+        "stage": "baseline",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "4ca62d09478e7378ee76e8834987cef44ef34d71dae97065751bffab5d67a520"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "00f65798cbe467220332b994851b1745f0b4f0c061ecba2f714d5173fd2fc070"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "da46c141e39997805d536edbca6c0978448845fb26156a4323bb96968800fb42"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "706af24aa1a92c998a15521fb39ffaa74b897d68e73cb25f977b427a074abe78"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "0ba539e945b9428079089d8709136cfa08d07793203968f91df09e63e2fa34ec"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "cea3b6b0fa17771376318e69a07427c38eb571838db0de09e02532aa72a7a8c5"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "b1425a85815e6304dc39b345986cb90b0441c0694703dca49da69e259271186e"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 36,
+        "checks": 141072,
+        "object_sha256": "d7c5bc552ad4160d52a8cba606e95b9a582545d1c90780f7eaac26929103a67a"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 36,
+        "checks": 141072,
+        "object_sha256": "f0a532537ad60f4933a2f66c7b4c9751b207bfc917c71b55850acc1d0969b759"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 36,
+        "checks": 141072,
+        "object_sha256": "a907fbd4fe17ef389f55f3a64bebb3ba9ba036e14d151e004ee57025101abf49"
+      },
+      {
+        "stage": "patched",
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 36,
+        "checks": 141072,
+        "object_sha256": "a948e919bf1bf61a928b1fe288a851caffc66f47a3ede394b21f3a8070211080"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "d723e382fcf4d5027340ab850119bc76831eab8ee64404bb5fc79150aba579bf"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "822b8cb5640745838d00db71719e472f2d46d9f2cef72be98adff5817bffcfad"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "ea85121382ea4976dd8ce80a8f78047402e76e79828e6fce45847db29a334019"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "c13bc120d8aada449d5132d0b12e3013f7c80b05666caaf1ad0a5d6699dfd199"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "d3364c50a4b62d60b5e1f5f758406a5d938ce67a78c7b37cf177a09a36f65343"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "57e43059bd7ad5a68e15fc7618eeb73d673377ba065de081bce72242559311b7"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "39a5a4232354912cb4bab3ea3cfbf030147cf90566bd8205ac3a3dea7d0b900f"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "75066e267e4daab5ba7c732f746cb8b999b826bb5b6c1f6c69c250c15bee2684"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 26,
+        "checks": 141072,
+        "object_sha256": "0de2439dc52324638a1086918bd2781c5e0ffd52db2eacaee5bee47c7a3056f4"
+      },
+      {
+        "stage": "patched",
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 34,
+        "checks": 141072,
+        "object_sha256": "bbc4e0369d4d92b92c624dfd04c64c120acc982540ec144b5ee9a3031ff7b3aa"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 24,
+        "checks": 0,
+        "object_sha256": "eb08df52ff54e7d1463039c7c6d4f7f7d1f47295fccb5b45ea1212b1b824958b"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 24,
+        "checks": 0,
+        "object_sha256": "b61ba8a90fdc1e3df5b53645cd8f9976e76115ef79d6af959cc318a8f066644a"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "b5ea6dc0c0748b5c3dd5f9c547e71e8617a8af5cb038896a84aad8fa640ea745"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "84587b497d938a2fa06303c5dfe685aaaad42cf7c8dd73b045514aa74b7f8484"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 58,
+        "checks": 0,
+        "object_sha256": "a684e074b7518ed6d0ff5c03e23b35d96d08395c673482ab127d5faa647f3e5f"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 58,
+        "checks": 0,
+        "object_sha256": "a5a80f817bd9474776bfd528309d104aa52097ed096caffa87d93401dad61863"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 30,
+        "checks": 141072,
+        "object_sha256": "9603efbb3e95a18a2830e7b44ac4fbb8a4d5e1be7e17140eb14ae47513141b87"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 38,
+        "checks": 141072,
+        "object_sha256": "a7edd1b97442845766568a7cbb9f71dfaab7857e81f3816f3b1d3ecdf5e21d0b"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 30,
+        "checks": 141072,
+        "object_sha256": "ddeebdd87d17ab2b78955136d0d15f013754a1ecee8e13b2175411b9be637d00"
+      },
+      {
+        "stage": "patched",
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 38,
+        "checks": 141072,
+        "object_sha256": "b86b80ee0730c3cd201493f70c8655146aade899a95ba89279100ccf1de242d4"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "9754b9a038bcabc1c336e123910d7d0f565a850f421480b70c60e24ff9f98d1e"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 32,
+        "checks": 0,
+        "object_sha256": "db2252d5c6fbe4e67acb085f675237c216d84c3dcfa2dd8a5ddd3a04fb6bbef1"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "25554a96166ba8b156cb793afd2b1e2b15370c5cef9ac2c1cc4a44d637fdacff"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 64,
+        "checks": 0,
+        "object_sha256": "797cbce1418962e7a58b5f110f2996ec6d70e8521d861f2c936f2d82959d99d1"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "a0b3991e90ea3298ca4b72f4271fef5411cd0fe09fe5d69e90415e9bfe419dc8"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 50,
+        "checks": 0,
+        "object_sha256": "aad0da81184b79f14ec71dc7ffd8897929b9b961140df8d15a669f9bdd1d3b4d"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 37,
+        "checks": 141072,
+        "object_sha256": "29dbd11b210d32b6ba4083cf733cff1796837edc478b4432f4eb96c3276a3b3a"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 45,
+        "checks": 141072,
+        "object_sha256": "8dd1bac3f5ea09a83762be3cb95177e22c437dc92e25fbee8d318e228ce798fd"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 37,
+        "checks": 141072,
+        "object_sha256": "264b214e9f27a9c28b730f362514b89473ec2edf5f2548ba768b839b9b42d58d"
+      },
+      {
+        "stage": "patched",
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 45,
+        "checks": 141072,
+        "object_sha256": "960a93f2ce054651c18a076ca036fe1a7c995008c3157071a5a577382e756e2e"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "cdf8841d285d9de3e00d1d4de53590818a17eb1adfa1c8d75c3e6a97b867eddf"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 20,
+        "checks": 0,
+        "object_sha256": "717c4d0b09b0e7053d655337d1eb187050b25d649f083ae2c1137962fbc6fd10"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "3500be871fc93ce6ed55854cf9343bf9a6e30baf0dd2ed3d861c861b015f10a5"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 56,
+        "checks": 0,
+        "object_sha256": "282a8d3cbdf560cb00ed9cb3dce7fe3eb464035af9a0298a7fe58f8f6a73c949"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "6af470172471093b77fab97cffa8fe5ff2aa1b475816c58e0975a302557e7296"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 48,
+        "checks": 0,
+        "object_sha256": "78129cb7ad1bd24171bdd534bbe71e1e53f75950db1c5a6a93d0bcc0c2cd6417"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "bytes": 23,
+        "checks": 141072,
+        "object_sha256": "9bca2dde1c5b13c65a7ead0ed68586bb55da669d639c99064ee4b32d2f508b96"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "bytes": 23,
+        "checks": 141072,
+        "object_sha256": "5349112cc55af4c9b8388a064ec43faf5e4c6c4babe798e81c767422a746198e"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "bytes": 23,
+        "checks": 141072,
+        "object_sha256": "d7395ff9c8b7b78dcbfb6031d9f601155f68eaa4f44e642cbb7b7a48f7fbcc86"
+      },
+      {
+        "stage": "patched",
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "bytes": 23,
+        "checks": 141072,
+        "object_sha256": "53cf06628815092e240eba0a824c2366b3616bdc8080470b00b2a99aea649bfa"
+      }
+    ],
+    "pairs": [
+      {
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 32,
+        "patched_bytes": 32,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 32,
+        "patched_bytes": 32,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 50,
+        "patched_bytes": 50,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 50,
+        "patched_bytes": 50,
+        "delta": 0
+      },
+      {
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "baseline_bytes": 39,
+        "patched_bytes": 36,
+        "delta": -3
+      },
+      {
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 47,
+        "patched_bytes": 36,
+        "delta": -11
+      },
+      {
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "baseline_bytes": 39,
+        "patched_bytes": 36,
+        "delta": -3
+      },
+      {
+        "name": "branch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 47,
+        "patched_bytes": 36,
+        "delta": -11
+      },
+      {
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 20,
+        "patched_bytes": 20,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 20,
+        "patched_bytes": 20,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 56,
+        "patched_bytes": 56,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 56,
+        "patched_bytes": 56,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 48,
+        "patched_bytes": 48,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 48,
+        "patched_bytes": 48,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "baseline_bytes": 26,
+        "patched_bytes": 26,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 34,
+        "patched_bytes": 34,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "baseline_bytes": 26,
+        "patched_bytes": 26,
+        "delta": 0
+      },
+      {
+        "name": "control",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 34,
+        "patched_bytes": 34,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 24,
+        "patched_bytes": 24,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 24,
+        "patched_bytes": 24,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 58,
+        "patched_bytes": 58,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 58,
+        "patched_bytes": 58,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "baseline_bytes": 30,
+        "patched_bytes": 30,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 38,
+        "patched_bytes": 38,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "baseline_bytes": 30,
+        "patched_bytes": 30,
+        "delta": 0
+      },
+      {
+        "name": "shared",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 38,
+        "patched_bytes": 38,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 32,
+        "patched_bytes": 32,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 32,
+        "patched_bytes": 32,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 64,
+        "patched_bytes": 64,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 50,
+        "patched_bytes": 50,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 50,
+        "patched_bytes": 50,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "baseline_bytes": 37,
+        "patched_bytes": 37,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 45,
+        "patched_bytes": 45,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "baseline_bytes": 37,
+        "patched_bytes": 37,
+        "delta": 0
+      },
+      {
+        "name": "sharedbranch",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 45,
+        "patched_bytes": 45,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 20,
+        "patched_bytes": 20,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "aarch64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 20,
+        "patched_bytes": 20,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 56,
+        "patched_bytes": 56,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "riscv64gc-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 56,
+        "patched_bytes": 56,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 48,
+        "patched_bytes": 48,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "s390x-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 48,
+        "patched_bytes": 48,
+        "delta": 0
+      },
+      {
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "bmi1",
+        "baseline_bytes": 26,
+        "patched_bytes": 23,
+        "delta": -3
+      },
+      {
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed",
+        "bmi": "generic",
+        "baseline_bytes": 34,
+        "patched_bytes": 23,
+        "delta": -11
+      },
+      {
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "bmi1",
+        "baseline_bytes": 26,
+        "patched_bytes": 23,
+        "delta": -3
+      },
+      {
+        "name": "single",
+        "target": "x86_64-unknown-linux-gnu",
+        "opt": "speed_and_size",
+        "bmi": "generic",
+        "baseline_bytes": 34,
+        "patched_bytes": 23,
+        "delta": -11
+      }
+    ],
+    "regressions": [],
+    "scope": "experimental x64 guarded emit_cmp rule; ELF function symbol sizes; x64 native selected finite tests only; cross target compile only; no throughput or VeriISLE claim"
+  },
+  "independent_audit": {
+    "objects": 100,
+    "local_native_comparisons": 8264320,
+    "inputs_per_object": 206608,
+    "mismatches": 0,
+    "improved": 8,
+    "unchanged": 42,
+    "regressed": 0,
+    "unchanged_text_identical": 42,
+    "control_text_identical": 10,
+    "scope": "ELF symbols and text, local relink, finite x64 tests, other targets compile only; no independent compiler rebuild",
+    "receipt_sha256": "711121631b3ce59f4b433ebccfbe35f5d8e71bed4d649ed86dcebaa6a90507ce"
+  },
+  "deduplicated_improved_bodies": [
+    {
+      "kind": "single",
+      "hex": "554889e583e70383ff02400f94c6480fb6c64889ec5dc3",
+      "sha256": "b9d9261acd5fd4f0ac3dabcf12af6900aa438bb4e000232c98c4bdce915263b5",
+      "smt": "UNSAT",
+      "mutant": "SAT"
+    },
+    {
+      "kind": "branch",
+      "hex": "554889e583e70383ff020f840a000000b82b0000004889ec5dc3b8110000004889ec5dc3",
+      "sha256": "c9864fcf81063e7e3fe6d3493218cb9a8f1ccf0f9c2e92800a490215239e3844",
+      "smt": "UNSAT",
+      "mutant": "SAT"
+    }
+  ],
+  "smt": {
+    "solver": "Z3 4.13.3.0",
+    "scope": "Exact 8 object text matches 2 hand-decoded templates. Model AND EDI,3; CMP EDI,2 via modular subtraction ZF; SETE+MOVZX or JE returns 17/43. Independent nested 64-bit priority CTZ reference including zero. Valid SysV stack, no external flags observed; no general instruction decoder or compiler refinement. Mutants replace CMP immediate with 1 in model only.",
+    "receipt_sha256": "78ee5999d30f6597e7cc6414564ff6fdf95e47f92f4981b8bc4d8b4e984411e4",
+    "queries": [
+      {
+        "kind": "single",
+        "cmp_immediate": 2,
+        "smt2": "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(define-fun ctz () (_ BitVec 64) (ite (= ((_ extract 0 0) x) #b1) (_ bv0 64) (ite (= ((_ extract 1 1) x) #b1) (_ bv1 64) (ite (= ((_ extract 2 2) x) #b1) (_ bv2 64) (ite (= ((_ extract 3 3) x) #b1) (_ bv3 64) (ite (= ((_ extract 4 4) x) #b1) (_ bv4 64) (ite (= ((_ extract 5 5) x) #b1) (_ bv5 64) (ite (= ((_ extract 6 6) x) #b1) (_ bv6 64) (ite (= ((_ extract 7 7) x) #b1) (_ bv7 64) (ite (= ((_ extract 8 8) x) #b1) (_ bv8 64) (ite (= ((_ extract 9 9) x) #b1) (_ bv9 64) (ite (= ((_ extract 10 10) x) #b1) (_ bv10 64) (ite (= ((_ extract 11 11) x) #b1) (_ bv11 64) (ite (= ((_ extract 12 12) x) #b1) (_ bv12 64) (ite (= ((_ extract 13 13) x) #b1) (_ bv13 64) (ite (= ((_ extract 14 14) x) #b1) (_ bv14 64) (ite (= ((_ extract 15 15) x) #b1) (_ bv15 64) (ite (= ((_ extract 16 16) x) #b1) (_ bv16 64) (ite (= ((_ extract 17 17) x) #b1) (_ bv17 64) (ite (= ((_ extract 18 18) x) #b1) (_ bv18 64) (ite (= ((_ extract 19 19) x) #b1) (_ bv19 64) (ite (= ((_ extract 20 20) x) #b1) (_ bv20 64) (ite (= ((_ extract 21 21) x) #b1) (_ bv21 64) (ite (= ((_ extract 22 22) x) #b1) (_ bv22 64) (ite (= ((_ extract 23 23) x) #b1) (_ bv23 64) (ite (= ((_ extract 24 24) x) #b1) (_ bv24 64) (ite (= ((_ extract 25 25) x) #b1) (_ bv25 64) (ite (= ((_ extract 26 26) x) #b1) (_ bv26 64) (ite (= ((_ extract 27 27) x) #b1) (_ bv27 64) (ite (= ((_ extract 28 28) x) #b1) (_ bv28 64) (ite (= ((_ extract 29 29) x) #b1) (_ bv29 64) (ite (= ((_ extract 30 30) x) #b1) (_ bv30 64) (ite (= ((_ extract 31 31) x) #b1) (_ bv31 64) (ite (= ((_ extract 32 32) x) #b1) (_ bv32 64) (ite (= ((_ extract 33 33) x) #b1) (_ bv33 64) (ite (= ((_ extract 34 34) x) #b1) (_ bv34 64) (ite (= ((_ extract 35 35) x) #b1) (_ bv35 64) (ite (= ((_ extract 36 36) x) #b1) (_ bv36 64) (ite (= ((_ extract 37 37) x) #b1) (_ bv37 64) (ite (= ((_ extract 38 38) x) #b1) (_ bv38 64) (ite (= ((_ extract 39 39) x) #b1) (_ bv39 64) (ite (= ((_ extract 40 40) x) #b1) (_ bv40 64) (ite (= ((_ extract 41 41) x) #b1) (_ bv41 64) (ite (= ((_ extract 42 42) x) #b1) (_ bv42 64) (ite (= ((_ extract 43 43) x) #b1) (_ bv43 64) (ite (= ((_ extract 44 44) x) #b1) (_ bv44 64) (ite (= ((_ extract 45 45) x) #b1) (_ bv45 64) (ite (= ((_ extract 46 46) x) #b1) (_ bv46 64) (ite (= ((_ extract 47 47) x) #b1) (_ bv47 64) (ite (= ((_ extract 48 48) x) #b1) (_ bv48 64) (ite (= ((_ extract 49 49) x) #b1) (_ bv49 64) (ite (= ((_ extract 50 50) x) #b1) (_ bv50 64) (ite (= ((_ extract 51 51) x) #b1) (_ bv51 64) (ite (= ((_ extract 52 52) x) #b1) (_ bv52 64) (ite (= ((_ extract 53 53) x) #b1) (_ bv53 64) (ite (= ((_ extract 54 54) x) #b1) (_ bv54 64) (ite (= ((_ extract 55 55) x) #b1) (_ bv55 64) (ite (= ((_ extract 56 56) x) #b1) (_ bv56 64) (ite (= ((_ extract 57 57) x) #b1) (_ bv57 64) (ite (= ((_ extract 58 58) x) #b1) (_ bv58 64) (ite (= ((_ extract 59 59) x) #b1) (_ bv59 64) (ite (= ((_ extract 60 60) x) #b1) (_ bv60 64) (ite (= ((_ extract 61 61) x) #b1) (_ bv61 64) (ite (= ((_ extract 62 62) x) #b1) (_ bv62 64) (ite (= ((_ extract 63 63) x) #b1) (_ bv63 64) (_ bv64 64))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\n(define-fun edi () (_ BitVec 32) (bvand ((_ extract 31 0) x) (_ bv3 32)))\n(define-fun zf () Bool (= (bvsub edi (_ bv2 32)) (_ bv0 32)))\n(assert (distinct (ite zf (_ bv1 64) (_ bv0 64)) (ite (= ctz (_ bv1 64)) (_ bv1 64) (_ bv0 64))))\n(check-sat)\n",
+        "result": "unsat"
+      },
+      {
+        "kind": "single",
+        "cmp_immediate": 1,
+        "smt2": "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(define-fun ctz () (_ BitVec 64) (ite (= ((_ extract 0 0) x) #b1) (_ bv0 64) (ite (= ((_ extract 1 1) x) #b1) (_ bv1 64) (ite (= ((_ extract 2 2) x) #b1) (_ bv2 64) (ite (= ((_ extract 3 3) x) #b1) (_ bv3 64) (ite (= ((_ extract 4 4) x) #b1) (_ bv4 64) (ite (= ((_ extract 5 5) x) #b1) (_ bv5 64) (ite (= ((_ extract 6 6) x) #b1) (_ bv6 64) (ite (= ((_ extract 7 7) x) #b1) (_ bv7 64) (ite (= ((_ extract 8 8) x) #b1) (_ bv8 64) (ite (= ((_ extract 9 9) x) #b1) (_ bv9 64) (ite (= ((_ extract 10 10) x) #b1) (_ bv10 64) (ite (= ((_ extract 11 11) x) #b1) (_ bv11 64) (ite (= ((_ extract 12 12) x) #b1) (_ bv12 64) (ite (= ((_ extract 13 13) x) #b1) (_ bv13 64) (ite (= ((_ extract 14 14) x) #b1) (_ bv14 64) (ite (= ((_ extract 15 15) x) #b1) (_ bv15 64) (ite (= ((_ extract 16 16) x) #b1) (_ bv16 64) (ite (= ((_ extract 17 17) x) #b1) (_ bv17 64) (ite (= ((_ extract 18 18) x) #b1) (_ bv18 64) (ite (= ((_ extract 19 19) x) #b1) (_ bv19 64) (ite (= ((_ extract 20 20) x) #b1) (_ bv20 64) (ite (= ((_ extract 21 21) x) #b1) (_ bv21 64) (ite (= ((_ extract 22 22) x) #b1) (_ bv22 64) (ite (= ((_ extract 23 23) x) #b1) (_ bv23 64) (ite (= ((_ extract 24 24) x) #b1) (_ bv24 64) (ite (= ((_ extract 25 25) x) #b1) (_ bv25 64) (ite (= ((_ extract 26 26) x) #b1) (_ bv26 64) (ite (= ((_ extract 27 27) x) #b1) (_ bv27 64) (ite (= ((_ extract 28 28) x) #b1) (_ bv28 64) (ite (= ((_ extract 29 29) x) #b1) (_ bv29 64) (ite (= ((_ extract 30 30) x) #b1) (_ bv30 64) (ite (= ((_ extract 31 31) x) #b1) (_ bv31 64) (ite (= ((_ extract 32 32) x) #b1) (_ bv32 64) (ite (= ((_ extract 33 33) x) #b1) (_ bv33 64) (ite (= ((_ extract 34 34) x) #b1) (_ bv34 64) (ite (= ((_ extract 35 35) x) #b1) (_ bv35 64) (ite (= ((_ extract 36 36) x) #b1) (_ bv36 64) (ite (= ((_ extract 37 37) x) #b1) (_ bv37 64) (ite (= ((_ extract 38 38) x) #b1) (_ bv38 64) (ite (= ((_ extract 39 39) x) #b1) (_ bv39 64) (ite (= ((_ extract 40 40) x) #b1) (_ bv40 64) (ite (= ((_ extract 41 41) x) #b1) (_ bv41 64) (ite (= ((_ extract 42 42) x) #b1) (_ bv42 64) (ite (= ((_ extract 43 43) x) #b1) (_ bv43 64) (ite (= ((_ extract 44 44) x) #b1) (_ bv44 64) (ite (= ((_ extract 45 45) x) #b1) (_ bv45 64) (ite (= ((_ extract 46 46) x) #b1) (_ bv46 64) (ite (= ((_ extract 47 47) x) #b1) (_ bv47 64) (ite (= ((_ extract 48 48) x) #b1) (_ bv48 64) (ite (= ((_ extract 49 49) x) #b1) (_ bv49 64) (ite (= ((_ extract 50 50) x) #b1) (_ bv50 64) (ite (= ((_ extract 51 51) x) #b1) (_ bv51 64) (ite (= ((_ extract 52 52) x) #b1) (_ bv52 64) (ite (= ((_ extract 53 53) x) #b1) (_ bv53 64) (ite (= ((_ extract 54 54) x) #b1) (_ bv54 64) (ite (= ((_ extract 55 55) x) #b1) (_ bv55 64) (ite (= ((_ extract 56 56) x) #b1) (_ bv56 64) (ite (= ((_ extract 57 57) x) #b1) (_ bv57 64) (ite (= ((_ extract 58 58) x) #b1) (_ bv58 64) (ite (= ((_ extract 59 59) x) #b1) (_ bv59 64) (ite (= ((_ extract 60 60) x) #b1) (_ bv60 64) (ite (= ((_ extract 61 61) x) #b1) (_ bv61 64) (ite (= ((_ extract 62 62) x) #b1) (_ bv62 64) (ite (= ((_ extract 63 63) x) #b1) (_ bv63 64) (_ bv64 64))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\n(define-fun edi () (_ BitVec 32) (bvand ((_ extract 31 0) x) (_ bv3 32)))\n(define-fun zf () Bool (= (bvsub edi (_ bv1 32)) (_ bv0 32)))\n(assert (distinct (ite zf (_ bv1 64) (_ bv0 64)) (ite (= ctz (_ bv1 64)) (_ bv1 64) (_ bv0 64))))\n(check-sat)\n",
+        "result": "sat"
+      },
+      {
+        "kind": "branch",
+        "cmp_immediate": 2,
+        "smt2": "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(define-fun ctz () (_ BitVec 64) (ite (= ((_ extract 0 0) x) #b1) (_ bv0 64) (ite (= ((_ extract 1 1) x) #b1) (_ bv1 64) (ite (= ((_ extract 2 2) x) #b1) (_ bv2 64) (ite (= ((_ extract 3 3) x) #b1) (_ bv3 64) (ite (= ((_ extract 4 4) x) #b1) (_ bv4 64) (ite (= ((_ extract 5 5) x) #b1) (_ bv5 64) (ite (= ((_ extract 6 6) x) #b1) (_ bv6 64) (ite (= ((_ extract 7 7) x) #b1) (_ bv7 64) (ite (= ((_ extract 8 8) x) #b1) (_ bv8 64) (ite (= ((_ extract 9 9) x) #b1) (_ bv9 64) (ite (= ((_ extract 10 10) x) #b1) (_ bv10 64) (ite (= ((_ extract 11 11) x) #b1) (_ bv11 64) (ite (= ((_ extract 12 12) x) #b1) (_ bv12 64) (ite (= ((_ extract 13 13) x) #b1) (_ bv13 64) (ite (= ((_ extract 14 14) x) #b1) (_ bv14 64) (ite (= ((_ extract 15 15) x) #b1) (_ bv15 64) (ite (= ((_ extract 16 16) x) #b1) (_ bv16 64) (ite (= ((_ extract 17 17) x) #b1) (_ bv17 64) (ite (= ((_ extract 18 18) x) #b1) (_ bv18 64) (ite (= ((_ extract 19 19) x) #b1) (_ bv19 64) (ite (= ((_ extract 20 20) x) #b1) (_ bv20 64) (ite (= ((_ extract 21 21) x) #b1) (_ bv21 64) (ite (= ((_ extract 22 22) x) #b1) (_ bv22 64) (ite (= ((_ extract 23 23) x) #b1) (_ bv23 64) (ite (= ((_ extract 24 24) x) #b1) (_ bv24 64) (ite (= ((_ extract 25 25) x) #b1) (_ bv25 64) (ite (= ((_ extract 26 26) x) #b1) (_ bv26 64) (ite (= ((_ extract 27 27) x) #b1) (_ bv27 64) (ite (= ((_ extract 28 28) x) #b1) (_ bv28 64) (ite (= ((_ extract 29 29) x) #b1) (_ bv29 64) (ite (= ((_ extract 30 30) x) #b1) (_ bv30 64) (ite (= ((_ extract 31 31) x) #b1) (_ bv31 64) (ite (= ((_ extract 32 32) x) #b1) (_ bv32 64) (ite (= ((_ extract 33 33) x) #b1) (_ bv33 64) (ite (= ((_ extract 34 34) x) #b1) (_ bv34 64) (ite (= ((_ extract 35 35) x) #b1) (_ bv35 64) (ite (= ((_ extract 36 36) x) #b1) (_ bv36 64) (ite (= ((_ extract 37 37) x) #b1) (_ bv37 64) (ite (= ((_ extract 38 38) x) #b1) (_ bv38 64) (ite (= ((_ extract 39 39) x) #b1) (_ bv39 64) (ite (= ((_ extract 40 40) x) #b1) (_ bv40 64) (ite (= ((_ extract 41 41) x) #b1) (_ bv41 64) (ite (= ((_ extract 42 42) x) #b1) (_ bv42 64) (ite (= ((_ extract 43 43) x) #b1) (_ bv43 64) (ite (= ((_ extract 44 44) x) #b1) (_ bv44 64) (ite (= ((_ extract 45 45) x) #b1) (_ bv45 64) (ite (= ((_ extract 46 46) x) #b1) (_ bv46 64) (ite (= ((_ extract 47 47) x) #b1) (_ bv47 64) (ite (= ((_ extract 48 48) x) #b1) (_ bv48 64) (ite (= ((_ extract 49 49) x) #b1) (_ bv49 64) (ite (= ((_ extract 50 50) x) #b1) (_ bv50 64) (ite (= ((_ extract 51 51) x) #b1) (_ bv51 64) (ite (= ((_ extract 52 52) x) #b1) (_ bv52 64) (ite (= ((_ extract 53 53) x) #b1) (_ bv53 64) (ite (= ((_ extract 54 54) x) #b1) (_ bv54 64) (ite (= ((_ extract 55 55) x) #b1) (_ bv55 64) (ite (= ((_ extract 56 56) x) #b1) (_ bv56 64) (ite (= ((_ extract 57 57) x) #b1) (_ bv57 64) (ite (= ((_ extract 58 58) x) #b1) (_ bv58 64) (ite (= ((_ extract 59 59) x) #b1) (_ bv59 64) (ite (= ((_ extract 60 60) x) #b1) (_ bv60 64) (ite (= ((_ extract 61 61) x) #b1) (_ bv61 64) (ite (= ((_ extract 62 62) x) #b1) (_ bv62 64) (ite (= ((_ extract 63 63) x) #b1) (_ bv63 64) (_ bv64 64))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\n(define-fun edi () (_ BitVec 32) (bvand ((_ extract 31 0) x) (_ bv3 32)))\n(define-fun zf () Bool (= (bvsub edi (_ bv2 32)) (_ bv0 32)))\n(assert (distinct (ite zf (_ bv17 64) (_ bv43 64)) (ite (= ctz (_ bv1 64)) (_ bv17 64) (_ bv43 64))))\n(check-sat)\n",
+        "result": "unsat"
+      },
+      {
+        "kind": "branch",
+        "cmp_immediate": 1,
+        "smt2": "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(define-fun ctz () (_ BitVec 64) (ite (= ((_ extract 0 0) x) #b1) (_ bv0 64) (ite (= ((_ extract 1 1) x) #b1) (_ bv1 64) (ite (= ((_ extract 2 2) x) #b1) (_ bv2 64) (ite (= ((_ extract 3 3) x) #b1) (_ bv3 64) (ite (= ((_ extract 4 4) x) #b1) (_ bv4 64) (ite (= ((_ extract 5 5) x) #b1) (_ bv5 64) (ite (= ((_ extract 6 6) x) #b1) (_ bv6 64) (ite (= ((_ extract 7 7) x) #b1) (_ bv7 64) (ite (= ((_ extract 8 8) x) #b1) (_ bv8 64) (ite (= ((_ extract 9 9) x) #b1) (_ bv9 64) (ite (= ((_ extract 10 10) x) #b1) (_ bv10 64) (ite (= ((_ extract 11 11) x) #b1) (_ bv11 64) (ite (= ((_ extract 12 12) x) #b1) (_ bv12 64) (ite (= ((_ extract 13 13) x) #b1) (_ bv13 64) (ite (= ((_ extract 14 14) x) #b1) (_ bv14 64) (ite (= ((_ extract 15 15) x) #b1) (_ bv15 64) (ite (= ((_ extract 16 16) x) #b1) (_ bv16 64) (ite (= ((_ extract 17 17) x) #b1) (_ bv17 64) (ite (= ((_ extract 18 18) x) #b1) (_ bv18 64) (ite (= ((_ extract 19 19) x) #b1) (_ bv19 64) (ite (= ((_ extract 20 20) x) #b1) (_ bv20 64) (ite (= ((_ extract 21 21) x) #b1) (_ bv21 64) (ite (= ((_ extract 22 22) x) #b1) (_ bv22 64) (ite (= ((_ extract 23 23) x) #b1) (_ bv23 64) (ite (= ((_ extract 24 24) x) #b1) (_ bv24 64) (ite (= ((_ extract 25 25) x) #b1) (_ bv25 64) (ite (= ((_ extract 26 26) x) #b1) (_ bv26 64) (ite (= ((_ extract 27 27) x) #b1) (_ bv27 64) (ite (= ((_ extract 28 28) x) #b1) (_ bv28 64) (ite (= ((_ extract 29 29) x) #b1) (_ bv29 64) (ite (= ((_ extract 30 30) x) #b1) (_ bv30 64) (ite (= ((_ extract 31 31) x) #b1) (_ bv31 64) (ite (= ((_ extract 32 32) x) #b1) (_ bv32 64) (ite (= ((_ extract 33 33) x) #b1) (_ bv33 64) (ite (= ((_ extract 34 34) x) #b1) (_ bv34 64) (ite (= ((_ extract 35 35) x) #b1) (_ bv35 64) (ite (= ((_ extract 36 36) x) #b1) (_ bv36 64) (ite (= ((_ extract 37 37) x) #b1) (_ bv37 64) (ite (= ((_ extract 38 38) x) #b1) (_ bv38 64) (ite (= ((_ extract 39 39) x) #b1) (_ bv39 64) (ite (= ((_ extract 40 40) x) #b1) (_ bv40 64) (ite (= ((_ extract 41 41) x) #b1) (_ bv41 64) (ite (= ((_ extract 42 42) x) #b1) (_ bv42 64) (ite (= ((_ extract 43 43) x) #b1) (_ bv43 64) (ite (= ((_ extract 44 44) x) #b1) (_ bv44 64) (ite (= ((_ extract 45 45) x) #b1) (_ bv45 64) (ite (= ((_ extract 46 46) x) #b1) (_ bv46 64) (ite (= ((_ extract 47 47) x) #b1) (_ bv47 64) (ite (= ((_ extract 48 48) x) #b1) (_ bv48 64) (ite (= ((_ extract 49 49) x) #b1) (_ bv49 64) (ite (= ((_ extract 50 50) x) #b1) (_ bv50 64) (ite (= ((_ extract 51 51) x) #b1) (_ bv51 64) (ite (= ((_ extract 52 52) x) #b1) (_ bv52 64) (ite (= ((_ extract 53 53) x) #b1) (_ bv53 64) (ite (= ((_ extract 54 54) x) #b1) (_ bv54 64) (ite (= ((_ extract 55 55) x) #b1) (_ bv55 64) (ite (= ((_ extract 56 56) x) #b1) (_ bv56 64) (ite (= ((_ extract 57 57) x) #b1) (_ bv57 64) (ite (= ((_ extract 58 58) x) #b1) (_ bv58 64) (ite (= ((_ extract 59 59) x) #b1) (_ bv59 64) (ite (= ((_ extract 60 60) x) #b1) (_ bv60 64) (ite (= ((_ extract 61 61) x) #b1) (_ bv61 64) (ite (= ((_ extract 62 62) x) #b1) (_ bv62 64) (ite (= ((_ extract 63 63) x) #b1) (_ bv63 64) (_ bv64 64))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\n(define-fun edi () (_ BitVec 32) (bvand ((_ extract 31 0) x) (_ bv3 32)))\n(define-fun zf () Bool (= (bvsub edi (_ bv1 32)) (_ bv0 32)))\n(assert (distinct (ite zf (_ bv17 64) (_ bv43 64)) (ite (= ctz (_ bv1 64)) (_ bv17 64) (_ bv43 64))))\n(check-sat)\n",
+        "result": "sat"
+      }
+    ]
+  },
+  "next": {
+    "workflow_commit": "3a7f562280686b3c9d08769c4885951dc6e49087",
+    "ci": "https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/48335651128",
+    "status": "in_progress",
+    "pending": [
+      "focused and upstream filetests",
+      "guarded lowering VeriISLE (prior mid-end proof does not certify lowering)",
+      "real workload reachability and throughput",
+      "human review / maintainer eligibility"
+    ],
+    "decision": "Keep existing draft #197 and experimental branch; no upstream submission or main changes. Do not repeat native synthesis while verifying existing candidate."
+  }
+}

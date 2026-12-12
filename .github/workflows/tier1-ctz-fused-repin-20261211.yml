@@ -1,0 +1,70 @@
+name: tier1-ctz-fused-repin-20261211
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-fused-repin-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+  CRANELIFT_FILETESTS_THREADS: '3'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: bd2182490b3728940f583f261e720ef8ab5dd08b
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: a8ba6b427789258f7776f9b486c2a3193f23a6a4
+          path: upstream
+          persist-credentials: false
+      - name: Current-pinned fused CTZ A/B, per-path and guard-page qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-result-extension"
+          mkdir -p "$out"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          lscpu > "$out/host.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-extension-target"
+          corpus="$RUNNER_TEMP/ctz-corpus"
+          mkdir -p "$corpus"
+          gh api repos/TheDarkLightX/ZenoFCIS/actions/artifacts/16047446304/zip > "$RUNNER_TEMP/ctz-corpus.zip"
+          echo "78f25d4b1fded2c42137e8458602f5bfa17d60a46d2e624f0a971476971fccf0  $RUNNER_TEMP/ctz-corpus.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/ctz-corpus.zip" -d "$corpus"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          original=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text()
+          s=original
+          for old,new,n in [
+              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","a8ba6b427789258f7776f9b486c2a3193f23a6a4",2),
+              ("b2f3a8984f59817df2c30ba6b9d564962e980e04","f939b7a7a813b715d79c29e67984d88bb27c68ea",1),
+              ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","5225cec6ccc444f0a86c269ef08c4c55e610ee83",1)]:
+              assert s.count(old)==n,(old,s.count(old))
+              s=s.replace(old,new)
+          (p/"repinned_harness.py").write_text(s)
+          PY
+          python3 -m py_compile "$out/repinned_harness.py"
+          python3 "$out/repinned_harness.py" "$out" "$corpus"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-fused-repin
+          path: ${{ runner.temp }}/ctz-result-extension/
+          retention-days: 30
