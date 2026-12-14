@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 69818c1a3ae8261208dd33a0b1f53f1344fa901e
+          ref: 8d2b84c30920d34061942637cd1aaa2df305dabe
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -95,7 +95,7 @@ jobs:
           test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = f939b7a7a813b715d79c29e67984d88bb27c68ea
           frozen="$GITHUB_WORKSPACE/frozen-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch"
           test "$(git hash-object "$frozen")" = ec107e203ec67a898e67c518d5288ad7f13dc3cd
-          echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5cdc2537dcfcd6  $frozen" | sha256sum -c -
+          echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5fd5cdc2537dcfcd6  $frozen" | sha256sum -c -
           git apply --check "$frozen"
           rustup toolchain install 1.98.0 --profile minimal
           rustc -Vv > "$out/rustc.txt"
@@ -180,6 +180,10 @@ jobs:
             for test in isa/x64/imul-i8x16-memory.clif runtests/simd-imul-i8x16-x64.clif; do
               CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/$test" > "$out/$stage-simd-$(basename "$test").log" 2>&1
             done
+          done
+          # Current upstream also changes branch truthiness reasoning in the egraph.
+          for stage in baseline patched; do
+            CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test cranelift/filetests/filetests/egraph/skeleton.clif > "$out/$stage-egraph-skeleton.log" 2>&1
           done
           ft=cranelift/filetests/filetests
           cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
