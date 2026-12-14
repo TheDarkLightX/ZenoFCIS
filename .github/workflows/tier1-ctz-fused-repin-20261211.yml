@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: a8ba6b427789258f7776f9b486c2a3193f23a6a4
+          ref: 5c78a792f259281245ae03989a5b1bf80c7bd36c
           path: upstream
           persist-credentials: false
       - name: Current-pinned fused CTZ A/B, per-path and guard-page qualification
@@ -53,7 +53,7 @@ jobs:
           original=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text()
           s=original
           for old,new,n in [
-              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","a8ba6b427789258f7776f9b486c2a3193f23a6a4",2),
+              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","5c78a792f259281245ae03989a5b1bf80c7bd36c",2),
               ("b2f3a8984f59817df2c30ba6b9d564962e980e04","f939b7a7a813b715d79c29e67984d88bb27c68ea",1),
               ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","5225cec6ccc444f0a86c269ef08c4c55e610ee83",1)]:
               assert s.count(old)==n,(old,s.count(old))
