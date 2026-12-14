@@ -23,8 +23,15 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 5c78a792f259281245ae03989a5b1bf80c7bd36c
+          ref: 69818c1a3ae8261208dd33a0b1f53f1344fa901e
           path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: e8cb21e8f4ea5d5433ac569d816046e54df64a45
+          path: frozen-evidence
+          sparse-checkout: experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Construct focused review patch and distinguish baseline from patched compiler
         shell: bash
@@ -84,8 +91,12 @@ jobs:
           cd upstream
           git rev-parse HEAD > "$out/upstream-pin.txt"
           src=cranelift/codegen/src/isa/x64/lower.isle
-          test "$(git hash-object "$src")" = 5225cec6ccc444f0a86c269ef08c4c55e610ee83
+          test "$(git hash-object "$src")" = 9bdf44164b32f957826cee80aeb5021bb0d65c65
           test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = f939b7a7a813b715d79c29e67984d88bb27c68ea
+          frozen="$GITHUB_WORKSPACE/frozen-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch"
+          test "$(git hash-object "$frozen")" = ec107e203ec67a898e67c518d5288ad7f13dc3cd
+          echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5cdc2537dcfcd6  $frozen" | sha256sum -c -
+          git apply --check "$frozen"
           rustup toolchain install 1.98.0 --profile minimal
           rustc -Vv > "$out/rustc.txt"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/fused-review-target"
@@ -164,6 +175,12 @@ jobs:
               CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/$suite/issue-15611.clif" > "$out/$stage-alias-regression-$suite.log" 2>&1
             done
           done
+          # New i8x16 multiply shares the x64 lowering generator, but is disjoint from scalar CTZ.
+          for stage in baseline patched; do
+            for test in isa/x64/imul-i8x16-memory.clif runtests/simd-imul-i8x16-x64.clif; do
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/$test" > "$out/$stage-simd-$(basename "$test").log" 2>&1
+            done
+          done
           ft=cranelift/filetests/filetests
           cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
           cp "$out/ctz-extend-bmi1.clif" "$ft/isa/x64/ctz-extend-bmi1.clif"
@@ -171,6 +188,17 @@ jobs:
           git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
           git diff --check
           git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
+          # Only blob IDs and hunk line numbers may differ after a disjoint upstream insertion.
+          python3 - "$frozen" "$out/candidate-with-filetests.patch" <<'PY'
+          import re,sys
+          from pathlib import Path
+          def normalize(p):
+              s=Path(p).read_text()
+              s=re.sub(r"^index [^\n]+$", "", s, flags=re.M)
+              return re.sub(r"^@@ [^@]*@@", "@@", s, flags=re.M)
+          assert normalize(sys.argv[1]) == normalize(sys.argv[2]), "frozen patch body changed"
+          print("Frozen patch body identical; only diff metadata may differ")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
