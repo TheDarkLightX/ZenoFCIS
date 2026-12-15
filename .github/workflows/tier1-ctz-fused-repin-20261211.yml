@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 5c78a792f259281245ae03989a5b1bf80c7bd36c
+          ref: f9a5de658c27b2176d0747ec842b7a8c1555591a
           path: upstream
           persist-credentials: false
       - name: Current-pinned fused CTZ A/B, per-path and guard-page qualification
@@ -53,11 +53,17 @@ jobs:
           original=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text()
           s=original
           for old,new,n in [
-              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","5c78a792f259281245ae03989a5b1bf80c7bd36c",2),
-              ("b2f3a8984f59817df2c30ba6b9d564962e980e04","f939b7a7a813b715d79c29e67984d88bb27c68ea",1),
-              ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","5225cec6ccc444f0a86c269ef08c4c55e610ee83",1)]:
+              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","f9a5de658c27b2176d0747ec842b7a8c1555591a",2),
+              ("b2f3a8984f59817df2c30ba6b9d564962e980e04","163aad66f503f7ebaf990eaa05a27bbc8bb8fd6b",1),
+              ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","9f58d334a04d83d2f1d1180bab9932dd7cc8f1a6",1)]:
               assert s.count(old)==n,(old,s.count(old))
               s=s.replace(old,new)
+          # New upstream changes CTZ helpers, memory operand folding, and egraph
+          # skeleton rules. Add tests to both stages without changing the old gates.
+          old_suite='("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif")'
+          new_suite=old_suite[:-1]+',"runtests/clz-ctz-load.clif","runtests/bitops.clif","isa/x64/clz.clif","isa/x64/clz-lzcnt.clif","isa/x64/band-zext-mask.clif","runtests/load-op-store-narrow.clif","runtests/load-op-store-permutations.clif","runtests/load-unary-store.clif","egraph/skeleton.clif","alias/issue-15611.clif","runtests/issue-15611.clif")'
+          assert s.count(old_suite)==1
+          s=s.replace(old_suite,new_suite)
           (p/"repinned_harness.py").write_text(s)
           PY
           python3 -m py_compile "$out/repinned_harness.py"
