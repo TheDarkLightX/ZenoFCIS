@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 8d2b84c30920d34061942637cd1aaa2df305dabe
+          ref: f9a5de658c27b2176d0747ec842b7a8c1555591a
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -91,8 +91,8 @@ jobs:
           cd upstream
           git rev-parse HEAD > "$out/upstream-pin.txt"
           src=cranelift/codegen/src/isa/x64/lower.isle
-          test "$(git hash-object "$src")" = 9bdf44164b32f957826cee80aeb5021bb0d65c65
-          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = f939b7a7a813b715d79c29e67984d88bb27c68ea
+          test "$(git hash-object "$src")" = 9f58d334a04d83d2f1d1180bab9932dd7cc8f1a6
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 163aad66f503f7ebaf990eaa05a27bbc8bb8fd6b
           frozen="$GITHUB_WORKSPACE/frozen-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch"
           test "$(git hash-object "$frozen")" = ec107e203ec67a898e67c518d5288ad7f13dc3cd
           echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5fd5cdc2537dcfcd6  $frozen" | sha256sum -c -
