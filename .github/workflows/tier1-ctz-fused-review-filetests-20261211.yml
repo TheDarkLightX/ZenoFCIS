@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: f9a5de658c27b2176d0747ec842b7a8c1555591a
+          ref: 4874861543209600f167caa29d6be7dafcd36819
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -47,7 +47,8 @@ jobs:
           tree=ast.parse(Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text())
           rules=[ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="rule" for t in n.targets)]
           assert len(rules)==1 and rules[0].count("65536")==2 and rules[0].count("is_sinkable_inst")==2
-          (p/"rule.isle").write_text(rules[0])
+          assert rules[0].count("x64_bsfl_rm_raw")==1
+          (p/"rule.isle").write_text(rules[0].replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw"))
           direct="""function %ctz_16_64_direct(i16) -> i64 {
           block0(v0: i16):
               v1 = ctz v0
@@ -67,7 +68,7 @@ jobs:
           """
           for suffix,op,feat in (("generic","bsfl",""),("bmi1","tzcntl"," has_bmi1")):
               # Exact direct-operand registers and immediate from independently audited emitted objects.
-              # Both original compilers materialize the sentinel into esi, not edi.
+              # Exact emitted bytes are asserted below; do not assume a register assignment.
               h="test compile precise-output\nset opt_level=speed\ntarget x86_64"+feat+"\n\n"
               (p/f"ctz-extend-{suffix}.clif").write_text(h+direct+"; unblessed expectation\n")
               (p/f"direct-{suffix}.clif").write_text(direct)
@@ -91,8 +92,8 @@ jobs:
           cd upstream
           git rev-parse HEAD > "$out/upstream-pin.txt"
           src=cranelift/codegen/src/isa/x64/lower.isle
-          test "$(git hash-object "$src")" = 9f58d334a04d83d2f1d1180bab9932dd7cc8f1a6
-          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 163aad66f503f7ebaf990eaa05a27bbc8bb8fd6b
+          test "$(git hash-object "$src")" = c25e80cf1571aebf61f8bb54b009f10b01e380c9
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = d997d5b4cc2f8eeed8df5eb03080a977f424b052
           frozen="$GITHUB_WORKSPACE/frozen-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch"
           test "$(git hash-object "$frozen")" = ec107e203ec67a898e67c518d5288ad7f13dc3cd
           echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5fd5cdc2537dcfcd6  $frozen" | sha256sum -c -
@@ -192,7 +193,7 @@ jobs:
           git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
           git diff --check
           git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
-          # Only blob IDs and hunk line numbers may differ after a disjoint upstream insertion.
+          # Only the independently qualified helper rename and diff metadata may differ.
           python3 - "$frozen" "$out/candidate-with-filetests.patch" <<'PY'
           import re,sys
           from pathlib import Path
@@ -200,8 +201,10 @@ jobs:
               s=Path(p).read_text()
               s=re.sub(r"^index [^\n]+$", "", s, flags=re.M)
               return re.sub(r"^@@ [^@]*@@", "@@", s, flags=re.M)
-          assert normalize(sys.argv[1]) == normalize(sys.argv[2]), "frozen patch body changed"
-          print("Frozen patch body identical; only diff metadata may differ")
+          old=normalize(sys.argv[1]); new=normalize(sys.argv[2])
+          assert old.count("x64_bsfl_rm_raw")==1
+          assert old.replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw") == new, "unexpected adapted patch body change"
+          print("Frozen patch body unchanged except mechanically qualified BSF helper rename and diff metadata")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
