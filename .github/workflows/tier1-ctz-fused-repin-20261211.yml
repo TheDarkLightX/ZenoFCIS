@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 0e73da71dc09393e7c84709854b9333d31d08a4d
+          ref: 486939298e0acb17e71a9784b3ca3b59c057e006
           path: upstream
           persist-credentials: false
       - name: Current-pinned fused CTZ A/B, per-path and guard-page qualification
@@ -53,7 +53,7 @@ jobs:
           original=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text()
           s=original
           for old,new,n in [
-              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","0e73da71dc09393e7c84709854b9333d31d08a4d",2),
+              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","486939298e0acb17e71a9784b3ca3b59c057e006",2),
               ("b2f3a8984f59817df2c30ba6b9d564962e980e04","d997d5b4cc2f8eeed8df5eb03080a977f424b052",1),
               ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","c25e80cf1571aebf61f8bb54b009f10b01e380c9",1)]:
               assert s.count(old)==n,(old,s.count(old))
@@ -63,10 +63,10 @@ jobs:
           # patch intact; this is a distinct, unqualified mechanical adaptation.
           assert s.count("x64_bsfl_rm_raw")==1
           s=s.replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw")
-          # New upstream changes CTZ helpers, memory operand folding, and egraph
-          # skeleton rules. Add tests to both stages without changing the old gates.
+          # Preserve prior CTZ, memory-folding and egraph checks; add the Dec 16
+          # alias-region and call-effect regressions to both compiler stages.
           old_suite='("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif")'
-          new_suite=old_suite[:-1]+',"runtests/clz-ctz-load.clif","runtests/bitops.clif","isa/x64/clz.clif","isa/x64/clz-lzcnt.clif","isa/x64/band-zext-mask.clif","runtests/load-op-store-narrow.clif","runtests/load-op-store-permutations.clif","runtests/load-unary-store.clif","egraph/skeleton.clif","alias/issue-15611.clif","runtests/issue-15611.clif")'
+          new_suite=old_suite[:-1]+',"runtests/clz-ctz-load.clif","runtests/bitops.clif","isa/x64/clz.clif","isa/x64/clz-lzcnt.clif","isa/x64/band-zext-mask.clif","runtests/load-op-store-narrow.clif","runtests/load-op-store-permutations.clif","runtests/load-unary-store.clif","egraph/skeleton.clif","alias/issue-15611.clif","runtests/issue-15611.clif","alias/call-dead-store.clif","alias/call-redundant-load.clif","alias/call-store-to-load-forwarding.clif","alias/interrupt-poll.clif","inline/signature-effects.clif","parser/signature-effects.clif","verifier/signature-effects.clif")'
           assert s.count(old_suite)==1
           s=s.replace(old_suite,new_suite)
           (p/"repinned_harness.py").write_text(s)
