@@ -193,7 +193,10 @@ jobs:
           git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-bmi1.clif" "$ft/runtests/ctz-extend-run.clif"
           git diff --check
           git diff -- "$src" "$ft" > "$out/candidate-with-filetests.patch"
-          # Only the independently qualified helper rename and diff metadata may differ.
+          # 49709361883 passed exact bytes and every filetest assertion, but
+          # the assembler migration also changes the VCode printer to Intel syntax.
+          # Require the independently audited exact adapted patch at this pin.
+          echo "c51aaead51f8f39d57ceed2b58753ca9499e7de49ee4f37e0130465304c4e0b4  $out/candidate-with-filetests.patch" | sha256sum -c -
           python3 - "$frozen" "$out/candidate-with-filetests.patch" <<'PY'
           import re,sys
           from pathlib import Path
@@ -201,10 +204,18 @@ jobs:
               s=Path(p).read_text()
               s=re.sub(r"^index [^\n]+$", "", s, flags=re.M)
               return re.sub(r"^@@ [^@]*@@", "@@", s, flags=re.M)
-          old=normalize(sys.argv[1]); new=normalize(sys.argv[2])
-          assert old.count("x64_bsfl_rm_raw")==1
-          assert old.replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw") == new, "unexpected adapted patch body change"
-          print("Frozen patch body unchanged except mechanically qualified BSF helper rename and diff metadata")
+          expected=normalize(sys.argv[1]); new=normalize(sys.argv[2])
+          assert expected.count("x64_bsfl_rm_raw")==1
+          expected=expected.replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw")
+          # Exact complete VCode blocks only; no normalization of actual disassembly,
+          # CLIF, runtime expectations or lowering logic beyond the named helper.
+          for op in ("bsf","tzcnt"):
+              a="\n".join(["+; VCode:", "+;   pushq %rbp", "+;   movq %rsp, %rbp", "+; block0:", "+;   orl $0x10000, %edi", f"+;   {op}l %edi, %eax", "+;   movq %rbp, %rsp", "+;   popq %rbp", "+;   retq", "+;", "+; Disassembled:"])
+              b="\n".join(["+; VCode:", "+;   push rbp", "+;   mov rbp, rsp", "+; block0:", "+;   or edi, 0x10000", f"+;   {op} eax, edi", "+;   mov rsp, rbp", "+;   pop rbp", "+;   ret", "+;", "+; Disassembled:"])
+              assert expected.count(a)==1
+              expected=expected.replace(a,b)
+          assert expected==new, "unexpected adapted patch body change"
+          print("Exact audited patch verified; only BSF helper, two VCode blocks and diff metadata changed")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
