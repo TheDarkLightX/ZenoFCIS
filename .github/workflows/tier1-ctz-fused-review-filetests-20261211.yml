@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 56813a9f2bd150a3928ca92e0329098b3ccc245a
+          ref: b25ce2f3ccc08e9ac16ced4c70dd222f3cea07a7
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -31,6 +31,14 @@ jobs:
           ref: e8cb21e8f4ea5d5433ac569d816046e54df64a45
           path: frozen-evidence
           sparse-checkout: experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # Keep the previously qualified exact patch immutable; rebase only its diff metadata.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: a67efe62ff63e83733f600ed544a387fa1258d74
+          path: qualified-evidence
+          sparse-checkout: experiments/cranelift-tier1/evidence/ctz-extend-review-qualified-48748615.patch
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Construct focused review patch and distinguish baseline from patched compiler
@@ -92,12 +100,24 @@ jobs:
           cd upstream
           git rev-parse HEAD > "$out/upstream-pin.txt"
           src=cranelift/codegen/src/isa/x64/lower.isle
-          test "$(git hash-object "$src")" = c25e80cf1571aebf61f8bb54b009f10b01e380c9
-          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = d997d5b4cc2f8eeed8df5eb03080a977f424b052
+          test "$(git hash-object "$src")" = 751aabeec52cafed96c027a9db3aaf122d975b8d
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8138d3b741ad089c842889745bd0b17e8f9e6582
           frozen="$GITHUB_WORKSPACE/frozen-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified.patch"
           test "$(git hash-object "$frozen")" = ec107e203ec67a898e67c518d5288ad7f13dc3cd
           echo "45a074806629fa7639b4aa4b814cfd19f7c36e88d91843d5fd5cdc2537dcfcd6  $frozen" | sha256sum -c -
           git apply --check "$frozen"
+          # Independently construct the expected diff by applying the byte-exact
+          # previously audited adaptation to the new pinned index, not by using
+          # the candidate generator. Working tree remains the clean baseline.
+          qualified="$GITHUB_WORKSPACE/qualified-evidence/experiments/cranelift-tier1/evidence/ctz-extend-review-qualified-48748615.patch"
+          echo "c51aaead51f8f39d57ceed2b58753ca9499e7de49ee4f37e0130465304c4e0b4  $qualified" | sha256sum -c -
+          git apply --check "$qualified"
+          git apply --cached "$qualified"
+          git diff --cached --check
+          git diff --cached -- "$src" cranelift/filetests/filetests > "$out/expected-rebased-patch.patch"
+          test -s "$out/expected-rebased-patch.patch"
+          git reset --mixed HEAD
+          test -z "$(git status --porcelain)"
           rustup toolchain install 1.98.0 --profile minimal
           rustc -Vv > "$out/rustc.txt"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/fused-review-target"
@@ -186,6 +206,16 @@ jobs:
           for stage in baseline patched; do
             CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test cranelift/filetests/filetests/egraph/skeleton.clif > "$out/$stage-egraph-skeleton.log" 2>&1
           done
+          # Upstream added APX NDD helpers, including the OR path used here.
+          # These are compile tests; APX hardware execution is not claimed.
+          for stage in baseline patched; do
+            for test in apx-32bit apx-add apx-helpers apx-unary; do
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/isa/x64/$test.clif" > "$out/$stage-$test.log" 2>&1
+            done
+            for test in bitops arithmetic; do
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/runtests/$test.clif" > "$out/$stage-$test.log" 2>&1
+            done
+          done
           ft=cranelift/filetests/filetests
           cp "$out/ctz-extend-generic.clif" "$ft/isa/x64/ctz-extend-generic.clif"
           cp "$out/ctz-extend-bmi1.clif" "$ft/isa/x64/ctz-extend-bmi1.clif"
@@ -196,7 +226,10 @@ jobs:
           # 49709361883 passed exact bytes and every filetest assertion, but
           # the assembler migration also changes the VCode printer to Intel syntax.
           # Require the independently audited exact adapted patch at this pin.
-          echo "c51aaead51f8f39d57ceed2b58753ca9499e7de49ee4f37e0130465304c4e0b4  $out/candidate-with-filetests.patch" | sha256sum -c -
+          # Exact match to the independently rebased audited patch; no new
+          # semantic changes or filetest updates allowed.
+          cmp "$out/expected-rebased-patch.patch" "$out/candidate-with-filetests.patch"
+          sha256sum "$out/candidate-with-filetests.patch" > "$out/rebased-patch.sha256"
           python3 - "$frozen" "$out/candidate-with-filetests.patch" <<'PY'
           import re,sys
           from pathlib import Path
