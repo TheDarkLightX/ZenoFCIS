@@ -1,0 +1,122 @@
+name: tier1-ctz-fused-veriisle-feature-diagnostic-20261211
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-fused-veriisle-feature-diagnostic-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: bd2182490b3728940f583f261e720ef8ab5dd08b
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 8bda45a65bb8847a2754bedc9ef3385357cd96b3
+          path: upstream
+          persist-credentials: false
+      - name: Diagnose verifier coverage under explicit fixed-feature assumptions
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fused-veri"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          git rev-parse HEAD > "$out/zenofcis-pin.txt"
+          # Extract the literal rule text from the exact compiler A/B harness, without executing it.
+          python3 - "$out" <<'PY'
+          import ast, sys
+          from pathlib import Path
+          p=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py")
+          tree=ast.parse(p.read_text())
+          matches=[ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="rule" for t in n.targets)]
+          assert len(matches)==1
+          rule=matches[0]
+          assert rule.count("65536")==2
+          assert rule.count("is_sinkable_inst")==2
+          (Path(sys.argv[1])/"exact.isle").write_text(rule)
+          # Diagnostic ONLY: omit the unsupported feature predicates from verifier copies.
+          # Interpret BSF in the generic arm and TZCNT only under BMI1; not exact-rule proof.
+          for guard in ("      (if-let true (has_bmi1))\n", "      (if-let false (has_bmi1))\n"):
+              assert rule.count(guard)==1
+              rule=rule.replace(guard,"")
+          (Path(sys.argv[1])/"candidate.isle").write_text(rule)
+          (Path(sys.argv[1])/"mutant.isle").write_text(rule.replace("65536","32768"))
+          PY
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/lower.isle
+          test "$(git hash-object "$src")" = 0d7c31646dcd34249cbf33ed43dcc38523d5aab5
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = b2f3a8984f59817df2c30ba6b9d564962e980e04
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          cvc5 --version > "$out/cvc5.txt"
+          z3 --version > "$out/z3.txt"
+          sha256sum "$(command -v cvc5)" "$(command -v z3)" > "$out/solver-hashes.txt"
+          cargo build --locked -p cranelift-isle-veri --bin veri > "$out/build.log" 2>&1
+          for mode in control candidate_bsf candidate_bmi1 mutant_bsf mutant_bmi1; do
+            git restore -- "$src"
+            case "$mode" in
+              control) rule=iadd_base_case_32_or_64_lea ;;
+              *) rule=tier1_fused_ctz_extend_${mode#*_}
+                 python3 - "$out" "${mode%%_*}" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          a=";; Rules for `sextend` ;"
+          assert s.count(a)==1
+          rule=(Path(sys.argv[1])/(sys.argv[2]+".isle")).read_text()
+          p.write_text(s.replace(a,rule+a))
+          PY
+                 ;;
+            esac
+            git diff -- "$src" > "$out/$mode.patch"
+            set +e
+            timeout 15m target/debug/veri --name x64 --rule "$rule" --no-skip-todo --num-threads=3 > "$out/$mode-veri.log" 2>&1
+            status=$?
+            set -e
+            echo "$status" > "$out/$mode-veri.exit"
+            echo "$mode exit=$status"
+            tail -80 "$out/$mode-veri.log"
+            if test -d .veriisle; then mv .veriisle "$out/veriisle-$mode"; fi
+          done
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys,re,json
+          p=Path(sys.argv[1]); rows={}
+          for mode in ("control","candidate_bsf","candidate_bmi1","mutant_bsf","mutant_bmi1"):
+              s=(p/(mode+"-veri.log")).read_text()
+              row={"exit":int((p/(mode+"-veri.exit")).read_text())}
+              for label in ("Applicable","Verification passed","Verification failed","Verification unknown","Expansion errors"):
+                  m=re.findall(r"(?im)^\s*"+label+r":\s*(\d+)",s)
+                  row[label]=int(m[-1]) if m else None
+              rows[mode]=row
+          def proven(r):
+              return r["exit"]==0 and r["Applicable"] is not None and r["Applicable"]>0 and r["Verification passed"]==r["Applicable"] and r["Verification failed"]==0 and r["Verification unknown"]==0 and r["Expansion errors"]==0
+          def rejected(r):
+              return r["exit"] in (0,1) and r["Verification failed"] is not None and r["Verification failed"]>0 and r["Expansion errors"]==0 and r["Verification unknown"]==0
+          result={"rows":rows,"conditional_diagnostic_passed":all(proven(rows[x]) for x in ("control","candidate_bsf","candidate_bmi1")) and all(rejected(rows[x]) for x in ("mutant_bsf","mutant_bmi1")),"scope":"Diagnostic copies only: has_bmi1 predicates removed from both candidate rules; BSF generic, TZCNT assumes BMI1; is_sinkable_inst retained. No additional specs or axioms. NOT exact-rule verification, no compiler refinement or profitability claim. Missing stats, zero applicable, unknowns, expansion errors or timeout never qualify."}
+          print(json.dumps(result,indent=2))
+          (p/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
+          assert result["conditional_diagnostic_passed"],"conditional diagnostic incomplete"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-fused-veriisle-feature-diagnostic
+          path: ${{ runner.temp }}/fused-veri/
+          retention-days: 30
