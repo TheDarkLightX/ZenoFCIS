@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: b25ce2f3ccc08e9ac16ced4c70dd222f3cea07a7
+          ref: 150776ea0b44aca413f97aa259968c9c7da83649
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -143,6 +143,10 @@ jobs:
               "$clif" compile --target x86_64 --set opt_level=speed --set "has_bmi1=$feat" --set regalloc_checker=true -o "$out/$stage-$test.o" "$out/direct-$test.clif"
               objcopy --dump-section ".text=$out/$stage-$test.bin" "$out/$stage-$test.o"
               objdump -dw -Mintel "$out/$stage-$test.o" > "$out/$stage-$test.disasm"
+              # Observe the explicit code-size policy separately; do not infer timing.
+              "$clif" compile --target x86_64 --set opt_level=speed_and_size --set "has_bmi1=$feat" --set regalloc_checker=true -o "$out/$stage-$test-size.o" "$out/direct-$test.clif"
+              objcopy --dump-section ".text=$out/$stage-$test-size.bin" "$out/$stage-$test-size.o"
+              objdump -dw -Mintel "$out/$stage-$test-size.o" > "$out/$stage-$test-size.disasm"
             done
           done
           python3 - "$out" <<'PY'
@@ -157,6 +161,12 @@ jobs:
                   got=(p/f"{stage}-{test}.bin").read_bytes()
                   assert got==bytes.fromhex(h),(stage,test,got.hex())
               assert len(bytes.fromhex(new))<len(bytes.fromhex(old))
+              # Separate speed_and_size observation; these objects are not covered
+              # by the old SMT receipt unless byte identity is established.
+              before=(p/f"baseline-{test}-size.bin").read_bytes()
+              after=(p/f"patched-{test}-size.bin").read_bytes()
+              print(f"speed_and_size {test}: {len(before)} -> {len(after)} bytes; identical to speed baseline={before==bytes.fromhex(old)} patched={after==bytes.fromhex(new)}")
+              assert len(after)<len(before),(test,before.hex(),after.hex())
           PY
           for test in generic bmi1; do
             CRANELIFT_TEST_BLESS=1 "$RUNNER_TEMP/clif-util-patched" test "$out/ctz-extend-$test.clif" > "$out/bless-$test.log" 2>&1
@@ -214,6 +224,13 @@ jobs:
             done
             for test in bitops arithmetic; do
               CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/runtests/$test.clif" > "$out/$stage-$test.log" 2>&1
+            done
+          done
+          # The new upstream stack-map pass moved into codegen and changes IR,
+          # so matching ISLE blobs alone do not establish compiler equivalence.
+          for stage in baseline patched; do
+            for test in safepoints/stack-map-regions.clif inline/stack-map-attrs.clif verifier/stack-map-regions.clif; do
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "cranelift/filetests/filetests/$test" > "$out/$stage-${test//\//-}.log" 2>&1
             done
           done
           ft=cranelift/filetests/filetests
