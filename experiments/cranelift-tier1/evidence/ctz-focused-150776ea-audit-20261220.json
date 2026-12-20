@@ -1,0 +1,61 @@
+{
+  "run_id": 50575154050,
+  "artifact_id": 17344388989,
+  "archive_sha256": "cf2035572637701e7e89ff4f1353b44daadbd2cea4481f85f3d83a17c38decf5",
+  "members_crc_verified": 80,
+  "workflow_head": "9b5f0b69bfd4c25db29e22da343b610a29999cff",
+  "upstream_pin": "150776ea0b44aca413f97aa259968c9c7da83649",
+  "harness_pin": "bd2182490b3728940f583f261e720ef8ab5dd08b",
+  "previous_archive_sha256": "6df8f0b4ead92a3c7f11e7370b09897ccb099e56cac12b1efe29c283f8df0a26",
+  "patch_sha256": "fb9211eed3296d549e88ed1edef7098e8bd1a37f139d298fe781208891468175",
+  "patch_identical_to_previous_and_expected": true,
+  "objects": [
+    {
+      "name": "baseline-generic",
+      "bytes": 35,
+      "speed_elf_sha256": "558d5fc3b4d9da11ff67081fef1f8ab58b6d3d340fadd95dfc4a56c9a29a5133",
+      "text_sha256": "a0abd4b427b75bba04822e0d187d4b8d0491d3e3a7d04699861d7dc5168a729b",
+      "identical_text_for_both_policies": true
+    },
+    {
+      "name": "patched-generic",
+      "bytes": 18,
+      "speed_elf_sha256": "fbd6d4b0198e98b589e9fce5edc8b0159be00c04fa7d4b1ff0405189a2d0f91a",
+      "text_sha256": "df09c6733527cb2349fcc0e43a647217e7a8e63c9d75cdde312d493d921e253d",
+      "identical_text_for_both_policies": true
+    },
+    {
+      "name": "baseline-bmi1",
+      "bytes": 26,
+      "speed_elf_sha256": "11f12aa9557af8fd226758219815c5709f93c9e0f6d371e453252aa83943e28e",
+      "text_sha256": "86ba46af6759a32e0ff0365127f07d70da0efbaf8771a9af4b0d523addbb69cd",
+      "identical_text_for_both_policies": true
+    },
+    {
+      "name": "patched-bmi1",
+      "bytes": 19,
+      "speed_elf_sha256": "889731b9778011ed6c6c65e0a839e505e4210f1948afccaf007cb30ef87adefc",
+      "text_sha256": "5f81210d7d5b069c4dd88d8ed95e078f256204ea079c7d6af5ac28830cc8b2b7",
+      "identical_text_for_both_policies": true
+    }
+  ],
+  "speed_and_size_full_elfs_identical_to_speed": false,
+  "all_four_speed_elfs_identical_to_prior": true,
+  "regression_log_count": 28,
+  "regression_log_text": "1 tests",
+  "new_regression_cases": [
+    "safepoints/stack-map-regions.clif",
+    "inline/stack-map-attrs.clif",
+    "verifier/stack-map-regions.clif"
+  ],
+  "exits": {
+    "baseline-bmi1.exit": 1,
+    "baseline-generic.exit": 1,
+    "baseline-run.exit": 0,
+    "patched-bmi1.exit": 0,
+    "patched-generic.exit": 0,
+    "patched-run.exit": 0
+  },
+  "runtime_expectations": 66,
+  "scope": "Independent CRC and SHA-256 of archives; objcopy extraction of all eight ELF .text sections; exact comparison to earlier qualified bytes, patch and CLIF identity, CI exit/log checks. No fresh local build, native execution, SMT solving, synthesis or timing. Prior proof applies only within its existing instruction model. Both optimization policies emit identical code for the isolated function. This does not isolate a size-specific lowering or resolve prior BMI1 timing uncertainty."
+}
