@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: bytecodealliance/wasmtime
-          ref: 150776ea0b44aca413f97aa259968c9c7da83649
+          ref: 55577231da9fd3af128b3def10de515a8bdf9645
           path: upstream
           persist-credentials: false
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -266,6 +266,111 @@ jobs:
               expected=expected.replace(a,b)
           assert expected==new, "unexpected adapted patch body change"
           print("Exact audited patch verified; only BSF helper, two VCode blocks and diff metadata changed")
+          PY
+      - name: Screen real compiler-emitted CTZ contexts and replay independent native oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/fused-review/contexts" "$RUNNER_TEMP" <<'PY'
+          import ctypes, hashlib, json, random, subprocess, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          p.mkdir()
+          runner=Path(sys.argv[2])
+          mask=(1<<64)-1
+          def ctz16(x):
+              x &= 65535
+              return (x & -x).bit_length()-1 if x else 16
+          def body(types, lines):
+              return ("function %ctz_ctx("+", ".join(types)+") -> i64 {\n"
+                      +"block0("+", ".join(f"v{i}: {t}" for i,t in enumerate(types))+"):\n"
+                      +"\n".join("    "+s for s in lines)+"\n}\n")
+          cases={
+              "direct": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","return v2"],
+                         lambda a: ctz16(a[0])),
+              "live_input": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","v3 = uextend.i64 v0","v4 = bxor v2, v3","return v4"],
+                             lambda a: ctz16(a[0])^(a[0]&65535)),
+              "shared_count": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","v3 = bxor v1, v0","v4 = uextend.i64 v3","v5 = iadd v2, v4","return v5"],
+                               lambda a: ctz16(a[0])+(ctz16(a[0])^(a[0]&65535))),
+              "pair": (["i16","i16"],["v2 = ctz v0","v3 = ctz v1","v4 = uextend.i64 v2","v5 = uextend.i64 v3","v6 = iadd v4, v5","return v6"],
+                       lambda a: ctz16(a[0])+ctz16(a[1])),
+              "pressure": (["i16"]+["i64"]*8,[
+                  "v9 = ctz v0","v10 = uextend.i64 v9",
+                  "v11 = iadd v10, v1","v12 = bxor v11, v2",
+                  "v13 = iadd v12, v3","v14 = bxor v13, v4",
+                  "v15 = iadd v14, v5","v16 = bxor v15, v6",
+                  "v17 = iadd v16, v7","v18 = bxor v17, v8","return v18"],
+                  lambda a: pressure(a)),
+          }
+          def pressure(a):
+              v=ctz16(a[0])
+              for i,x in enumerate(a[1:]):
+                  v=((v+x)&mask) if i%2==0 else v^x
+              return v
+          def run(*args):
+              subprocess.run([str(a) for a in args],check=True)
+          def sha(f):
+              return hashlib.sha256(f.read_bytes()).hexdigest()
+          def size(f):
+              return f.stat().st_size
+          def load(f,n):
+              lib=ctypes.CDLL(str(f))
+              fn=lib.ctz_ctx
+              fn.argtypes=[ctypes.c_uint64]*n
+              fn.restype=ctypes.c_uint64
+              return lib,fn
+          cpu=Path("/proc/cpuinfo").read_text()
+          has_bmi1=any("bmi1" in l.split() for l in cpu.splitlines() if l.startswith("flags"))
+          (p/"cpuinfo.txt").write_text(cpu)
+          results=[]
+          for name,(types,lines,oracle) in cases.items():
+              src=p/(name+".clif")
+              src.write_text(body(types,lines))
+              for mode in ("speed","speed_and_size"):
+                  for feat in ("generic","bmi1"):
+                      row={"case":name,"mode":mode,"feature":feat,"clif_sha256":sha(src),"stages":{}}
+                      libs=[]
+                      for stage in ("baseline","patched"):
+                          stem=p/f"{name}-{mode}-{feat}-{stage}"
+                          obj=stem.with_suffix(".o")
+                          raw=stem.with_suffix(".bin")
+                          renamed=stem.with_suffix(".renamed.o")
+                          so=stem.with_suffix(".so")
+                          run(runner/f"clif-util-{stage}","compile","--target","x86_64","--set",f"opt_level={mode}","--set",f"has_bmi1={'true' if feat=='bmi1' else 'false'}","--set","regalloc_checker=true","-o",obj,src)
+                          run("objcopy","--dump-section",f".text={raw}",obj)
+                          with stem.with_suffix(".disasm").open("w") as f:
+                              subprocess.run(["objdump","-dw","-Mintel",str(obj)],stdout=f,check=True)
+                          # Rename only the symbol, then compare executable bytes before linking.
+                          run("objcopy","--redefine-sym","%ctz_ctx=ctz_ctx",obj,renamed)
+                          copied=stem.with_suffix(".renamed.bin")
+                          run("objcopy","--dump-section",f".text={copied}",renamed)
+                          assert raw.read_bytes()==copied.read_bytes()
+                          run("cc","-shared","-Wl,-z,noexecstack","-o",so,renamed)
+                          row["stages"][stage]={"text_bytes":size(raw),"text_sha256":sha(raw),"object_sha256":sha(obj),"library_sha256":sha(so)}
+                          if feat=="generic" or has_bmi1:
+                              libs.append(load(so,len(types)))
+                      row["native_calls"]=0
+                      row["native_status"]="skipped: host BMI1 absent"
+                      if libs:
+                          rng=random.Random(0xC72026)
+                          for x in range(65536):
+                              # Exhaust low 16 bits of the first operand. Other arguments
+                              # and upper physical-register patterns are sampled, not exhaustive.
+                              a=[(rng.getrandbits(48)<<16)|x]+[rng.getrandbits(64) for _ in types[1:]]
+                              want=oracle(a)&mask
+                              for stage,(_,fn) in zip(("baseline","patched"),libs):
+                                  got=fn(*a)
+                                  assert got==want,(name,mode,feat,stage,a,want,got)
+                                  row["native_calls"]+=1
+                          row["native_status"]="passed"
+                      row["saved_bytes"]=row["stages"]["baseline"]["text_bytes"]-row["stages"]["patched"]["text_bytes"]
+                      row["identical_text"]=row["stages"]["baseline"]["text_sha256"]==row["stages"]["patched"]["text_sha256"]
+                      results.append(row)
+                      print(json.dumps(row,sort_keys=True),flush=True)
+                      (p/"context-results.json").write_text(json.dumps(results,indent=2)+"\n")
+          assert len(results)==20
+          assert ctz16(0)==16 and ctz16(1)==0
+          print("CTZ context screen complete; byte regressions remain visible and are not suppressed.")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
