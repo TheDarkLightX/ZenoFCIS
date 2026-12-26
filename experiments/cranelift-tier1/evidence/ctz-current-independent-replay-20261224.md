@@ -1,0 +1,15 @@
+# Independent current-source CTZ replay, 2026-12-24
+
+## Observed evidence
+
+- Upstream: 2984ebe33cde25d67ea118063785fd101690c13b; patch/evidence checkout: e5526dfbe51dbda5f4d0bfafb7de266cc21e1c94.
+- Source archive: [run 51499828910 artifact 17731319676](https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/51499828910/artifacts/17731319676); downloaded SHA-256 b18b713684552fe5da7651fc48ca1fd0738eeca7efa47a32d276ad17c62818b0, matches GitHub, ZIP CRC checks passed.
+- Fresh independent local replay on AMD EPYC 9V74, Linux 6.18.64 x86_64/glibc 2.41: 40 actual compiler-generated .text buffers, 65,536 calls per buffer, 2,621,440 total, zero mismatches. Each .text independently extracted from original ELF object and matched to archived bytes; no .text relocations; instruction allowlist checked by objdump. No linked artifact or compiler-provided oracle used. Same deterministic physical input tuples for all variants; seed 20261224; every low16 first argument tested with randomized upper48, and random additional full-width inputs (including stack-passed arguments).
+- Aggregate across 20 synthetic pairs: baseline 984 bytes, patched 866 bytes (118 fewer, 11.99%); this is NOT application-wide savings, CLIF cost or timing evidence. BMI1 and generic controls remain as reported in CI.
+- Local JSON receipt SHA-256 d96e9606dc1b529180737f58ce63ce31bbb5edd384e0530b207ae398b66db619 (host-specific). These are tests, not exhaustive checking of the multiargument/physical 64-bit domains, not flag equivalence, and not compiler refinement. No new synthesis or build.
+- [Diagnostic run 51554882208](https://github.com/TheDarkLightX/ZenoFCIS/actions/runs/51554882208) completed with failure: known-good control 130/130; candidate and mutant zero applicable, one expansion error each: unspecified model for GprMem32. Explicit raw OR avoids earlier wrapper barrier but does not establish its semantic equivalence or prove the production rule. The upstream model for GprMem is a struct with data:bv64 and isMem:Bool; GprMem32 has no model. A future verifier extension needs to account for actual constructor behavior (register vs memory, width, effects and BSF zero/flags). Do not assert a blanket model or remove guards merely to pass the verifier. Production candidate stays unchanged.
+- Main d490124fd4bdff63bc2130d4129adfa181eff3f5 and upstream main unchanged; WIP machine code, ZAL machine code, proof-carrying composition ancestors of main. Contract-guided branch 25 ahead, 1424 behind. Fork lookup 404. No upstream submission. Existing research draft #197 only.
+
+## Replay
+
+Download archive above, save as an ordinary ZIP, run the companion script with Python 3 on Linux x86-64 with BMI1, GCC binutils, and executable anonymous mmap permission. The script executes ONLY the authenticated archive's straight-line compiled test functions, not its shared libraries. Retain JSON stdout. No throughput claim. The raw machine-code tests deliberately pass uint64 physical values, rather than relying on C's narrow-argument extension behavior.

@@ -1,0 +1,1663 @@
+{
+  "kind": "ctz-one-contexts-qualified",
+  "date": "2026-12-09",
+  "pins": {
+    "zenofcis": "d490124fd4bdff63bc2130d4129adfa181eff3f5",
+    "wasmtime": "1c1d240c14b4751b1eb0574163919a8745177428",
+    "experiment": "f4969ab61b566ea4264bd0a551ac781d4c118523",
+    "optimizer_blob": "a08e3d927b3db1e282d4239fda7bede8dee10fed"
+  },
+  "contract": "ctz.i64(x)==1 iff (x & 3)==2, ctz(0)=64; no signedness/overflow/poison precondition; flags not observed at CLIF level",
+  "proof": {
+    "run": 48169217295,
+    "wasmtime": "5fdd7a904a8bc40d1e37aec6f2bf7c7a532d70ea",
+    "rule": "tier1_ctz_eq_one",
+    "proved": 1,
+    "unknown": 0,
+    "mutant_rejected": true,
+    "scope": "same optimizer source blob; rule semantics, not global profitability"
+  },
+  "evidence": {
+    "run": 48271521673,
+    "artifact": 16267938525,
+    "archive_sha256": "475b6cc505ffea7aa2bda631562f206ed98d92ba98ad703f39579090ee5666f3",
+    "independent_audit": {
+      "objects": 100,
+      "distinct_object_hashes": 100,
+      "readelf_symbol_sizes": 100,
+      "control_text_identical": 10,
+      "control_whole_object_identical": 0,
+      "local_relinked_x64_objects": 40,
+      "inputs_per_object": 206608,
+      "native_comparisons": 8264320,
+      "mismatches": 0
+    },
+    "failed_predecessor": {
+      "run": 48223354514,
+      "artifact": 16246972682,
+      "reason": "Unknown opcode ishl_imm in shared.clif; iadd_imm also absent in pinned meta source; fixed both to actual binary opcodes."
+    }
+  },
+  "rows": [
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "89dfb0de2484116d1da05062db12ddf47fb5446bb9463b96fb24646bb4aaddc5"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "2f5317386a45f07fb91c0bb14aab48298a941daf160b153b3dd2353d6b762b8a"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "b419a505c47ff220d6ac824d69a539c84c9cf2d165305b71c6f86dde6ee2b7c6"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "99b8e292ef0e747b7a65388a0a2618a2c32fcdba02d4daeefdfa059c5ab9a208"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 50,
+      "checks": 0,
+      "object_sha256": "be3e20d352e29930736fd94792fb98d59d8739785ff5bcdf2c1217a2062ecc2f"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 50,
+      "checks": 0,
+      "object_sha256": "7a2a023a7c9a3c8a45bdfcc70f2ca989f5bf626b71085424a817395ef41adbdc"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 39,
+      "checks": 141072,
+      "object_sha256": "c83a31efb2c2a53bcf8a5b2d485278d76d4d71680b4272232728ec9545ec1e1c"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 47,
+      "checks": 141072,
+      "object_sha256": "766e18dc29b47f35832cbfe49a4e6c64c02c203599115c891081f8e1deaf88cd"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 39,
+      "checks": 141072,
+      "object_sha256": "4fb27cdaa7ebf14b50d911d0f56945265e2acbe76ff9dac2a25d1fe70efa8439"
+    },
+    {
+      "stage": "baseline",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 47,
+      "checks": 141072,
+      "object_sha256": "b310523b713c096495330e1d19ae5445ac8f22a368ecdae190860ef9934265aa"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "6e79d0a2149ac71151156d544a00a0306c49295dc6bc82c10536901083db3dce"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "5cf00366890fd3ad6161c9328c8e2527f07bcd9fb7954d8a1577bd3e973229de"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "bd19ec97056bae6bf8873242988f1079602735186681d25878afc07c4cf8c117"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "fb4f7ff97e15efbfdd31751e7213f3be027b98c9674ccae4a1c4bfd7516d3ddd"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "db90bfb431b1ad4d49f25b6f632c7b5460c07a461d60b1c6f9f34a5ccca4a2ff"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "7b7655f1f7d07b214e3252bf3a98061898eca18068ce2332550d3ea0dd7c64e8"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "0649ab80f9030ed634cbcaf5102b030b024a98ef325229eba08e5de8bc978570"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "87207d582fe6e7d78b5ee0da7fd8a2941ff905304007cf693477f7cd44752056"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "5c2cbeb59b2ef8c40d9e2b54adb2ba0fa71c33cb53c96cb8588adf72b07722f1"
+    },
+    {
+      "stage": "baseline",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "900df315ba95bdef2fc1486d1841307247a2be32dcb7a81f278034af52781af5"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 24,
+      "checks": 0,
+      "object_sha256": "aed9732c629ba806e2ec0ddf72460478f3d455bd0650d13d2feec9513e6e0203"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 24,
+      "checks": 0,
+      "object_sha256": "61e8acf037854565826098f645dcccd8f58805944670e56ea9178433a1ca46fc"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "f6a8b68a33daf538d5701e022a9d57301b6f99b3756dd976d14cb3acd9bd3582"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "b2a234b957a232d4572f6802bfea55cfce715522ba9296f69b114d496bfd26b2"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 58,
+      "checks": 0,
+      "object_sha256": "026694c4e0c4471c4680876031c828a81c4df6a3116b406dee7c5f90276299f6"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 58,
+      "checks": 0,
+      "object_sha256": "8a8a5a59a63e57dd636fcf20b2d858eda9c893d7a4d0b7395b86c34b96b2490e"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 30,
+      "checks": 141072,
+      "object_sha256": "fccb7cb4f3ec58a094876230564ec35742bf1da0be6573697b20909856709f50"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "66ba2a1f4177517c7584a866e5699717d0326324d14e5e6c878a2b3c08470214"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 30,
+      "checks": 141072,
+      "object_sha256": "ae89adeeafe49fd87db86fbf41601076ad535039aa67f0276c89ef665689c0f3"
+    },
+    {
+      "stage": "baseline",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "465ad2fb7164b3f195e591f16700d5e8e5328cdd92153c50f4df9b8d978aa47b"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "e2a3898094a17431beed9885379dcbb438a4760e1d020d6f8471f9ca7d991984"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "667418b709e5526b0efaa030074bc06b323a00f193e4269caacb1d1bb9e39001"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "d99e35dd42ea04504a5be6bc443e4718bf791573e867246f1f08bdda2aedd9f2"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "ea612b017b09b243e7090a89f099c017b2df96dc1b70642acd52803743ce0a6d"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 50,
+      "checks": 0,
+      "object_sha256": "4f9d025b20dff07c6e7232035a77dc75aa50e52ace7096153286e96cb465cc85"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 50,
+      "checks": 0,
+      "object_sha256": "1819655969781bcf37d44ab43d0ac34b1655854ad8a905b6cfcf189fe5dbce6d"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 37,
+      "checks": 141072,
+      "object_sha256": "68c09c2239f8c86d3c04a410ada46f723fd075df4ace537ed3a53c15306f3768"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 45,
+      "checks": 141072,
+      "object_sha256": "849b75047eeab80055a5abb7f78ddc31410f0f305c73896e986b1858bc0143e7"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 37,
+      "checks": 141072,
+      "object_sha256": "eaf5cc1ed56984e37994e0fc7b71965ecfa861179229b76fcefdc6925f7fdcbd"
+    },
+    {
+      "stage": "baseline",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 45,
+      "checks": 141072,
+      "object_sha256": "ac1e9dc0d03a4491557d34bb404ac4b91a3af5c6bdaf77757fcd093f91cd5e26"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "5722b42479a395610ddf5e35b34c6311c4b3e20a05e1964f9e50e9e79d019e7a"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "41b713b1323226fc3dc672b96553c39530b10b5a475a2ab50cc459bc607b5d29"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "31de2ef2827e61662d8e929960a08e6c84c1f65231da96880f38107d650c56bb"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "898b3191109b634583b49a6410a2a21257a46a0d74b0ef8e127636a17d3e4bd3"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "0857bcd9e258187f4b94cc3f39295380954e5f90a30a612820bf52d6d85bc331"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "1635a14e2e4b3862f49593a064ebc204fc50aba1fac42381e1aa0ca1705092bd"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "83752df1c4989474fddea63eb15ac6140b770dc618b9399cb5c4648fee5bc625"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "892682ef835d4309fdf4a34aeea4e6292127cb55e1a10be77505a34879dd00e8"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "8628f24f2265b54333ce2ec743e353b522a5d396c6c9778e1f92ff7f5cb6a116"
+    },
+    {
+      "stage": "baseline",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "4ca62d09478e7378ee76e8834987cef44ef34d71dae97065751bffab5d67a520"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "f6d6c3e65748d1ffa83911f4d4025a8cf3a9034bf58ead095dae27cec7754efc"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "d24b2f7f442a1324bd4a01e752eea1b374f08c28bc9ac1a879b7fcc4b98df399"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "ab7987503883b58164ca7f930077d1dbd7417e75bb6ef0da2e708d8340ae68c9"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "2d5beb4e27cd829de7d34d1755c025fd5abb6c355310110fb431b9b94dbec42f"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "27e8d83857bc99aaa7b64332eee4cc73f6bdd35ca1555965e0701c8ccd57091b"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 32,
+      "checks": 0,
+      "object_sha256": "ffedaf7b5047c72fcdf8dc78ef6ddf4e6c03a037274e77fbbf988fbaa4e0bc0e"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "5cf904b2c78d382a1baf1686b86d3fc02004bd157a6aa3166630849e9381165c"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "7fde8657ef8161de0f7530a17b0572e2a64e0f02c1c496a112212d21f1cc6e10"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "c9c87b6315c9ba6aa4c5fc279b3d4bad3f9d799598fc7666cca5c67f2afaed20"
+    },
+    {
+      "stage": "patched",
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 38,
+      "checks": 141072,
+      "object_sha256": "6028c774f40b75b710e65bd261d6945fa6ce2aa8b6535ce7137f7254b590c41f"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "d723e382fcf4d5027340ab850119bc76831eab8ee64404bb5fc79150aba579bf"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 20,
+      "checks": 0,
+      "object_sha256": "822b8cb5640745838d00db71719e472f2d46d9f2cef72be98adff5817bffcfad"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "ea85121382ea4976dd8ce80a8f78047402e76e79828e6fce45847db29a334019"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 56,
+      "checks": 0,
+      "object_sha256": "c13bc120d8aada449d5132d0b12e3013f7c80b05666caaf1ad0a5d6699dfd199"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "d3364c50a4b62d60b5e1f5f758406a5d938ce67a78c7b37cf177a09a36f65343"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 48,
+      "checks": 0,
+      "object_sha256": "57e43059bd7ad5a68e15fc7618eeb73d673377ba065de081bce72242559311b7"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "39a5a4232354912cb4bab3ea3cfbf030147cf90566bd8205ac3a3dea7d0b900f"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "75066e267e4daab5ba7c732f746cb8b999b826bb5b6c1f6c69c250c15bee2684"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 26,
+      "checks": 141072,
+      "object_sha256": "0de2439dc52324638a1086918bd2781c5e0ffd52db2eacaee5bee47c7a3056f4"
+    },
+    {
+      "stage": "patched",
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "bbc4e0369d4d92b92c624dfd04c64c120acc982540ec144b5ee9a3031ff7b3aa"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "9b928ea07c62dea46b4d34ad9e6212b5a851dcf4f97b15348d6690ac2da64e29"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 28,
+      "checks": 0,
+      "object_sha256": "e2e77194a5b429507e722d7105a5e156e7f38fe588aaf57d20666a2f798bac98"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "f4bf8aaf02da7abd0c99ac5d2ab2a366d80e7fedb6250ed0119576a6aaf665cc"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 64,
+      "checks": 0,
+      "object_sha256": "54392ffc3088845fed4d985f83cddf0affbaa403bb656eaabb8ac4f91a21616c"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 70,
+      "checks": 0,
+      "object_sha256": "5a89caceb86b76586a5324ea5c4820c422e721b17bcdd731c17169ce11e4c508"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 70,
+      "checks": 0,
+      "object_sha256": "deecaa291ecff604e0e2eb64d82795624482fc04eb2cc7681e64f392077a67a6"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "478060703fea1bc9e8f9b8e1d467724610fc727b533de5f66d28b93209b09ec7"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 42,
+      "checks": 141072,
+      "object_sha256": "4466991c654736fa85fab839a3e57d124a0db6a4841c6ec2fa72e2d01d085c48"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 34,
+      "checks": 141072,
+      "object_sha256": "d26143bfdb5dc9888f9786cbe09049b9a7be5b8a73b86752ce6b588a7a1c4c5d"
+    },
+    {
+      "stage": "patched",
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 42,
+      "checks": 141072,
+      "object_sha256": "67fa19d92ae018dc4f50544e04413e14b233fb6324a2cb93d28be5f1007f6ed3"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 44,
+      "checks": 0,
+      "object_sha256": "d74b75f407ebc72c17492653dfe584c5e4e094f7b3b0a2b8b0b63dee2728010f"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 44,
+      "checks": 0,
+      "object_sha256": "d1c90172e60c97961aab3000fc7c4df62099fa00d21779fc715185c935aaef66"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 108,
+      "checks": 0,
+      "object_sha256": "b1a2c391cae0301d0bf7d0a86e8235ea137bc80917a3b04eb25d14ae193bc404"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 108,
+      "checks": 0,
+      "object_sha256": "cc19147328b6e2a3c2ed9b48cbcf5a73fa4c09dafa98b80da48b600611d3741d"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 84,
+      "checks": 0,
+      "object_sha256": "660d383b44ff39bc8dede571f9fc5dd1dd8b70a6f9e734b717e20a86f8974dc7"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 84,
+      "checks": 0,
+      "object_sha256": "06d4209f302305d66c611eef0a59fb8efc0ea01beb7130804f91a158e369fba0"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 49,
+      "checks": 141072,
+      "object_sha256": "a88ffd3fcfc26082e9e8c20aab61a711373c14b0de1a3fc70b73a1fa6e0bde55"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 73,
+      "checks": 141072,
+      "object_sha256": "6937ead14388d79299841ad6ccf0eec2f4bef32088014d8406a1e7656f18db33"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 49,
+      "checks": 141072,
+      "object_sha256": "d357e101c0f7ce5d266d2bc6209273ff18a15b2e5d10e315066b588997168ca5"
+    },
+    {
+      "stage": "patched",
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 73,
+      "checks": 141072,
+      "object_sha256": "57d01304edf9a22b88a2b3728c19cd92adc456129fbb9d7bf135882e0baa8170"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 16,
+      "checks": 0,
+      "object_sha256": "3d627136c3423f90b75a0c3ea5ea2348d50f01194ecd4194f71bacf1e81b81cd"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 16,
+      "checks": 0,
+      "object_sha256": "2e93c6a64a065f93e64459774d8c7f0a6c20d33b29bdc8f8e427a5774473edf1"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 16,
+      "checks": 0,
+      "object_sha256": "b2a4da497ddd088be4b122e10b0bac5a4bb282ababccb7b68f7981cf1aaef3c2"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 16,
+      "checks": 0,
+      "object_sha256": "007a39d09caacabe67e35e8fc2f63fdcb73e90c4dbf3fa5d46289bf9daaf2e2b"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 30,
+      "checks": 0,
+      "object_sha256": "6c8dab0bbcf7e98a7758f7a42ee3dc99820c33aba82753bf317512b0525c1434"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 30,
+      "checks": 0,
+      "object_sha256": "2830be9f59dd4659440e3c9d27c2868a6779919323ecb56a3d125039d664271d"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "bytes": 25,
+      "checks": 141072,
+      "object_sha256": "b17e7e17607f016fb5647fd6bb1d0c625ba073229a3f16cbbba37e328104a11d"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "bytes": 25,
+      "checks": 141072,
+      "object_sha256": "d261ec64e718503d419bc37aa877d52838a71d6a07c805caea54a39f09c0a3fe"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "bytes": 25,
+      "checks": 141072,
+      "object_sha256": "f0e4f2c32d6b58a7fbe22c07b7edee1f4ee8b1145a8669a48ee672fd5f1d9c8a"
+    },
+    {
+      "stage": "patched",
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "bytes": 25,
+      "checks": 141072,
+      "object_sha256": "08fb7b3702d21cfeff56cba04703e58ced38d9c74472ada24e2783d57e955a9f"
+    }
+  ],
+  "pairs": [
+    {
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 28,
+      "delta": -4
+    },
+    {
+      "name": "branch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 28,
+      "delta": -4
+    },
+    {
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 28,
+      "delta": -36
+    },
+    {
+      "name": "branch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 28,
+      "delta": -36
+    },
+    {
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 32,
+      "delta": -18
+    },
+    {
+      "name": "branch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 32,
+      "delta": -18
+    },
+    {
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 39,
+      "patched_bytes": 38,
+      "delta": -1
+    },
+    {
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 47,
+      "patched_bytes": 38,
+      "delta": -9
+    },
+    {
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 39,
+      "patched_bytes": 38,
+      "delta": -1
+    },
+    {
+      "name": "branch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 47,
+      "patched_bytes": 38,
+      "delta": -9
+    },
+    {
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 20,
+      "patched_bytes": 20,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 20,
+      "patched_bytes": 20,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 56,
+      "patched_bytes": 56,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 56,
+      "patched_bytes": 56,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 48,
+      "patched_bytes": 48,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 48,
+      "patched_bytes": 48,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 26,
+      "patched_bytes": 26,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 34,
+      "patched_bytes": 34,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 26,
+      "patched_bytes": 26,
+      "delta": 0
+    },
+    {
+      "name": "control",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 34,
+      "patched_bytes": 34,
+      "delta": 0
+    },
+    {
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 24,
+      "patched_bytes": 28,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 24,
+      "patched_bytes": 28,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 64,
+      "delta": 0
+    },
+    {
+      "name": "shared",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 64,
+      "delta": 0
+    },
+    {
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 58,
+      "patched_bytes": 70,
+      "delta": 12
+    },
+    {
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 58,
+      "patched_bytes": 70,
+      "delta": 12
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 30,
+      "patched_bytes": 34,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 38,
+      "patched_bytes": 42,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 30,
+      "patched_bytes": 34,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 38,
+      "patched_bytes": 42,
+      "delta": 4
+    },
+    {
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 44,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 44,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 108,
+      "delta": 44
+    },
+    {
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 108,
+      "delta": 44
+    },
+    {
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 84,
+      "delta": 34
+    },
+    {
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 84,
+      "delta": 34
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 37,
+      "patched_bytes": 49,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 45,
+      "patched_bytes": 73,
+      "delta": 28
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 37,
+      "patched_bytes": 49,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 45,
+      "patched_bytes": 73,
+      "delta": 28
+    },
+    {
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 20,
+      "patched_bytes": 16,
+      "delta": -4
+    },
+    {
+      "name": "single",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 20,
+      "patched_bytes": 16,
+      "delta": -4
+    },
+    {
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 56,
+      "patched_bytes": 16,
+      "delta": -40
+    },
+    {
+      "name": "single",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 56,
+      "patched_bytes": 16,
+      "delta": -40
+    },
+    {
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 48,
+      "patched_bytes": 30,
+      "delta": -18
+    },
+    {
+      "name": "single",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 48,
+      "patched_bytes": 30,
+      "delta": -18
+    },
+    {
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 26,
+      "patched_bytes": 25,
+      "delta": -1
+    },
+    {
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 34,
+      "patched_bytes": 25,
+      "delta": -9
+    },
+    {
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 26,
+      "patched_bytes": 25,
+      "delta": -1
+    },
+    {
+      "name": "single",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 34,
+      "patched_bytes": 25,
+      "delta": -9
+    }
+  ],
+  "regressions": [
+    {
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 24,
+      "patched_bytes": 28,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 24,
+      "patched_bytes": 28,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 58,
+      "patched_bytes": 70,
+      "delta": 12
+    },
+    {
+      "name": "shared",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 58,
+      "patched_bytes": 70,
+      "delta": 12
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 30,
+      "patched_bytes": 34,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 38,
+      "patched_bytes": 42,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 30,
+      "patched_bytes": 34,
+      "delta": 4
+    },
+    {
+      "name": "shared",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 38,
+      "patched_bytes": 42,
+      "delta": 4
+    },
+    {
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 44,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "aarch64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 32,
+      "patched_bytes": 44,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 108,
+      "delta": 44
+    },
+    {
+      "name": "sharedbranch",
+      "target": "riscv64gc-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 64,
+      "patched_bytes": 108,
+      "delta": 44
+    },
+    {
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 84,
+      "delta": 34
+    },
+    {
+      "name": "sharedbranch",
+      "target": "s390x-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 50,
+      "patched_bytes": 84,
+      "delta": 34
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "bmi1",
+      "baseline_bytes": 37,
+      "patched_bytes": 49,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed",
+      "bmi": "generic",
+      "baseline_bytes": 45,
+      "patched_bytes": 73,
+      "delta": 28
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "bmi1",
+      "baseline_bytes": 37,
+      "patched_bytes": 49,
+      "delta": 12
+    },
+    {
+      "name": "sharedbranch",
+      "target": "x86_64-unknown-linux-gnu",
+      "opt": "speed_and_size",
+      "bmi": "generic",
+      "baseline_bytes": 45,
+      "patched_bytes": 73,
+      "delta": 28
+    }
+  ],
+  "scope": "ELF function symbol sizes; x64 native selected finite tests only; cross target compile only; no throughput claim",
+  "disposition": "Do not submit unconditional mid-end rule: 18 shared-context regressions. 20 improved (all single/branch); 12 unchanged. Next experiment tests x64 emit_cmp guarded by is_sinkable_inst (transitively unique use) on same 50 pairs; not yet qualified.",
+  "next_experiment": "29f41a0b935df3d5b9cf5f458236b8ae8b9cc28e",
+  "current_upstream": "03f524e4af2dbef7315d03b09c00793787318bd2"
+}

@@ -1,0 +1,228 @@
+name: tier1-ctz-context-safety-20261224
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-context-safety-20261224.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: e5526dfbe51dbda5f4d0bfafb7de266cc21e1c94
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 2984ebe33cde25d67ea118063785fd101690c13b
+          path: upstream
+          persist-credentials: false
+      - name: Build baseline and narrowly scoped generic-only candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-context-safety"
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/zenofcis-pin.txt"
+          patch="$GITHUB_WORKSPACE/experiments/cranelift-tier1/evidence/ctz-extend-generic-only-20261222.patch"
+          test "$(git hash-object "$patch")" = 7a173d786b986b40954a028d6a03eb3add842ca8
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/lower.isle
+          ft=cranelift/filetests/filetests
+          test "$(git hash-object "$src")" = 37d2e37dfb889bc606d1bd92d3e7e96f14c59a13
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8138d3b741ad089c842889745bd0b17e8f9e6582
+          git apply --check "$patch"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-context-safety-target"
+          cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/baseline-build.log" 2>&1
+          cp "$CARGO_TARGET_DIR/debug/clif-util" "$RUNNER_TEMP/clif-util-baseline"
+          git apply "$patch"
+          git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/runtests/ctz-extend-run.clif"
+          git diff --check
+          git diff -- "$src" "$ft" > "$out/generic-only.patch"
+          test -s "$out/generic-only.patch"
+          cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/patched-build.log" 2>&1
+          cp "$CARGO_TARGET_DIR/debug/clif-util" "$RUNNER_TEMP/clif-util-patched"
+          # Do not bless expectations. The generic test is the frozen one.
+          set +e
+          CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-baseline" test "$ft/isa/x64/ctz-extend-generic.clif" > "$out/baseline-generic-filetest.log" 2>&1
+          status=$?
+          set -e
+          test "$status" = 1
+          grep -q 'does not match' "$out/baseline-generic-filetest.log"
+          grep -q 'the text expectation' "$out/baseline-generic-filetest.log"
+          CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-patched" test "$ft/isa/x64/ctz-extend-generic.clif" > "$out/patched-generic-filetest.log" 2>&1
+          for stage in baseline patched; do
+            for test in runtests/ctz-extend-run.clif runtests/bitops.clif runtests/arithmetic.clif isa/x64/apx-helpers.clif isa/x64/apx-32bit.clif; do
+              CRANELIFT_TEST_BLESS=0 timeout 20m "$RUNNER_TEMP/clif-util-$stage" test "$ft/$test" > "$out/$stage-$(basename "$test").log" 2>&1
+            done
+          done
+      - name: Screen real compiler-emitted CTZ contexts and replay independent native oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/ctz-context-safety/contexts" "$RUNNER_TEMP" <<'PY'
+          import ctypes, hashlib, json, random, subprocess, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          p.mkdir()
+          runner=Path(sys.argv[2])
+          mask=(1<<64)-1
+          def ctz16(x):
+              x &= 65535
+              return (x & -x).bit_length()-1 if x else 16
+          def body(types, lines):
+              return ("function %ctz_ctx("+", ".join(types)+") -> i64 {\n"
+                      +"block0("+", ".join(f"v{i}: {t}" for i,t in enumerate(types))+"):\n"
+                      +"\n".join("    "+s for s in lines)+"\n}\n")
+          import mmap, os
+          # Put the two-byte input immediately before an inaccessible page.
+          # A widened memory read faults; register widening is allowed.
+          page=mmap.PAGESIZE
+          mapping=mmap.mmap(-1,2*page,prot=mmap.PROT_READ|mmap.PROT_WRITE)
+          addr=ctypes.addressof(ctypes.c_char.from_buffer(mapping))
+          libc=ctypes.CDLL(None,use_errno=True)
+          libc.mprotect.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int]
+          libc.mprotect.restype=ctypes.c_int
+          assert libc.mprotect(addr+page,page,0)==0,ctypes.get_errno()
+          ptr=addr+page-2
+          cell=ctypes.c_uint16.from_address(ptr)
+          def overflow_oracle(a,signed):
+              x,y=a[1:]
+              total=(x+y)&mask
+              if signed:
+                  sx=x if x<1<<63 else x-(1<<64)
+                  sy=y if y<1<<63 else y-(1<<64)
+                  ov=not (-(1<<63)<=sx+sy<(1<<63))
+              else:
+                  ov=x+y>mask
+              return ctz16(a[0]) if ov else total
+          def overflow_lines(op):
+              return [f"v3, v4 = {op} v1, v2",
+                      "v5 = ctz v0","v6 = uextend.i64 v5",
+                      "v7 = select v4, v6, v3","return v7"]
+          cases={
+              "direct": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","return v2"],
+                         lambda a: ctz16(a[0])),
+              "guard_page": (["i64"],["v1 = load.i16 v0","v2 = ctz v1","v3 = uextend.i64 v2","return v3"],
+                             lambda a: ctz16(cell.value)),
+              "unsigned_overflow_select": (["i16","i64","i64"],overflow_lines("uadd_overflow"),
+                                            lambda a: overflow_oracle(a,False)),
+              "signed_overflow_select": (["i16","i64","i64"],overflow_lines("sadd_overflow"),
+                                          lambda a: overflow_oracle(a,True)),
+          }
+          def run(*args):
+              subprocess.run([str(a) for a in args],check=True)
+          def sha(f):
+              return hashlib.sha256(f.read_bytes()).hexdigest()
+          def size(f):
+              return f.stat().st_size
+          def load(f,n):
+              lib=ctypes.CDLL(str(f))
+              fn=lib.ctz_ctx
+              fn.argtypes=[ctypes.c_uint64]*n
+              fn.restype=ctypes.c_uint64
+              return lib,fn
+          cpu=Path("/proc/cpuinfo").read_text()
+          has_bmi1=any("bmi1" in l.split() for l in cpu.splitlines() if l.startswith("flags"))
+          (p/"cpuinfo.txt").write_text(cpu)
+          results=[]
+          for name,(types,lines,oracle) in cases.items():
+              src=p/(name+".clif")
+              src.write_text(body(types,lines))
+              for mode in ("speed","speed_and_size"):
+                  for feat in ("generic","bmi1"):
+                      row={"case":name,"mode":mode,"feature":feat,"clif_sha256":sha(src),"stages":{}}
+                      libs=[]
+                      for stage in ("baseline","patched"):
+                          stem=p/f"{name}-{mode}-{feat}-{stage}"
+                          obj=stem.with_suffix(".o")
+                          raw=stem.with_suffix(".bin")
+                          renamed=stem.with_suffix(".renamed.o")
+                          so=stem.with_suffix(".so")
+                          run(runner/f"clif-util-{stage}","compile","--target","x86_64","--set",f"opt_level={mode}","--set",f"has_bmi1={'true' if feat=='bmi1' else 'false'}","--set","regalloc_checker=true","-o",obj,src)
+                          run("objcopy","--dump-section",f".text={raw}",obj)
+                          with stem.with_suffix(".disasm").open("w") as f:
+                              subprocess.run(["objdump","-dw","-Mintel",str(obj)],stdout=f,check=True)
+                          # Rename only the symbol, then compare executable bytes before linking.
+                          run("objcopy","--redefine-sym","%ctz_ctx=ctz_ctx",obj,renamed)
+                          copied=stem.with_suffix(".renamed.bin")
+                          run("objcopy","--dump-section",f".text={copied}",renamed)
+                          assert raw.read_bytes()==copied.read_bytes()
+                          run("cc","-shared","-Wl,-z,noexecstack","-o",so,renamed)
+                          row["stages"][stage]={"text_bytes":size(raw),"text_sha256":sha(raw),"object_sha256":sha(obj),"library_sha256":sha(so)}
+                          if feat=="generic" or has_bmi1:
+                              libs.append(load(so,len(types)))
+                      row["native_calls"]=0
+                      row["native_status"]="skipped: host BMI1 absent"
+                      if libs:
+                          rng=random.Random(0xC72026)
+                          for x in range(65536):
+                              # Exhaust low 16 bits of the first operand. Other arguments
+                              # and upper physical-register patterns are sampled, not exhaustive.
+                              if name=="guard_page":
+                                  cell.value=x
+                                  a=[ptr]
+                              else:
+                                  a=[(rng.getrandbits(48)<<16)|x]+[rng.getrandbits(64) for _ in types[1:]]
+                                  if len(types)==3:
+                                      edges=[0,1,(1<<63)-1,1<<63,(1<<63)+1,mask-1,mask]
+                                      # Deliberate signed and unsigned overflow boundary pairs.
+                                      if x%2==0:
+                                          a[1]=edges[(x//2)%len(edges)]
+                                          a[2]=edges[(x//(2*len(edges)))%len(edges)]
+                              want=oracle(a)&mask
+                              for stage,(_,fn) in zip(("baseline","patched"),libs):
+                                  got=fn(*a)
+                                  assert got==want,(name,mode,feat,stage,a,want,got)
+                                  row["native_calls"]+=1
+                          row["native_status"]="passed"
+                      row["saved_bytes"]=row["stages"]["baseline"]["text_bytes"]-row["stages"]["patched"]["text_bytes"]
+                      row["identical_text"]=row["stages"]["baseline"]["text_sha256"]==row["stages"]["patched"]["text_sha256"]
+                      results.append(row)
+                      print(json.dumps(row,sort_keys=True),flush=True)
+                      (p/"context-results.json").write_text(json.dumps(results,indent=2)+"\n")
+          assert len(results)==16
+          assert ctz16(0)==16 and ctz16(1)==0
+          print("CTZ context screen complete; byte regressions remain visible and are not suppressed.")
+          PY
+      - name: Require exact BMI1 noninterference and preserve prior generic size savings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/ctz-context-safety/contexts/context-results.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); rows=json.loads(p.read_text())
+          assert len(rows)==16
+          generic=[r for r in rows if r["feature"]=="generic"]
+          bmi=[r for r in rows if r["feature"]=="bmi1"]
+          assert len(generic)==len(bmi)==8
+          for r in rows:
+              assert r["native_status"]=="passed" and r["native_calls"]==131072,r
+          for r in bmi:
+              assert r["identical_text"] and r["saved_bytes"]==0,r
+          for r in generic:
+              if r["case"]=="direct":
+                  assert tuple(r["stages"][s]["text_bytes"] for s in ("baseline","patched"))==(35,18),r
+          receipt={"status":"passed","native_checks":sum(r["native_calls"] for r in rows),"generic_smaller":sum(r["saved_bytes"]>0 for r in generic),"generic_regressed":sum(r["saved_bytes"]<0 for r in generic),"bmi1_byte_identical":len(bmi),"limits":"guard-page load checks over all i16 values; overflow-select contexts use sampled full-width operands plus explicit boundary pairs. Disassembly required to establish whether flags actually remain live around CTZ. Not full flag refinement or fresh synthesis."}
+          (p.parent/"context-safety-gate.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          print(json.dumps(receipt))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-context-safety-20261224
+          path: ${{ runner.temp }}/ctz-context-safety/
+          retention-days: 30

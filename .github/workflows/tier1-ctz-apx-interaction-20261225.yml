@@ -1,0 +1,113 @@
+name: tier1-ctz-apx-interaction-20261225
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-apx-interaction-20261225.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: e5526dfbe51dbda5f4d0bfafb7de266cc21e1c94
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 2984ebe33cde25d67ea118063785fd101690c13b
+          path: upstream
+          persist-credentials: false
+      - name: Build baseline and narrowly scoped generic-only candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-apx-interaction"
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/zenofcis-pin.txt"
+          patch="$GITHUB_WORKSPACE/experiments/cranelift-tier1/evidence/ctz-extend-generic-only-20261222.patch"
+          test "$(git hash-object "$patch")" = 7a173d786b986b40954a028d6a03eb3add842ca8
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/lower.isle
+          ft=cranelift/filetests/filetests
+          test "$(git hash-object "$src")" = 37d2e37dfb889bc606d1bd92d3e7e96f14c59a13
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8138d3b741ad089c842889745bd0b17e8f9e6582
+          git apply --check "$patch"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-apx-interaction-target"
+          cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/baseline-build.log" 2>&1
+          cp "$CARGO_TARGET_DIR/debug/clif-util" "$RUNNER_TEMP/clif-util-baseline"
+          git apply "$patch"
+          git add -N "$ft/isa/x64/ctz-extend-generic.clif" "$ft/runtests/ctz-extend-run.clif"
+          git diff --check
+          git diff -- "$src" "$ft" > "$out/generic-only.patch"
+          test -s "$out/generic-only.patch"
+          cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/patched-build.log" 2>&1
+          cp "$CARGO_TARGET_DIR/debug/clif-util" "$RUNNER_TEMP/clif-util-patched"
+      - name: Compile APX feature-interaction matrix (no APX native execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/ctz-apx-interaction" "$RUNNER_TEMP" <<'PY'
+          import hashlib,json,subprocess,sys
+          from pathlib import Path
+          out,runner=map(Path,sys.argv[1:])
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          cases={
+              "direct": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","return v2"]),
+              "load": (["i64"],["v1 = load.i16 v0","v2 = ctz v1","v3 = uextend.i64 v2","return v3"]),
+              "multiuse": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","v3 = bxor v1, v0","v4 = uextend.i64 v3","v5 = iadd v2, v4","return v5"]),
+              "live_input": (["i16"],["v1 = ctz v0","v2 = uextend.i64 v1","v3 = uextend.i64 v0","v4 = iadd v2, v3","return v4"]),
+              "unsigned_overflow": (["i16","i64","i64"],["v3, v4 = uadd_overflow v1, v2","v5 = ctz v0","v6 = uextend.i64 v5","v7 = select v4, v6, v3","return v7"]),
+              "signed_overflow": (["i16","i64","i64"],["v3, v4 = sadd_overflow v1, v2","v5 = ctz v0","v6 = uextend.i64 v5","v7 = select v4, v6, v3","return v7"]),
+          }
+          rows=[]
+          for name,(types,lines) in cases.items():
+              src=out/(name+".clif")
+              src.write_text("function %ctz_ctx("+", ".join(types)+") -> i64 {\nblock0("+", ".join(f"v{i}: {t}" for i,t in enumerate(types))+"):\n"+"\n".join("    "+s for s in lines)+"\n}\n")
+              for mode in ("speed","speed_and_size"):
+                  for bmi in ("false","true"):
+                      row={"case":name,"mode":mode,"has_apx":True,"has_bmi1":bmi=="true","clif_sha256":sha(src),"stages":{}}
+                      for stage in ("baseline","patched"):
+                          stem=out/f"{name}-{mode}-apx-bmi1-{bmi}-{stage}"
+                          obj=stem.with_suffix(".o")
+                          raw=stem.with_suffix(".bin")
+                          with stem.with_suffix(".compile.log").open("w") as f:
+                              subprocess.run([str(runner/f"clif-util-{stage}"),"compile","--target","x86_64","--set",f"opt_level={mode}","--set","has_apx=true","--set",f"has_bmi1={bmi}","--set","regalloc_checker=true","-o",str(obj),str(src)],stdout=f,stderr=subprocess.STDOUT,check=True)
+                          subprocess.run(["objcopy","--dump-section",f".text={raw}",str(obj)],check=True)
+                          for args,suffix in [(["-dw","-Mintel"],".disasm"),(["-r"],".reloc")]:
+                              with stem.with_suffix(suffix).open("w") as f:
+                                  subprocess.run(["objdump",*args,str(obj)],stdout=f,stderr=subprocess.STDOUT,check=True)
+                          row["stages"][stage]={"text_bytes":raw.stat().st_size,"text_sha256":sha(raw),"object_sha256":sha(obj)}
+                      a,b=row["stages"]["baseline"],row["stages"]["patched"]
+                      row["saved_bytes"]=a["text_bytes"]-b["text_bytes"]
+                      row["identical_text"]=a["text_sha256"]==b["text_sha256"]
+                      rows.append(row)
+                      print(json.dumps(row,sort_keys=True),flush=True)
+                      (out/"apx-results.json").write_text(json.dumps(rows,indent=2)+"\n")
+          assert len(rows)==24
+          controls=[r for r in rows if r["has_bmi1"] or r["case"]=="multiuse"]
+          changed=[r for r in rows if not r["has_bmi1"] and r["case"]!="multiuse"]
+          result={"scope":"APX enabled compiler output with BMI1 toggled; compile and regalloc checker only. No APX native execution or independent instruction decode/refinement. objdump may not decode APX.","rows":len(rows),"controls_identical":sum(r["identical_text"] for r in controls),"controls_total":len(controls),"smaller":sum(r["saved_bytes"]>0 for r in changed),"regressed":sum(r["saved_bytes"]<0 for r in changed)}
+          (out/"apx-gate.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          assert all(r["identical_text"] for r in controls), "BMI1 or multi-use noninterference failed"
+          assert all(r["saved_bytes"]>=0 for r in changed), "APX size regression: inspect before submission"
+          assert all(r["saved_bytes"]>0 for r in changed if r["case"]=="direct"), "APX direct size benefit absent"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-apx-interaction-20261225
+          path: ${{ runner.temp }}/ctz-apx-interaction/
+          retention-days: 30
