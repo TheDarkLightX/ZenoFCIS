@@ -1,0 +1,96 @@
+name: tier1-ctz-guarded-veriisle-20261209
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-guarded-veriisle-20261209.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  guarded-veri:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 9234802edc8eb05cfc74aa854cdb12cc02ca2367
+          persist-credentials: false
+      - name: Verify exact guarded rule and a false immediate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guarded-veri"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/inst.isle
+          test "$(git hash-object "$src")" = 99e810e179372981c63fa48affb650023b5fb467
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          sha256sum "$(command -v cvc5)" "$(command -v z3)" > "$out/solver-hashes.txt"
+          for mode in control candidate mutant; do
+            git restore -- "$src"
+            if test "$mode" != control; then
+              python3 - "$mode" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          a=";; For GPR-held values we only need to emit `CMP`."
+          assert s.count(a)==1
+          imm=2 if sys.argv[1]=="candidate" else 1
+          rule=""";; CTZ(X)==1 iff the low two bits are 10. Only fold a unique-use count.
+          (rule tier1_ctz_eq_one_guarded 7 (emit_cmp (IntCC.Equal) count @ (ctz $I64 x) (u64_from_iconst 1))
+                (if-let _ (is_sinkable_inst count))
+                (CondResult.CC (x64_cmpl_mi_sxb (x64_andl_mi_sxb x 3) %d) (CC.Z)))
+
+          """ % imm
+          p.write_text(s.replace(a,rule+a))
+          PY
+            fi
+            git diff -- "$src" > "$out/$mode.patch"
+            rule=tier1_ctz_eq_one_guarded
+            if test "$mode" = control; then rule=iadd_base_case_32_or_64_lea; fi
+            set +e
+            timeout 20m cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule "$rule" --no-skip-todo --num-threads=3 > "$out/$mode-veri.log" 2>&1
+            status=$?
+            set -e
+            echo "$status" > "$out/$mode-veri.exit"
+            echo "$mode exit=$status"
+            tail -100 "$out/$mode-veri.log"
+            if test -d .veriisle; then cp -a .veriisle "$out/veriisle-$mode"; rm -rf .veriisle; fi
+          done
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys,re,json
+          p=Path(sys.argv[1])
+          rows={}
+          for mode in ["control","candidate","mutant"]:
+              s=(p/(mode+"-veri.log")).read_text()
+              row={"exit":int((p/(mode+"-veri.exit")).read_text())}
+              for label in ["Applicable","Verification passed","Verification failed","Verification unknown","Expansion errors"]:
+                  matches=re.findall(r"(?im)^\s*"+label+r":\s*(\d+)",s)
+                  row[label]=int(matches[-1]) if matches else None
+              rows[mode]=row
+          def proven(r):
+              return r["exit"]==0 and r["Applicable"] is not None and r["Applicable"]>0 and r["Verification passed"]==r["Applicable"] and r["Verification failed"]==0 and r["Verification unknown"]==0 and r["Expansion errors"]==0
+          m=rows["mutant"]
+          rejected=m["Verification failed"] is not None and m["Verification failed"]>0 and m["Expansion errors"]==0 and m["Verification unknown"]==0
+          result={"rows":rows,"qualified":proven(rows["control"]) and proven(rows["candidate"]) and rejected,"scope":"exact guarded emit_cmp rule; no new spec or axioms; absent stats, expansion error or zero applicable is not proof"}
+          print(json.dumps(result,indent=2))
+          (p/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
+          # This is a diagnostic run. Qualification is exclusively the explicit summary.
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctz-guarded-veriisle
+          path: ${{ runner.temp }}/guarded-veri/

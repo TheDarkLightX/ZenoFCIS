@@ -1,0 +1,139 @@
+name: tier1-ctz-raw-or-diagnostic-20261224
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-raw-or-diagnostic-20261224.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  exact-rule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: e5526dfbe51dbda5f4d0bfafb7de266cc21e1c94
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 2984ebe33cde25d67ea118063785fd101690c13b
+          path: upstream
+          persist-credentials: false
+      - name: Diagnostic explicit raw OR; preserve guards and reject semantic mutant
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-raw-or-diagnostic"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          patch="$GITHUB_WORKSPACE/experiments/cranelift-tier1/evidence/ctz-extend-generic-only-20261222.patch"
+          test "$(git hash-object "$patch")" = 7a173d786b986b40954a028d6a03eb3add842ca8
+          cp "$patch" "$out/exact.patch"
+          git rev-parse HEAD > "$out/zenofcis-pin.txt"
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/lower.isle
+          test "$(git hash-object "$src")" = 37d2e37dfb889bc606d1bd92d3e7e96f14c59a13
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8138d3b741ad089c842889745bd0b17e8f9e6582
+          git apply --check "$patch"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          cvc5 --version > "$out/cvc5.txt"
+          z3 --version > "$out/z3.txt"
+          sha256sum "$(command -v cvc5)" "$(command -v z3)" > "$out/solver-hashes.txt"
+          cargo build --locked -p cranelift-isle-veri --bin veri > "$out/build.log" 2>&1
+          # The previous exact run 51441152670 failed on missing has_bmi1 spec, not a counterexample.
+          # The supplemental model allows BOTH Boolean results; it does not assert BMI1 is absent.
+          # is_sinkable_inst retains its existing upstream spec. No production guard is removed.
+          spec=cranelift/codegen/src/isa/x64/inst.isle
+          for mode in control candidate mutant; do
+            git restore -- "$src" "$spec"
+            if [ "$mode" = control ]; then
+              rule=iadd_base_case_32_or_64_lea
+            else
+              rule=tier1_fused_ctz_extend_bsf
+              git apply --include="$src" "$patch"
+              if [ "$mode" = candidate ] || [ "$mode" = mutant ]; then
+                python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          marker="(decl pure has_bmi1 () bool)"
+          assert s.count(marker)==1 and "(spec (has_bmi1)" not in s
+          p.write_text(s.replace(marker,";; Experimental conservative model: both bool results allowed.\n(spec (has_bmi1) (provide true))\n"+marker))
+          PY
+              fi
+              if [ "$mode" = candidate ] || [ "$mode" = mutant ]; then
+                python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          start=s.index("(rule tier1_fused_ctz_extend_bsf 10")
+          end=s.index(";; Rules for `sextend`",start)
+          rule=s[start:end]
+          old="(x64_or $I32 input (RegMemImm.Imm 65536))"
+          new="(emit_ret_gpr (x64_or_mi32_raw input 65536))"
+          assert rule.count(old)==1
+          p.write_text(s[:start]+rule.replace(old,new)+s[end:])
+          PY
+              fi
+              if [ "$mode" = mutant ]; then
+                python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          start=s.index("(rule tier1_fused_ctz_extend_bsf 10")
+          end=s.index(";; Rules for `sextend`",start)
+          rule=s[start:end]
+          assert rule.count("(x64_or_mi32_raw input 65536)")==1
+          p.write_text(s[:start]+rule.replace("(x64_or_mi32_raw input 65536)","(x64_or_mi32_raw input 32768)")+s[end:])
+          PY
+              fi
+            fi
+            git diff -- "$src" "$spec" > "$out/$mode.patch"
+            set +e
+            timeout 15m target/debug/veri --name x64 --rule "$rule" --no-skip-todo --num-threads=3 > "$out/$mode.log" 2>&1
+            rc=$?
+            set -e
+            echo "$rc" > "$out/$mode.exit"
+            tail -80 "$out/$mode.log"
+            if test -d .veriisle; then mv .veriisle "$out/veriisle-$mode"; fi
+          done
+          python3 - "$out" <<'PY'
+          import json,re,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); rows={}
+          for mode in ("control","candidate","mutant"):
+              s=(p/(mode+".log")).read_text()
+              row={"exit":int((p/(mode+".exit")).read_text())}
+              for label in ("Applicable","Verification passed","Verification failed","Verification unknown","Expansion errors"):
+                  m=re.findall(r"(?im)^\s*"+label+r":\s*(\d+)",s)
+                  row[label]=int(m[-1]) if m else None
+              rows[mode]=row
+          def proven(r):
+              return r["exit"]==0 and (r["Applicable"] or 0)>0 and r["Verification passed"]==r["Applicable"] and all(r[k]==0 for k in ("Verification failed","Verification unknown","Expansion errors"))
+          def rejected(r):
+              return r["exit"] in (0,1) and (r["Verification failed"] or 0)>0 and r["Expansion errors"]==0 and r["Verification unknown"]==0
+          control=proven(rows["control"])
+          supplemental=control and proven(rows["candidate"]) and rejected(rows["mutant"])
+          summary={"rows":rows,"supplemental_guard_model_gate":supplemental,"scope":"Diagnostic explicit x64_or_mi32_raw instead of production x64_or wrapper; both original guards retained. Supplemental feature spec allows both Boolean results. No claim of equivalence of compiler variants, production rule proof, or full compiler refinement. Unknown, zero applicable, expansion errors and missing counts fail closed. Mutant must be rejected semantically."}
+          (p/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+          print(json.dumps(summary,indent=2))
+          assert supplemental, "diagnostic raw OR variant not verified"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-raw-or-diagnostic-20261224
+          path: ${{ runner.temp }}/ctz-raw-or-diagnostic/
+          retention-days: 30
+

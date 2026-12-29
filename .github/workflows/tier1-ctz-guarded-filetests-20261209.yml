@@ -1,0 +1,139 @@
+name: tier1-ctz-guarded-filetests-20261209
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-guarded-filetests-20261209.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  filetests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 1c1d240c14b4751b1eb0574163919a8745177428
+          persist-credentials: false
+      - name: Baseline and guarded lowering regression filetests
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-guarded-filetests"
+          mkdir -p "$out"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-guarded-filetests-target"
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/inst.isle
+          test "$(git hash-object "$src")" = 99e810e179372981c63fa48affb650023b5fb467
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          single="""function %single(i64) -> i64 {
+          block0(v0: i64):
+              v1 = ctz v0
+              v2 = iconst.i64 1
+              v3 = icmp eq v1, v2
+              v4 = uextend.i64 v3
+              return v4
+          }
+          """
+          shared="""function %shared(i64) -> i64 {
+          block0(v0: i64):
+              v1 = ctz v0
+              v2 = iconst.i64 1
+              v3 = icmp eq v1, v2
+              v4 = uextend.i64 v3
+              v5 = ishl v1, v2
+              v6 = iadd v5, v4
+              return v6
+          }
+          """
+          branch="""function %branch(i64) -> i64 {
+          block0(v0: i64):
+              v1 = ctz v0
+              v2 = iconst.i64 1
+              v3 = icmp eq v1, v2
+              brif v3, block1, block2
+          block1:
+              v4 = iconst.i64 17
+              return v4
+          block2:
+              v5 = iconst.i64 43
+              return v5
+          }
+          """
+          sharedbranch=branch.replace('%branch','%sharedbranch').replace('return v4','v6 = iadd v1, v4\n    return v6').replace('return v5','v7 = iadd v1, v5\n    return v7')
+          ctl=single.replace('%single','%control').replace('iconst.i64 1','iconst.i64 2')
+          head='test interpret\ntest run\nset opt_level=speed\ntarget x86_64\ntarget x86_64 has_bmi1\n'
+          tests=''
+          for f,n in [(single,'single'),(shared,'shared'),(branch,'branch'),(sharedbranch,'sharedbranch'),(ctl,'control')]:
+              tests+=f
+              for x in [0,1,2,3,4,6,8,10,0x8000000000000002,0xffffffffffffffff]:
+                  c=64 if not x else (x&-x).bit_length()-1
+                  b=int(c==1)
+                  y={'single':b,'shared':2*c+b,'branch':17 if b else 43,'sharedbranch':c+(17 if b else 43),'control':int(c==2)}[n]
+                  tests+=f'; run: %{n}({x:#x}) == {y}\n'
+          (p/'ctz-eq-one-run.clif').write_text(head+tests)
+          for feature,op in [('generic','bsfq'),('bmi1','tzcntq')]:
+              h='test compile\nset opt_level=speed\ntarget x86_64'+(' has_bmi1' if feature=='bmi1' else '')+'\n'
+              checks=single+'; check: andl\n; check: cmpl\n; check: sete\n'+branch+'; check: andl\n; check: cmpl\n'+shared+'; check: '+op+'\n'+sharedbranch+'; check: '+op+'\n'+ctl+'; check: '+op+'\n'
+              (p/f'ctz-eq-one-{feature}.clif').write_text(h+checks)
+          PY
+          clif="$CARGO_TARGET_DIR/debug/clif-util"
+          ft="$PWD/cranelift/filetests/filetests"
+          for stage in baseline patched; do
+            if test "$stage" = patched; then
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          a=";; For GPR-held values we only need to emit `CMP`."
+          assert s.count(a)==1
+          rule=""";; CTZ(X)==1 iff the low two bits are 10. Only fold a unique-use count.
+          (rule tier1_ctz_eq_one_guarded 7 (emit_cmp (IntCC.Equal) count @ (ctz $I64 x) (u64_from_iconst 1))
+                (if-let _ (is_sinkable_inst count))
+                (CondResult.CC (x64_cmpl_mi_sxb (x64_andl_mi_sxb x 3) 2) (CC.Z)))
+
+          """
+          p.write_text(s.replace(a,rule+a))
+          PY
+              git diff -- "$src" > "$out/candidate.patch"
+            fi
+            cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for suite in focused x64 runtests codegen; do
+              case "$suite" in
+                focused) args=("$out/ctz-eq-one-run.clif");;
+                x64) args=("$ft/isa/x64");;
+                runtests) args=("$ft/runtests");;
+                codegen) args=("$out/ctz-eq-one-generic.clif" "$out/ctz-eq-one-bmi1.clif");;
+              esac
+              set +e
+              timeout 20m "$clif" test "${args[@]}" > "$out/$stage-$suite.log" 2>&1
+              status=$?
+              set -e
+              printf '%s\n' "$status" > "$out/$stage-$suite.exit"
+              echo "$stage $suite exit=$status"
+              tail -20 "$out/$stage-$suite.log"
+            done
+          done
+          for f in "$out"/*.exit; do
+            if test "$(basename "$f")" = baseline-codegen.exit; then
+              test "$(cat "$f")" = 1
+            else
+              test "$(cat "$f")" = 0
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctz-guarded-filetests
+          path: ${{ runner.temp }}/ctz-guarded-filetests/

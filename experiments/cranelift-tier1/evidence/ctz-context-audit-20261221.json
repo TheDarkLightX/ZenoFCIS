@@ -1,0 +1,515 @@
+{
+  "schema": "ctz-context-qualification/1",
+  "date": "2026-12-21",
+  "workflow_head": "9a55558c879fdeab59ebf972d207d918f8d67c79",
+  "upstream_pin": "55577231da9fd3af128b3def10de515a8bdf9645",
+  "candidate_source_pin": "bd2182490b3728940f583f261e720ef8ab5dd08b",
+  "zenofcis_main": "d490124fd4bdff63bc2130d4129adfa181eff3f5",
+  "workflow_run": 50769096597,
+  "job": 156667044136,
+  "artifact_id": 17424810838,
+  "archive_sha256": "22b2bcf1d9e6ac1df5ff107f07fe4c277df4b67b54ccca582f133ecddf866719",
+  "patch_sha256": "fb9211eed3296d549e88ed1edef7098e8bd1a37f139d298fe781208891468175",
+  "ci_calls": 2621440,
+  "context_pairs": 20,
+  "smaller": 12,
+  "identical": 8,
+  "baseline_bytes": 984,
+  "patched_bytes": 806,
+  "independent_local_replay": {
+    "archive_digest_matched": true,
+    "archive_members_crc_checked": 327,
+    "original_object_and_ci_linked_library_hashes_checked": 40,
+    "object_text_sections_independently_extracted": 40,
+    "relinked_objects_loaded_text_bytes_checked": 40,
+    "native_calls": 2621440,
+    "mismatches": 0,
+    "host": "AMD EPYC 9V74 80-Core Processor",
+    "seed": "0xFC152027",
+    "method": "Extract each original object with objcopy, compare .text to recorded hash/bytes; rename %ctz_ctx to ctz_ctx, confirm text unchanged, independently link shared library and check loaded executable bytes with ctypes.string_at. For each context/mode/target use a separate Python random.Random(0xFC152027); for each x in range(65536), a0=(rng.getrandbits(48)<<16)|x; remaining args rng.getrandbits(64). Oracle CTZ16 uses first set bit from a loop over 0..15, default 16; live_input XOR low16, shared_count ctz+(ctz XOR low16), pair sum of two CTZ16, pressure alternates modulo-2^64 add and XOR over 8 args. Compare both compiled functions."
+  },
+  "contract": "i16 CTZ zero maps to 16; zero-extend to i64, unique/sinkable count required by ISLE. OR bit16 forces nonzero; BSF/TZCNT on 32-bit input returns 0..16; 32-bit destination zeroes upper bits. Flags not observable in returned CLIF value; no full compiler flag/ABI refinement claim. BMI1 requires feature; generic BSF requires nonzero ensured by OR.",
+  "limits": "Native finite tests, all first operand low16 values per configuration but sampled upper-register and other operand states; duplicated optimization modes not distinct input coverage. No fresh SMT, full VeriISLE refinement, throughput measurement or application reachability; aggregate bytes only unweighted sum of fixture pairs, not workload prediction. Original direct bodies remain byte-identical to earlier qualified bodies; no extension of prior SMT receipt to new contexts.",
+  "rows": [
+    {
+      "case": "direct",
+      "clif_sha256": "667f62e9b010a3faabece836d59665b4403142007646599e9ba3d0bf07d55e53",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 17,
+      "stages": {
+        "baseline": {
+          "library_sha256": "e8005a04ceb54c8897fe88a174efad30e8d35e84f7e684da4700caf753395677",
+          "object_sha256": "2063f3fc5cb677bed10187b15e35bc2c9522b55f04404f85f5a5ce03019743fb",
+          "text_bytes": 35,
+          "text_sha256": "a0abd4b427b75bba04822e0d187d4b8d0491d3e3a7d04699861d7dc5168a729b"
+        },
+        "patched": {
+          "library_sha256": "80d9c8ee144246c00bb2d961c430d8b10d91a328fc2ed5d9cec0d5acb9e79e9a",
+          "object_sha256": "e12f9c104745e6d66d6f1a469ffb8ae245634e1320d70d80898ea385a2034297",
+          "text_bytes": 18,
+          "text_sha256": "df09c6733527cb2349fcc0e43a647217e7a8e63c9d75cdde312d493d921e253d"
+        }
+      }
+    },
+    {
+      "case": "direct",
+      "clif_sha256": "667f62e9b010a3faabece836d59665b4403142007646599e9ba3d0bf07d55e53",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 7,
+      "stages": {
+        "baseline": {
+          "library_sha256": "aa8e9a34ee5ee26f21128e9b578335a2a9b71eb19f836a208cee3516c1b23123",
+          "object_sha256": "6dbad3667c54c94a6a93d964bc143e4984c721ed83191a99f25bdcef15804557",
+          "text_bytes": 26,
+          "text_sha256": "86ba46af6759a32e0ff0365127f07d70da0efbaf8771a9af4b0d523addbb69cd"
+        },
+        "patched": {
+          "library_sha256": "522d616258449491bb67a7453d4dc04dbbdad3d93710f05cde4ca519b5031b17",
+          "object_sha256": "df41955eee65d12c66b2c1e5ddafca3365d1102fb3642ef227a867aa285cfdaa",
+          "text_bytes": 19,
+          "text_sha256": "5f81210d7d5b069c4dd88d8ed95e078f256204ea079c7d6af5ac28830cc8b2b7"
+        }
+      }
+    },
+    {
+      "case": "direct",
+      "clif_sha256": "667f62e9b010a3faabece836d59665b4403142007646599e9ba3d0bf07d55e53",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 17,
+      "stages": {
+        "baseline": {
+          "library_sha256": "396214e87cfd76491ac7d2856c0602bbed66d87d6d14d5ab5ca9fa6d7eff3a5e",
+          "object_sha256": "9d6d7d3ef49f9afb4d3c8f9673cc659f3da7c80ccd5e1490014f73432de55eb0",
+          "text_bytes": 35,
+          "text_sha256": "a0abd4b427b75bba04822e0d187d4b8d0491d3e3a7d04699861d7dc5168a729b"
+        },
+        "patched": {
+          "library_sha256": "0290a1191163bea06e7855d68ab3527a259688de72fd3cf580e6f1f49f9260b5",
+          "object_sha256": "9bb439c94bf22ee5638c6ed017030cbabddb1c387a5f53e06c45cc393a59b58b",
+          "text_bytes": 18,
+          "text_sha256": "df09c6733527cb2349fcc0e43a647217e7a8e63c9d75cdde312d493d921e253d"
+        }
+      }
+    },
+    {
+      "case": "direct",
+      "clif_sha256": "667f62e9b010a3faabece836d59665b4403142007646599e9ba3d0bf07d55e53",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 7,
+      "stages": {
+        "baseline": {
+          "library_sha256": "069e90d152d46a5c5b5de8e0bd25a1814b4c386fdfd6b2ecab722e4a9dc26e34",
+          "object_sha256": "932c343bbdec81a1342cc31feecfa5fedac33288c56b8c14ee3627020be0cfeb",
+          "text_bytes": 26,
+          "text_sha256": "86ba46af6759a32e0ff0365127f07d70da0efbaf8771a9af4b0d523addbb69cd"
+        },
+        "patched": {
+          "library_sha256": "6248cac05045a884e2c61fcb0f3492ce740c4d7156e8ab07e748acaa57de8eb1",
+          "object_sha256": "0337ee0488448058e7a31baa5305025552fde2d3c78f76f89dcf4f4b74fb1abe",
+          "text_bytes": 19,
+          "text_sha256": "5f81210d7d5b069c4dd88d8ed95e078f256204ea079c7d6af5ac28830cc8b2b7"
+        }
+      }
+    },
+    {
+      "case": "live_input",
+      "clif_sha256": "24be425a03533202ac5230c474690f3a9de0d590a86d33329f61a3d08fcd1626",
+      "feature": "generic",
+      "identical_text": true,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "5d9b308b4a1f9131ba53db1726a102fe119495aa7b521ef574a9c64da9fc200c",
+          "object_sha256": "8a3a5a6611f215b0cd0e1fc0a596fedcd18b5f45c3d3e7e8435f7b6c390a32db",
+          "text_bytes": 37,
+          "text_sha256": "7ac5bead406524ea790c56738974064c21231ab8c38277edb6bb0a59831ce8d0"
+        },
+        "patched": {
+          "library_sha256": "0af0301940f4987a0231e551158b24a0dd81283fba49664fef636bfdb0ebf49b",
+          "object_sha256": "4fbe3159c5409cf83950c407c4f57ad976e08004fe6303655cc52442630118fb",
+          "text_bytes": 37,
+          "text_sha256": "7ac5bead406524ea790c56738974064c21231ab8c38277edb6bb0a59831ce8d0"
+        }
+      }
+    },
+    {
+      "case": "live_input",
+      "clif_sha256": "24be425a03533202ac5230c474690f3a9de0d590a86d33329f61a3d08fcd1626",
+      "feature": "bmi1",
+      "identical_text": true,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "f839b68f21a1e2d9a0535e7c487b6ca3d74dc3147f81e815699f17f7a9131e22",
+          "object_sha256": "05ebb4779611c447a142e148f70a4ea44e9d0955e716f075a62b2aea323a4bb5",
+          "text_bytes": 28,
+          "text_sha256": "75465c76e0efcb5b3f7bb45e9ae6ed339cbc09c938956b6f8a1720cdfe0c9a80"
+        },
+        "patched": {
+          "library_sha256": "5c86aac6b5ac457e1f2caabedc7eb0db38aa88270ad262ee5a05caa7fb55bdba",
+          "object_sha256": "3e1ca3f49c6e0166de68c5f6504162638c8cf9dfbdb20b84d07d73abe7b77119",
+          "text_bytes": 28,
+          "text_sha256": "75465c76e0efcb5b3f7bb45e9ae6ed339cbc09c938956b6f8a1720cdfe0c9a80"
+        }
+      }
+    },
+    {
+      "case": "live_input",
+      "clif_sha256": "24be425a03533202ac5230c474690f3a9de0d590a86d33329f61a3d08fcd1626",
+      "feature": "generic",
+      "identical_text": true,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "73dc59bdd9f34a8effe770830d58e0560cf94660426105d14781f0201f96a172",
+          "object_sha256": "7cf8876732ae3d2a79d5063f86685647a532b0c46e1d8f0e18eaa6e2da3029ea",
+          "text_bytes": 37,
+          "text_sha256": "7ac5bead406524ea790c56738974064c21231ab8c38277edb6bb0a59831ce8d0"
+        },
+        "patched": {
+          "library_sha256": "5c9ea98e66ee7260d37611cceb94a3a5da46b542dddb8a878f46cf9fe6ea94b6",
+          "object_sha256": "27c6a58f5c679bc669e0c15a83829612d541004963353d632a61ade58fa9a76a",
+          "text_bytes": 37,
+          "text_sha256": "7ac5bead406524ea790c56738974064c21231ab8c38277edb6bb0a59831ce8d0"
+        }
+      }
+    },
+    {
+      "case": "live_input",
+      "clif_sha256": "24be425a03533202ac5230c474690f3a9de0d590a86d33329f61a3d08fcd1626",
+      "feature": "bmi1",
+      "identical_text": true,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "1143ddf0d26fa95db631e984da45df6c6bdfe4212028842dc3c59805ac9c42b7",
+          "object_sha256": "78201cec1dcb662b6384f4ce00febba916ace7bb5ff01089c97f2dc3ff9837fc",
+          "text_bytes": 28,
+          "text_sha256": "75465c76e0efcb5b3f7bb45e9ae6ed339cbc09c938956b6f8a1720cdfe0c9a80"
+        },
+        "patched": {
+          "library_sha256": "aafc9ddf1692466365fe5df68bf2512a53c86d91d093dbe872a46021e4c92400",
+          "object_sha256": "d1a9dcc8b48b4e22d8a4d52db6034e1ccaf14d39bd22820e9369774ce155694c",
+          "text_bytes": 28,
+          "text_sha256": "75465c76e0efcb5b3f7bb45e9ae6ed339cbc09c938956b6f8a1720cdfe0c9a80"
+        }
+      }
+    },
+    {
+      "case": "shared_count",
+      "clif_sha256": "d96aea703304c5507215fa5bccf781c1bcb8ed92637d9bbde11a56e3c3f3672e",
+      "feature": "generic",
+      "identical_text": true,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "9230105d76a9a9f66d4586fd426bc21afe0d201682c55ad2836a4d353fc7a00a",
+          "object_sha256": "6e820f1150e92a3f6fb7e5b0413cac2bb4ada63e2b50d1446f823c2c557f2b05",
+          "text_bytes": 49,
+          "text_sha256": "9e758d210462db295b1f5fbe290211cc7bfe992a47b2d7cf2b33042a76f86a9b"
+        },
+        "patched": {
+          "library_sha256": "b7364f94e31f439f3457e5ecb4fa86a8fd4f71ab0e005003d1d1e61f875fda00",
+          "object_sha256": "aa9fb7eff68f06917dd603587b52a0b7ebde570e9d35c77b80c31c9c87aef67c",
+          "text_bytes": 49,
+          "text_sha256": "9e758d210462db295b1f5fbe290211cc7bfe992a47b2d7cf2b33042a76f86a9b"
+        }
+      }
+    },
+    {
+      "case": "shared_count",
+      "clif_sha256": "d96aea703304c5507215fa5bccf781c1bcb8ed92637d9bbde11a56e3c3f3672e",
+      "feature": "bmi1",
+      "identical_text": true,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "a8b5e07f1fb6db8e153660b07aabd4f929509a7820e407e44fa72ca2cd395689",
+          "object_sha256": "d3e82f305ffdd74d333f05eb5c9ab0baabdfd1085ae0be167fee39beae66445f",
+          "text_bytes": 39,
+          "text_sha256": "b83975fe76aed08f6f93527fae1fe98cd6d3349c8002927a4dfcecd2c2f66ca8"
+        },
+        "patched": {
+          "library_sha256": "b341876d8a31eb5c02ab8252fce3de3a23ce06101b9506c278e790bc8d49c7dc",
+          "object_sha256": "7157e3b86a50a74196a19dad1d90881723cc1fd563b3485a173a02552d456217",
+          "text_bytes": 39,
+          "text_sha256": "b83975fe76aed08f6f93527fae1fe98cd6d3349c8002927a4dfcecd2c2f66ca8"
+        }
+      }
+    },
+    {
+      "case": "shared_count",
+      "clif_sha256": "d96aea703304c5507215fa5bccf781c1bcb8ed92637d9bbde11a56e3c3f3672e",
+      "feature": "generic",
+      "identical_text": true,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "7e7743e7a4af763ffecaea27e22cc317113441dfdea8d1c7e2fdea88c4bd2413",
+          "object_sha256": "809c5f2f635b791fd3aea099941f8eef5eacf709af6cdc4917d248224f126b8f",
+          "text_bytes": 49,
+          "text_sha256": "9e758d210462db295b1f5fbe290211cc7bfe992a47b2d7cf2b33042a76f86a9b"
+        },
+        "patched": {
+          "library_sha256": "a10f8369f7f5a5c679bca17fb9127e33b6de6776ea3c594e1c085a0195b59d71",
+          "object_sha256": "f250fb6a0faa448cf7ce9d7552e681c1befc35a99edf297e0da01e79ea6a10f4",
+          "text_bytes": 49,
+          "text_sha256": "9e758d210462db295b1f5fbe290211cc7bfe992a47b2d7cf2b33042a76f86a9b"
+        }
+      }
+    },
+    {
+      "case": "shared_count",
+      "clif_sha256": "d96aea703304c5507215fa5bccf781c1bcb8ed92637d9bbde11a56e3c3f3672e",
+      "feature": "bmi1",
+      "identical_text": true,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 0,
+      "stages": {
+        "baseline": {
+          "library_sha256": "b362f9a6f61cfb17735f4923a5a6aaab6e06c6334e835e48c3594eef95af9eb2",
+          "object_sha256": "0e6439c191dff562f951dac9ee79ecfa70d379a79f22792e574845effb4d9d09",
+          "text_bytes": 39,
+          "text_sha256": "b83975fe76aed08f6f93527fae1fe98cd6d3349c8002927a4dfcecd2c2f66ca8"
+        },
+        "patched": {
+          "library_sha256": "74c9bae4642109f767970a942ce760f36ff938aed0a4c414f7dcc52a223bbfe6",
+          "object_sha256": "c8870a128b6be266bf986a34843097d37fa4f99e5b57c9085b124044cb3e43f2",
+          "text_bytes": 39,
+          "text_sha256": "b83975fe76aed08f6f93527fae1fe98cd6d3349c8002927a4dfcecd2c2f66ca8"
+        }
+      }
+    },
+    {
+      "case": "pair",
+      "clif_sha256": "7b11396de97e50a6cd586e90e85260bcdf4fa0bd95c27f48efeabcd81fa5737f",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 27,
+      "stages": {
+        "baseline": {
+          "library_sha256": "e602146a54eb19dcb87d239028b36ebbcdbc2c22ef9c3bb45da849ccc5718862",
+          "object_sha256": "9d008bf2a2893b61d9a22bb172d9df748cf7d04676048510edeb18d9dfa8b9eb",
+          "text_bytes": 60,
+          "text_sha256": "f636721004c2d35442e141c0d04678715d8218e52efe75bb1a6f4dedcddbd58e"
+        },
+        "patched": {
+          "library_sha256": "e731d0e13ba4c4544b9a47ebbd0d1bb6a88755e03657ad4c0068bc946a1f23d1",
+          "object_sha256": "5333ed3b45dfd1bbd4aaeb213fc0230b239934f968ce6a2ef0944174584d79db",
+          "text_bytes": 33,
+          "text_sha256": "baf6267371f7fa53541186295adf7d70308ae73aa33e82b67452219cd7f3153b"
+        }
+      }
+    },
+    {
+      "case": "pair",
+      "clif_sha256": "7b11396de97e50a6cd586e90e85260bcdf4fa0bd95c27f48efeabcd81fa5737f",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 17,
+      "stages": {
+        "baseline": {
+          "library_sha256": "03cd29588d397ba7c807b2e1ea548bdac8bfd0ed7ce82f230553a23ef5aa129b",
+          "object_sha256": "440379bed479ae211611091b099577e239ad7bfeec7cdff367dbac4a8f7a645a",
+          "text_bytes": 52,
+          "text_sha256": "840286860873fc2164ff7d21a8bb16f76592450bc31ebbe6bce33e96120042eb"
+        },
+        "patched": {
+          "library_sha256": "d2d0fe26c678a25f0bf525c58f31b973c2554e5a9a130618150d0c44066f9b09",
+          "object_sha256": "dd48c6f618c0c5320b522e89c29530d71ce664c4215f514c9eb1bc0397d3de17",
+          "text_bytes": 35,
+          "text_sha256": "17f3a67bb7fa9620d1097042fa6e1734b0d26673dd7440be5dbac66bf68e2ef4"
+        }
+      }
+    },
+    {
+      "case": "pair",
+      "clif_sha256": "7b11396de97e50a6cd586e90e85260bcdf4fa0bd95c27f48efeabcd81fa5737f",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 27,
+      "stages": {
+        "baseline": {
+          "library_sha256": "3bfdd385d0feb4bbbfaf9fbe1ddf804b60f1169088952d682db59d25a9bfaafe",
+          "object_sha256": "436b6e72cbcbe6dd9fbe9221d0635241da0f6270f42863b7907485d4e09dd7b5",
+          "text_bytes": 60,
+          "text_sha256": "f636721004c2d35442e141c0d04678715d8218e52efe75bb1a6f4dedcddbd58e"
+        },
+        "patched": {
+          "library_sha256": "7200ba2682791b494a21e34879675b47f2172d296dc74457e2f09aea3b930a30",
+          "object_sha256": "79b7b737ccfef86216214d49e215575bf0ab53b8508b4fde5153c2bf7f839e7e",
+          "text_bytes": 33,
+          "text_sha256": "baf6267371f7fa53541186295adf7d70308ae73aa33e82b67452219cd7f3153b"
+        }
+      }
+    },
+    {
+      "case": "pair",
+      "clif_sha256": "7b11396de97e50a6cd586e90e85260bcdf4fa0bd95c27f48efeabcd81fa5737f",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 17,
+      "stages": {
+        "baseline": {
+          "library_sha256": "52d4a652ad0de91a048ded3740c3c071093f72ec7e356a818f6a30a74591aedc",
+          "object_sha256": "2ed7f0e6edeccee72d000c61a29d20f5c875a83bc2c141a97f7ee58746a1cc3f",
+          "text_bytes": 52,
+          "text_sha256": "840286860873fc2164ff7d21a8bb16f76592450bc31ebbe6bce33e96120042eb"
+        },
+        "patched": {
+          "library_sha256": "1d288aeeca37e6f274010417641a078b6ab5ccadf2917117c093dd9e6ba353d4",
+          "object_sha256": "e094926d65cca33a2b6f48a36d12bd8bc7eccb871a8da009a132bb4054b54e57",
+          "text_bytes": 35,
+          "text_sha256": "17f3a67bb7fa9620d1097042fa6e1734b0d26673dd7440be5dbac66bf68e2ef4"
+        }
+      }
+    },
+    {
+      "case": "pressure",
+      "clif_sha256": "ee79212c56ae28d03e525b3fb542354b111085eaf780bd6ac55f3e873bc44b4f",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 15,
+      "stages": {
+        "baseline": {
+          "library_sha256": "7f83cc8b10897dceb4c67a3d1f3c15da1bced8096beda6409e1b5b262491d539",
+          "object_sha256": "97bd8015c5ff14b0156a3f71c64b0b45ad7198cdf2fde161abe9ccf96a8cae45",
+          "text_bytes": 87,
+          "text_sha256": "521d9a1999bf9bb6aec9d57747f8eab0dfb153e98b4805a399d785ba20a0faaf"
+        },
+        "patched": {
+          "library_sha256": "f9e0223c2304dc570e391383366d277e2c306ddc7799e7face447a7070003f10",
+          "object_sha256": "ea578629f3f00e83ad27a32a57b121bec331b1d1e6a525f03697772bdda4ab4b",
+          "text_bytes": 72,
+          "text_sha256": "715d859cbcd34b6d82be04777f5540a415123124aac2e13588bcd812018b6aed"
+        }
+      }
+    },
+    {
+      "case": "pressure",
+      "clif_sha256": "ee79212c56ae28d03e525b3fb542354b111085eaf780bd6ac55f3e873bc44b4f",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 6,
+      "stages": {
+        "baseline": {
+          "library_sha256": "f2021d5addc6935c288fdc5ab85a8c3432db7d2f9bd56484a9eab074f38befa4",
+          "object_sha256": "2b6659cbe58d440d3fb2693ebb5a87af349c13057b51e4156eb89296bb55d22f",
+          "text_bytes": 79,
+          "text_sha256": "929285591493d64c9518a07af58328ee9933a85a657aad476008eb5131d1587a"
+        },
+        "patched": {
+          "library_sha256": "45d99842bbbe5e9ac5a72bf6bcafec87b2a94605990574e5171a74ace61d2f76",
+          "object_sha256": "a627d5a78761b44e8117471af1c0237dcff15275ba601037034f27c6e6c93cd6",
+          "text_bytes": 73,
+          "text_sha256": "b6cb9e92d0d91f0aca645eaad8da20020ddd1d0a7c709f97daa82f333ef5b854"
+        }
+      }
+    },
+    {
+      "case": "pressure",
+      "clif_sha256": "ee79212c56ae28d03e525b3fb542354b111085eaf780bd6ac55f3e873bc44b4f",
+      "feature": "generic",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 15,
+      "stages": {
+        "baseline": {
+          "library_sha256": "dcf33aaf2c8a1f8b0f8ddaab13ae60fee0b84502a49d3541ed2131948aefaff5",
+          "object_sha256": "71387fef57453469439a163184fadd6a128ae59eb10bfeebf61663f1fd6eb5a1",
+          "text_bytes": 87,
+          "text_sha256": "521d9a1999bf9bb6aec9d57747f8eab0dfb153e98b4805a399d785ba20a0faaf"
+        },
+        "patched": {
+          "library_sha256": "9f0dd0d69c7ed7a9f5b4a03dbb7fc20e9a8a0f7f80a3e930b12d4211c6bba0f7",
+          "object_sha256": "927baadb56d85d321707fde029a1aef2cb0e9c9195adcce1b1742cfa04d51b75",
+          "text_bytes": 72,
+          "text_sha256": "715d859cbcd34b6d82be04777f5540a415123124aac2e13588bcd812018b6aed"
+        }
+      }
+    },
+    {
+      "case": "pressure",
+      "clif_sha256": "ee79212c56ae28d03e525b3fb542354b111085eaf780bd6ac55f3e873bc44b4f",
+      "feature": "bmi1",
+      "identical_text": false,
+      "mode": "speed_and_size",
+      "native_calls": 131072,
+      "native_status": "passed",
+      "saved_bytes": 6,
+      "stages": {
+        "baseline": {
+          "library_sha256": "b93d25b7fe013a2429d5c49581e91b89c9285112944512bce858b511ca2e8d09",
+          "object_sha256": "cff65259fa8dd00b1f4a2a6505aee32eaf4816162f5e73602673e238f7e9ef07",
+          "text_bytes": 79,
+          "text_sha256": "929285591493d64c9518a07af58328ee9933a85a657aad476008eb5131d1587a"
+        },
+        "patched": {
+          "library_sha256": "f98be34a22b47695ff68cc72a54ba50972303bcd95e1d93ae2d3f8bc9a061d7c",
+          "object_sha256": "62e1f19c5a52311a52fde70c6120f24c4e52ea8a17609ef8c127a219f8a66126",
+          "text_bytes": 73,
+          "text_sha256": "b6cb9e92d0d91f0aca645eaad8da20020ddd1d0a7c709f97daa82f333ef5b854"
+        }
+      }
+    }
+  ]
+}

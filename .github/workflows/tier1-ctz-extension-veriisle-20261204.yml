@@ -1,0 +1,171 @@
+name: tier1-ctz-extension-veriisle-20261204
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-extension-veriisle-20261204.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: e7238f7011619a4832794f36db8ff685ffc7eff8
+          path: upstream
+          persist-credentials: false
+      - name: Diagnose verifier coverage; do not add assumptions or exclude missing specs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-veriisle"
+          mkdir -p "$out" "$RUNNER_TEMP/solver/bin"
+          git rev-parse HEAD > "$out/research-pin.txt"
+          cd upstream
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          test "$(git rev-parse HEAD)" = e7238f7011619a4832794f36db8ff685ffc7eff8
+          test "$(git hash-object cranelift/codegen/src/isa/x64/inst.isle)" = 8a9eeb4820fac7dee2ede4ffb852085beeb05d15
+          test "$(git hash-object cranelift/codegen/src/isa/x64/lower.isle)" = e9c6c6f27681b7d6489c66d1048dcf4c963f0f3f
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          bash cranelift/isle/veri/setup/install-cvc5.sh -i "$RUNNER_TEMP/solver" > "$out/install-cvc5.log" 2>&1
+          bash cranelift/isle/veri/setup/install-z3.sh -b "$RUNNER_TEMP/solver/bin" > "$out/install-z3.log" 2>&1
+          export PATH="$RUNNER_TEMP/solver/bin:$PATH"
+          cvc5 --version > "$out/cvc5.txt"
+          z3 --version > "$out/z3.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-veri-target"
+          # Known working documented x64 control; capture even failure.
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule iadd_base_case_32_or_64_lea --num-threads=3 > "$out/control.log" 2>&1
+          control=$?
+          set -e
+          echo "$control" > "$out/control.exit"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          anchor=";; Both extend instructions are guaranteed to load exactly the source type's size."
+          rule="""(rule tier1_ctz_result_extension 4
+                (extend_to_gpr src @ (ctz (ty_8_or_16 _) _) (ty_32_or_64 _) (ExtendKind.Zero))
+                src)
+
+          """
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,rule+anchor))
+          PY
+          git diff -- cranelift/codegen/src/isa/x64/inst.isle > "$out/extension-only.patch"
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule tier1_ctz_result_extension --num-threads=3 > "$out/ctz.log" 2>&1
+          candidate=$?
+          set -e
+          echo "$candidate" > "$out/ctz.exit"
+          # Capture expansion errors and solver summary rather than interpreting a zero exit code as proof.
+          find . -name errors.out -o -name summary.out | while IFS= read -r p; do
+            dest="$out/details/${p#./}"
+            mkdir -p "$(dirname "$dest")"
+            cp "$p" "$dest"
+          done
+          tail -n 100 "$out/control.log"
+          tail -n 100 "$out/ctz.log"
+          # First run reproduces the unmodified verifier's missing-spec result.
+          # Second run introduces ONLY the width extractor contract, mirroring
+          # the actual Rust helper and the existing ty_32_or_64 spec.
+          # No spec for CTZ's physical high bits or extend_to_gpr is assumed.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/prelude.isle")
+          s=p.read_text()
+          a="(decl ty_8_or_16 (Type) Type)"
+          spec="""(spec (ty_8_or_16 ty)
+                (match (or (= (:bits result) 8) (= (:bits result) 16)))
+                (provide (= result ty)))
+          """
+          assert s.count(a)==1
+          p.write_text(s.replace(a,spec+a))
+          PY
+          git diff -- cranelift/codegen/src/prelude.isle > "$out/width-spec-only.patch"
+          set +e
+          cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule tier1_ctz_result_extension --num-threads=3 > "$out/ctz-width-spec.log" 2>&1
+          width_status=$?
+          set -e
+          echo "$width_status" > "$out/ctz-width-spec.exit"
+          tail -n 100 "$out/ctz-width-spec.log"
+          # The helper is unmodelled upstream. Do not add a contract for it:
+          # that could assume the very physical high-bit property being proved.
+          # Diagnose the identical reuse at the public lowering boundary, and
+          # the existing narrow-CTZ producer separately. These are NOT a
+          # compiler qualification of a replacement rule.
+          cp cranelift/codegen/src/isa/x64/lower.isle "$out/lower-original.isle"
+          for mode in producer direct mutant baseline; do
+            cp "$out/lower-original.isle" cranelift/codegen/src/isa/x64/lower.isle
+            MODE="$mode" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/lower.isle")
+          s=p.read_text()
+          mode=os.environ["MODE"]
+          if mode=="producer":
+              a="(rule 1 (lower (ctz (ty_8_or_16 ty) src))"
+              b="(rule tier1_ctz_diag_producer 1 (lower (ctz (ty_8_or_16 ty) src))"
+          elif mode=="baseline":
+              a="(rule (lower (uextend $I64 src))"
+              b="(rule tier1_ctz_diag_baseline (lower (uextend $I64 src))"
+          else:
+              a=";; Rules for `sextend` ;"
+              rhs="src" if mode=="direct" else "input"
+              b=f"""(rule tier1_ctz_diag_{mode} 10
+                (lower (uextend (ty_32_or_64 _) src @ (ctz (ty_8_or_16 _) input)))
+                {rhs})
+
+          """+a
+          assert s.count(a)==1, (mode,a,s.count(a))
+          p.write_text(s.replace(a,b))
+          PY
+            git diff -- cranelift/codegen/src/isa/x64/lower.isle > "$out/$mode.patch"
+            set +e
+            cargo run --locked -p cranelift-isle-veri --bin veri -- --name x64 --rule "tier1_ctz_diag_$mode" --num-threads=3 > "$out/$mode.log" 2>&1
+            status=$?
+            set -e
+            echo "$status" > "$out/$mode.exit"
+            tail -n 70 "$out/$mode.log"
+            if test -d .veriisle; then
+              cp -a .veriisle "$out/veriisle-$mode"
+              rm -rf .veriisle
+            fi
+          done
+          cp "$out/lower-original.isle" cranelift/codegen/src/isa/x64/lower.isle
+          # Diagnostic status remains failure unless original helper passes.
+          # Direct and mutant results are evidence about verifier coverage,
+          # never a substitute for actual helper refinement.
+          # Require actual applicable cases and zero expansion errors; a
+          # successful exit with zero coverage is not a verification pass.
+          test "$control" -eq 0 && test "$width_status" -eq 0
+          python3 - "$out/ctz-width-spec.log" <<'PY'
+          import re, sys
+          from pathlib import Path
+          s=Path(sys.argv[1]).read_text()
+          def count(label):
+              m=re.findall(r"^"+re.escape(label)+r":\s+(\d+)\s*$",s,re.M)
+              assert len(m)==1, (label,m)
+              return int(m[0])
+          n=count("Applicable")
+          assert n>0 and count("Verification passed")==n
+          assert count("Expansion errors")==count("Verification failed")==count("Verification unknown")==0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-veriisle-diagnostic
+          path: ${{ runner.temp }}/ctz-veriisle/
+          retention-days: 30

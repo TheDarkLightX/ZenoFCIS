@@ -1,0 +1,81 @@
+name: tier1-ctz-fused-repin-20261211
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-fused-repin-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+  CRANELIFT_FILETESTS_THREADS: '3'
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: bd2182490b3728940f583f261e720ef8ab5dd08b
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: 486939298e0acb17e71a9784b3ca3b59c057e006
+          path: upstream
+          persist-credentials: false
+      - name: Current-pinned fused CTZ A/B, per-path and guard-page qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-result-extension"
+          mkdir -p "$out"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          git rev-parse HEAD > "$out/zenofcis.txt"
+          lscpu > "$out/host.txt"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-extension-target"
+          corpus="$RUNNER_TEMP/ctz-corpus"
+          mkdir -p "$corpus"
+          gh api repos/TheDarkLightX/ZenoFCIS/actions/artifacts/16047446304/zip > "$RUNNER_TEMP/ctz-corpus.zip"
+          echo "78f25d4b1fded2c42137e8458602f5bfa17d60a46d2e624f0a971476971fccf0  $RUNNER_TEMP/ctz-corpus.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/ctz-corpus.zip" -d "$corpus"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          original=Path("experiments/cranelift-tier1/ctz_fused_extension_current_20261210.py").read_text()
+          s=original
+          for old,new,n in [
+              ("8bda45a65bb8847a2754bedc9ef3385357cd96b3","486939298e0acb17e71a9784b3ca3b59c057e006",2),
+              ("b2f3a8984f59817df2c30ba6b9d564962e980e04","d997d5b4cc2f8eeed8df5eb03080a977f424b052",1),
+              ("0d7c31646dcd34249cbf33ed43dcc38523d5aab5","c25e80cf1571aebf61f8bb54b009f10b01e380c9",1)]:
+              assert s.count(old)==n,(old,s.count(old))
+              s=s.replace(old,new)
+          # 2026-12-15 assembler DSL migration: the existing i32 BSF helper
+          # now delegates to x64_bsf_rm32_raw. Keep the earlier frozen review
+          # patch intact; this is a distinct, unqualified mechanical adaptation.
+          assert s.count("x64_bsfl_rm_raw")==1
+          s=s.replace("x64_bsfl_rm_raw","x64_bsf_rm32_raw")
+          # Preserve prior CTZ, memory-folding and egraph checks; add the Dec 16
+          # alias-region and call-effect regressions to both compiler stages.
+          old_suite='("runtests/ctz.clif","runtests/i128-bitops-count.clif","isa/x64/ctz.clif","isa/x64/ctz-bmi1.clif")'
+          new_suite=old_suite[:-1]+',"runtests/clz-ctz-load.clif","runtests/bitops.clif","isa/x64/clz.clif","isa/x64/clz-lzcnt.clif","isa/x64/band-zext-mask.clif","runtests/load-op-store-narrow.clif","runtests/load-op-store-permutations.clif","runtests/load-unary-store.clif","egraph/skeleton.clif","alias/issue-15611.clif","runtests/issue-15611.clif","alias/call-dead-store.clif","alias/call-redundant-load.clif","alias/call-store-to-load-forwarding.clif","alias/interrupt-poll.clif","inline/signature-effects.clif","parser/signature-effects.clif","verifier/signature-effects.clif")'
+          assert s.count(old_suite)==1
+          s=s.replace(old_suite,new_suite)
+          (p/"repinned_harness.py").write_text(s)
+          PY
+          python3 -m py_compile "$out/repinned_harness.py"
+          python3 "$out/repinned_harness.py" "$out" "$corpus"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-ctz-fused-repin
+          path: ${{ runner.temp }}/ctz-result-extension/
+          retention-days: 30

@@ -1,0 +1,56 @@
+{
+  "date_utc": "2026-12-17",
+  "run_id": 49967046721,
+  "artifact_id": 17075913989,
+  "archive_sha256": "8a71e777b3c8cb35640d12bf3ac2a7c1b84325599ffdfbe7434ec096464e5c8e",
+  "upstream_pin": "b98ef24ad0e2b523b8d746362661b0e8ce5b1664",
+  "harness_pin": "bd2182490b3728940f583f261e720ef8ab5dd08b",
+  "workflow_head": "30960aeb754d05bf64362774e1a0764c967a0976",
+  "patch_sha256": "c51aaead51f8f39d57ceed2b58753ca9499e7de49ee4f37e0130465304c4e0b4",
+  "patch_identical_to_previous": true,
+  "objects": {
+    "baseline-generic": {
+      "bytes": 35,
+      "text_sha256": "a0abd4b427b75bba04822e0d187d4b8d0491d3e3a7d04699861d7dc5168a729b",
+      "object_identical_to_previous": true
+    },
+    "patched-generic": {
+      "bytes": 18,
+      "text_sha256": "df09c6733527cb2349fcc0e43a647217e7a8e63c9d75cdde312d493d921e253d",
+      "object_identical_to_previous": true
+    },
+    "baseline-bmi1": {
+      "bytes": 26,
+      "text_sha256": "86ba46af6759a32e0ff0365127f07d70da0efbaf8771a9af4b0d523addbb69cd",
+      "object_identical_to_previous": true
+    },
+    "patched-bmi1": {
+      "bytes": 19,
+      "text_sha256": "5f81210d7d5b069c4dd88d8ed95e078f256204ea079c7d6af5ac28830cc8b2b7",
+      "object_identical_to_previous": true
+    }
+  },
+  "exit_records": {
+    "baseline-generic": "1",
+    "baseline-bmi1": "1",
+    "baseline-run": "0",
+    "patched-generic": "0",
+    "patched-bmi1": "0",
+    "patched-run": "0"
+  },
+  "regression_logs": [
+    "baseline-alias-regression-alias.log",
+    "baseline-alias-regression-runtests.log",
+    "baseline-egraph-skeleton.log",
+    "baseline-simd-imul-i8x16-memory.clif.log",
+    "baseline-simd-simd-imul-i8x16-x64.clif.log",
+    "patched-alias-regression-alias.log",
+    "patched-alias-regression-runtests.log",
+    "patched-egraph-skeleton.log",
+    "patched-simd-imul-i8x16-memory.clif.log",
+    "patched-simd-simd-imul-i8x16-x64.clif.log"
+  ],
+  "runtime_expectations": 66,
+  "scope": "Independent objcopy extraction and prior artifact comparison only; no new native execution or SMT proof. CI filetests and interpreter/native runtest recorded.",
+  "submission": "Human review and contributor approval required; fork lookup returned 404. As of this check upstream PR 15713 proposes a new introduction issue process but is open; pinned guide still requires human Zulip engagement."
+}

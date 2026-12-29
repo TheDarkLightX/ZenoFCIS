@@ -1,0 +1,161 @@
+name: tier1-ctz-guarded-live-memory-20261209
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-ctz-guarded-live-memory-20261209.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: '1.98.0'
+jobs:
+  contexts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: bytecodealliance/wasmtime
+          ref: b66d03eaff7fe193a764e0755aa0451dc69a24de
+          persist-credentials: false
+      - name: Compare live source, full-width load and shared-count contexts
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ctz-guarded-live-memory"
+          mkdir -p "$out"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/ctz-guarded-target"
+          git rev-parse HEAD > "$out/upstream-pin.txt"
+          src=cranelift/codegen/src/isa/x64/inst.isle
+          test "$(git hash-object "$src")" = 99e810e179372981c63fa48affb650023b5fb467
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -Vv > "$out/rustc.txt"
+          nm --version > "$out/nm.txt"
+          gcc --version > "$out/gcc.txt"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          common="""    v1 = ctz v0
+              v2 = iconst.i64 1
+              v3 = icmp eq v1, v2
+          """
+          tails={
+            "liveinput":"    v4 = uextend.i64 v3\n    v5 = iadd v0, v4\n    return v5\n",
+            "loaded":"    v4 = uextend.i64 v3\n    return v4\n",
+            "loaded_live":"    v4 = uextend.i64 v3\n    v5 = iadd v8, v4\n    return v5\n",
+            "loaded_shared":"    v4 = uextend.i64 v3\n    v5 = ishl v1, v2\n    v6 = iadd v5, v4\n    return v6\n",
+            "control":"    v4 = uextend.i64 v3\n    return v4\n",
+          }
+          for name,tail in tails.items():
+              c=common.replace("iconst.i64 1","iconst.i64 2") if name=="control" else common
+              if name.startswith("loaded"):
+                  c="    v8 = load.i64 v0\n"+c.replace("ctz v0","ctz v8")
+              (p/(name+".clif")).write_text("function %"+name+"(i64) -> i64 {\nblock0(v0: i64):\n"+c+tail+"}\n")
+          PY
+          for stage in baseline patched; do
+            if test "$stage" = patched; then
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path("cranelift/codegen/src/isa/x64/inst.isle")
+          s=p.read_text()
+          anchor=";; For GPR-held values we only need to emit `CMP`."
+          assert s.count(anchor)==1
+          rule=""";; CTZ(X)==1 iff the low two bits are 10. Only fold a unique-use count.
+          (rule tier1_ctz_eq_one_guarded 7 (emit_cmp (IntCC.Equal) count @ (ctz $I64 x) (u64_from_iconst 1))
+                (if-let _ (is_sinkable_inst count))
+                (CondResult.CC (x64_cmpl_mi_sxb (x64_andl_mi_sxb x 3) 2) (CC.Z)))
+
+          """
+          p.write_text(s.replace(anchor,rule+anchor))
+          PY
+              git diff -- "$src" > "$out/candidate.patch"
+            fi
+            cargo build --locked --manifest-path cranelift/Cargo.toml --bin clif-util > "$out/$stage-build.log" 2>&1
+            for name in liveinput loaded loaded_live loaded_shared control; do
+              for target in x86_64-unknown-linux-gnu; do
+                for opt in speed speed_and_size; do
+                  for bmi in generic bmi1; do
+                    if test "$bmi" = bmi1 && test "$target" != x86_64-unknown-linux-gnu; then continue; fi
+                    args=()
+                    if test "$target" = x86_64-unknown-linux-gnu; then
+                      if test "$bmi" = bmi1; then args+=(--set has_bmi1=true); else args+=(--set has_bmi1=false); fi
+                    fi
+                    stem="$out/$stage.$name.$target.$opt.$bmi"
+                    "$CARGO_TARGET_DIR/debug/clif-util" compile -p --target "$target" --set "opt_level=$opt" "${args[@]}" -o "$stem.o" "$out/$name.clif" > "$stem.log" 2>&1 || { cat "$stem.log"; exit 1; }
+                    nm -S --defined-only --format=posix "$stem.o" > "$stem.nm"
+                    if test "$target" = x86_64-unknown-linux-gnu; then
+                      objdump -dw -Mintel "$stem.o" > "$stem.disasm"
+                      gcc -shared -o "$stem.so" "$stem.o"
+                    fi
+                  done
+                done
+              done
+            done
+          done
+          python3 - "$out" <<'PY'
+          import ctypes as C, hashlib, json, random, sys, mmap, os, signal, resource
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          rng=random.Random(20261208)
+          inputs=[(h<<16)|l for h in (0,(1<<48)-1) for l in range(65536)]
+          inputs += [rng.getrandbits(64) for _ in range(10000)]
+          bmi_available="bmi1" in Path("/proc/cpuinfo").read_text().split("flags",1)[1].splitlines()[0].split()
+          resource.setrlimit(resource.RLIMIT_CORE, (0,0))
+          rows=[]
+          for f in sorted(p.glob("*.o")):
+              stage,name,target,opt,bmi=f.name[:-2].split(".")
+              syms=[l.split() for l in Path(str(f)[:-2]+".nm").read_text().splitlines()]
+              sym=[s for s in syms if len(s)==4 and s[0]=="%"+name and s[1] in ("T","t")]
+              assert len(sym)==1,(f,syms)
+              size=int(sym[0][3],16)
+              checks=0
+              if target.startswith("x86_64") and (bmi!="bmi1" or bmi_available):
+                  lib=C.CDLL(str(Path(str(f)[:-2]+".so"))); fn=getattr(lib,"%"+name)
+                  fn.argtypes=[C.c_uint64]; fn.restype=C.c_uint64
+                  for x in inputs:
+                      n=64 if not x else (x&-x).bit_length()-1
+                      b=int(n==1)
+                      expected={"liveinput":(x+b)&((1<<64)-1),"loaded":b,"loaded_live":(x+b)&((1<<64)-1),"loaded_shared":2*n+b,"control":int(n==2)}[name]
+                      cell=C.c_uint64(x)
+                      arg=C.addressof(cell) if name.startswith("loaded") else x
+                      assert fn(arg)==expected,(f.name,x,expected)
+                      checks+=1
+              trap_checked=False
+              if checks and name.startswith("loaded"):
+                  page=mmap.PAGESIZE
+                  with mmap.mmap(-1,2*page,prot=mmap.PROT_READ|mmap.PROT_WRITE) as m:
+                      addr=C.addressof(C.c_char.from_buffer(m))
+                      libc=C.CDLL(None,use_errno=True)
+                      libc.mprotect.argtypes=[C.c_void_p,C.c_size_t,C.c_int]
+                      assert libc.mprotect(addr+page,page,0)==0
+                      # Four accessible bytes followed by a protected page: the original
+                      # 64-bit CLIF load must fault, even though the predicate needs two bits.
+                      pid=os.fork()
+                      if pid==0:
+                          fn(addr+page-4)
+                          os._exit(0)
+                      _,status=os.waitpid(pid,0)
+                      assert os.WIFSIGNALED(status) and os.WTERMSIG(status) in (signal.SIGSEGV,signal.SIGBUS),(f.name,status)
+                      assert libc.mprotect(addr+page,page,mmap.PROT_READ|mmap.PROT_WRITE)==0
+                      trap_checked=True
+              rows.append(dict(stage=stage,name=name,target=target,opt=opt,bmi=bmi,bytes=size,checks=checks,full_width_fault_checked=trap_checked,object_sha256=hashlib.sha256(f.read_bytes()).hexdigest()))
+          by={(r["stage"],r["name"],r["target"],r["opt"],r["bmi"]):r for r in rows}
+          pairs=[]
+          for r in rows:
+              if r["stage"]!="baseline": continue
+              q=by["patched",r["name"],r["target"],r["opt"],r["bmi"]]
+              pairs.append(dict(name=r["name"],target=r["target"],opt=r["opt"],bmi=r["bmi"],baseline_bytes=r["bytes"],patched_bytes=q["bytes"],delta=q["bytes"]-r["bytes"]))
+          assert len(rows)==40 and len(pairs)==20
+          receipt=dict(rows=rows,pairs=pairs,regressions=[r for r in pairs if r["delta"]>0],scope="experimental x64 guarded emit_cmp rule; live source and loaded operands; ELF symbol size; native finite tests and protected-page width control; no throughput or VeriISLE claim")
+          (p/"context-catalog.json").write_text(json.dumps(receipt,indent=2))
+          print(json.dumps(receipt,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctz-guarded-live-memory
+          path: ${{ runner.temp }}/ctz-guarded-live-memory/

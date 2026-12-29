@@ -1,0 +1,72 @@
+name: tier1-clz-intel-exact-object-replay-20261128
+on:
+  push:
+    branches: [research/tier1-bitselect-x64-20261123]
+    paths: ['.github/workflows/tier1-clz-intel-exact-object-replay-20261128.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - name: Record processor and replay exact previously qualified objects on Intel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/clz-intel-receipts"
+          mkdir -p "$out"
+          cp /proc/cpuinfo "$out/cpuinfo.txt"
+          lscpu > "$out/lscpu.txt"
+          if ! grep -qm1 GenuineIntel /proc/cpuinfo; then
+            echo "No Intel CPU on this runner; no Intel performance conclusion." | tee "$out/status.txt"
+            exit 0
+          fi
+          work="$RUNNER_TEMP/clz-exact-objects"
+          mkdir -p "$work"
+          gh api repos/TheDarkLightX/ZenoFCIS/actions/artifacts/15257482965/zip > "$work/artifact.zip"
+          printf '%s  %s\n' 3928d395f00ff334062ccdd531e90dba71a0783db5757b7a4ed642cab0bfbb9d "$work/artifact.zip" | sha256sum -c
+          unzip -q "$work/artifact.zip" -d "$work"
+          cd "$work"
+          printf '%s  %s\n' edf6cbf2c462e4e8380314e8615ecd4061493cc4bc4944c3ca63f4fb849b1f3e objects.json | sha256sum -c
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, re
+          rows=json.load(open("objects.json"))
+          n=0
+          for row in rows:
+              if str(row["lzcnt"]).lower() != "false": continue
+              s,w,m,o=(row[k] for k in ("stage","width","mode","opt"))
+              stem=f"{s}-{w}-{m}-{o}-false"
+              p=pathlib.Path(stem+".o")
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==row["obj_sha256"]
+              dis=subprocess.check_output(["objdump","-dw","-Mintel",str(p)],text=True)
+              ins=[bytes.fromhex(x.group(1)) for l in dis.splitlines() if (x:=re.match(r"^\s*[0-9a-f]+:\s+((?:[0-9a-f]{2}\s+)+)\s*\S",l))]
+              assert len(ins)==row["instructions"]
+              assert len(b"".join(ins))==row["bytes"]
+              assert hashlib.sha256(b"".join(ins)).hexdigest()==row["body_sha256"]
+              subprocess.run(["gcc","-shared","-o",stem+".so",str(p)],check=True)
+              n+=1
+          assert n==24
+          print("24 exact fallback objects hash verified, decoded, and relinked")
+          PY
+          # Original pinned CI experiment script; timing-only mode, not a rebuild.
+          python3 experiment.py "$work" baseline xor swap
+          python3 experiment.py "$work" swap xor baseline
+          cp timing-baseline-xor-swap.json timing-swap-xor-baseline.json objects.json "$out/"
+          sha256sum experiment.py objects.json > "$out/replay-inputs.sha256"
+          gcc --version > "$out/gcc.txt"
+          echo "Intel exact-object paired replay completed" | tee "$out/status.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-clz-intel-replay-${{ matrix.os }}
+          path: ${{ runner.temp }}/clz-intel-receipts/
+          retention-days: 30
